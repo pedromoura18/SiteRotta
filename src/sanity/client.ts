@@ -1,8 +1,8 @@
 import { createClient } from '@sanity/client'
 import imageUrlBuilder from '@sanity/image-url'
 
-// Obtém as variáveis de ambiente Vite (ou strings vazias como padrão)
-export const projectId = import.meta.env.VITE_SANITY_PROJECT_ID || ''
+// Obtém as variáveis de ambiente Vite (com fallback seguro para produção na Vercel)
+export const projectId = import.meta.env.VITE_SANITY_PROJECT_ID || 'zaro3df8'
 export const dataset = import.meta.env.VITE_SANITY_DATASET || 'production'
 export const apiVersion = import.meta.env.VITE_SANITY_API_VERSION || '2024-03-01'
 export const useCdn = import.meta.env.VITE_SANITY_USE_CDN !== 'false'
