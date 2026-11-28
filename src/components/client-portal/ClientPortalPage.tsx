@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
   LayoutDashboard,
   Wrench,
@@ -37,6 +37,22 @@ import {
   saveClientInvoices,
   saveAllClientCompanies,
 } from '../../data/mockClientData'
+import {
+  getCompanies,
+  saveAllCompanies,
+  getEquipments,
+  saveAllEquipments,
+  getTickets,
+  saveTicket,
+  updateTicketStatus,
+  addTicketUpdate,
+  getSupplies,
+  saveSupplyOrder,
+  updateSupplyStatus,
+  getInvoices,
+  saveInvoice,
+  getCounters,
+} from '../../services/databaseService'
 
 import type {
   ClientCompany,
@@ -89,8 +105,56 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
   const [equipments, setEquipments] = useState<ClientEquipment[]>(() => getClientEquipments())
   const [tickets, setTickets] = useState<ClientTicket[]>(() => getClientTickets())
   const [supplies, setSupplies] = useState<SupplyOrder[]>(() => getClientSupplies())
-  const [counters] = useState<CounterReading[]>(() => getClientCounters())
+  const [counters, setCounters] = useState<CounterReading[]>(() => getClientCounters())
   const [invoices, setInvoices] = useState<ClientInvoice[]>(() => getClientInvoices())
+
+  // Sincronização em tempo real com a nuvem do Supabase da Rotta
+  useEffect(() => {
+    let isMounted = true
+    async function loadCloudData() {
+      try {
+        const [cloudComps, cloudEqs, cloudTkts, cloudSups, cloudInvs, cloudCnts] = await Promise.all([
+          getCompanies(),
+          getEquipments(),
+          getTickets(),
+          getSupplies(),
+          getInvoices(),
+          getCounters(),
+        ])
+        if (isMounted) {
+          if (cloudComps && cloudComps.length > 0) {
+            setCompanies(cloudComps)
+            saveAllClientCompanies(cloudComps)
+          }
+          if (cloudEqs && cloudEqs.length > 0) {
+            setEquipments(cloudEqs)
+            saveClientEquipments(cloudEqs)
+          }
+          if (cloudTkts && cloudTkts.length > 0) {
+            setTickets(cloudTkts)
+            saveClientTickets(cloudTkts)
+          }
+          if (cloudSups && cloudSups.length > 0) {
+            setSupplies(cloudSups)
+            saveClientSupplies(cloudSups)
+          }
+          if (cloudInvs && cloudInvs.length > 0) {
+            setInvoices(cloudInvs)
+            saveClientInvoices(cloudInvs)
+          }
+          if (cloudCnts && cloudCnts.length > 0) {
+            setCounters(cloudCnts)
+          }
+        }
+      } catch (err) {
+        console.warn('Conexão inicial com Supabase em fallback local:', err)
+      }
+    }
+    loadCloudData()
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   // Modais
   const [isNewTicketOpen, setIsNewTicketOpen] = useState(false)
@@ -176,6 +240,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
     })
     setTickets(updated)
     saveClientTickets(updated)
+    updateTicketStatus(ticketId, newStatus, techNote).catch((e) => console.warn(e))
     showToast('Status do chamado atualizado com sucesso!')
   }
 
@@ -193,6 +258,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
     })
     setSupplies(updated)
     saveClientSupplies(updated)
+    updateSupplyStatus(orderId, newStatus, trackingCode).catch((e) => console.warn(e))
     showToast('Pedido de suprimento atualizado com sucesso!')
   }
 
@@ -201,6 +267,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
     const updated = [newTicket, ...tickets]
     setTickets(updated)
     saveClientTickets(updated)
+    saveTicket(newTicket).catch((e) => console.warn(e))
     showToast(`Chamado ${newTicket.protocol} registrado com sucesso!`)
   }
 
@@ -213,20 +280,19 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
       minute: '2-digit',
     })
 
+    const newUpdateItem = {
+      id: `up-${Date.now()}`,
+      date: nowFormatted,
+      author: company ? company.contactPerson : 'Cliente',
+      role: 'cliente' as const,
+      text: message,
+    }
+
     const updated = tickets.map((t) => {
       if (t.id === ticketId) {
         return {
           ...t,
-          updates: [
-            ...t.updates,
-            {
-              id: `up-${Date.now()}`,
-              date: nowFormatted,
-              author: company ? company.contactPerson : 'Cliente',
-              role: 'cliente' as const,
-              text: message,
-            },
-          ],
+          updates: [...t.updates, newUpdateItem],
         }
       }
       return t
@@ -234,6 +300,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
 
     setTickets(updated)
     saveClientTickets(updated)
+    addTicketUpdate(ticketId, newUpdateItem).catch((e) => console.warn(e))
 
     // Atualiza modal se estiver aberto
     if (selectedTicketForDetail && selectedTicketForDetail.id === ticketId) {
@@ -248,6 +315,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
     const updated = [newOrder, ...supplies]
     setSupplies(updated)
     saveClientSupplies(updated)
+    saveSupplyOrder(newOrder).catch((e) => console.warn(e))
     showToast(`Pedido de suprimento ${newOrder.code} gerado com sucesso!`)
   }
 
@@ -356,14 +424,17 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
             onUpdateEquipments={(newEqs: ClientEquipment[]) => {
               setEquipments(newEqs)
               saveClientEquipments(newEqs)
+              saveAllEquipments(newEqs).catch((e) => console.warn(e))
             }}
             onUpdateInvoices={(newInvs: ClientInvoice[]) => {
               setInvoices(newInvs)
               saveClientInvoices(newInvs)
+              newInvs.forEach((inv) => saveInvoice(inv).catch((e) => console.warn(e)))
             }}
             onUpdateCompanies={(newComps: ClientCompany[]) => {
               setCompanies(newComps)
               saveAllClientCompanies(newComps)
+              saveAllCompanies(newComps).catch((e) => console.warn(e))
             }}
             onImpersonateCompany={(comp) => {
               const s: PortalSession = { role: 'client', company: comp, adminName: 'Douglas Rotta' }

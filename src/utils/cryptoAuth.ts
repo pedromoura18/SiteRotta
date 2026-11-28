@@ -6,6 +6,7 @@
 
 import type { ClientCompany } from '../types/clientPortal'
 import { getAllClientCompanies } from '../data/mockClientData'
+import { savePortalUser } from '../services/databaseService'
 
 // Chave simulada para assinatura HMAC de tokens de sessão
 const HMAC_SIGNATURE_SECRET = 'rotta_sec_prod_key_2026_aes256_telemetry'
@@ -288,7 +289,16 @@ export async function saveNewRegisteredUser(userData: {
     const updated = [...list.filter((u) => u.identifier !== newUser.identifier), newUser]
     localStorage.setItem(DYNAMIC_USERS_STORAGE_KEY, JSON.stringify(updated))
   } catch (e) {
-    console.warn('Erro ao salvar novo usuário registrado:', e)
+    console.warn('Erro ao salvar novo usuário registrado localmente:', e)
+  }
+
+  // Sincroniza em segundo plano com a nuvem Supabase
+  try {
+    savePortalUser(newUser).catch((err) => {
+      console.warn('Erro ao sincronizar credencial com Supabase:', err)
+    })
+  } catch {
+    // ignore
   }
 
   return newUser

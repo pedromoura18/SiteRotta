@@ -96,6 +96,65 @@ export function AdminDashboard({
   const [genInvDueDate, setGenInvDueDate] = useState('20/11/2026')
   const [genInvValue, setGenInvValue] = useState(690)
 
+  // Modal para geração de novo contrato de outsourcing
+  const [isNewContractModalOpen, setIsNewContractModalOpen] = useState(false)
+  const [ncName, setNcName] = useState('')
+  const [ncTradeName, setNcTradeName] = useState('')
+  const [ncCnpj, setNcCnpj] = useState('')
+  const [ncNumber, setNcNumber] = useState('')
+  const [ncPlan, setNcPlan] = useState('Outsourcing Corporativo + Manutenção & Suprimentos')
+  const [ncContact, setNcContact] = useState('')
+  const [ncEmail, setNcEmail] = useState('')
+  const [ncPhone, setNcPhone] = useState('')
+  const [ncAddress, setNcAddress] = useState('')
+  const [ncCity, setNcCity] = useState('Francisco Beltrão')
+  const [ncState, setNcState] = useState('PR')
+  const [ncSla, setNcSla] = useState(4)
+  const [ncValue, setNcValue] = useState(2400)
+
+  const handleCreateContract = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!ncName.trim() || !ncCnpj.trim()) {
+      onShowToast('Por favor informe a Razão Social e o CNPJ/CPF da empresa.')
+      return
+    }
+
+    const newCompany: ClientCompany = {
+      id: `cli-${Date.now()}`,
+      name: ncName.trim(),
+      tradeName: ncTradeName.trim() || ncName.trim(),
+      cnpj: ncCnpj.trim(),
+      contractNumber: ncNumber.trim() || `ROT-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+      plan: ncPlan,
+      contactPerson: ncContact.trim() || 'Gestor Responsável',
+      email: ncEmail.trim() || 'contato@empresa.com.br',
+      phone: ncPhone.trim() || '(46) 3524-0000',
+      address: ncAddress.trim() || 'Endereço Comercial',
+      city: ncCity.trim() || 'Francisco Beltrão',
+      state: ncState.trim() || 'PR',
+      accountManager: 'Douglas Rotta',
+      managerPhone: '(46) 98803-7656',
+      slaHours: Number(ncSla) || 4,
+      totalPrinters: 0,
+      monthlyContractValue: Number(ncValue) || 0,
+    }
+
+    const updated = [newCompany, ...companies]
+    if (onUpdateCompanies) {
+      onUpdateCompanies(updated)
+    }
+
+    setIsNewContractModalOpen(false)
+    setNcName('')
+    setNcTradeName('')
+    setNcCnpj('')
+    setNcContact('')
+    setNcEmail('')
+    setNcPhone('')
+    setNcAddress('')
+    onShowToast(`Contrato ${newCompany.contractNumber} (${newCompany.tradeName}) ativado com sucesso!`)
+  }
+
   // Handlers Financeiros
   const handleToggleInvoice = (invId: string) => {
     const updated = invoices.map((inv) => {
@@ -617,10 +676,23 @@ export function AdminDashboard({
 
           {/* Seção 2: Contratos Vigentes */}
           <div className="rounded-3xl bg-white p-6 border border-slate-200/90 shadow-2xs space-y-4">
-            <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-              <ShieldCheck size={18} className="text-rotta-blue" />
-              <span>Contratos de Outsourcing Vigentes ({companies.length})</span>
-            </h3>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <ShieldCheck size={18} className="text-rotta-blue" />
+                <span>Contratos de Outsourcing Vigentes ({companies.length})</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setNcNumber(`ROT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`)
+                  setIsNewContractModalOpen(true)
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rotta-navy hover:bg-rotta-navy/90 text-white px-3.5 py-2 text-xs font-bold transition-all shadow-2xs hover:shadow cursor-pointer"
+              >
+                <Plus size={15} />
+                <span>Gerar Novo Contrato</span>
+              </button>
+            </div>
 
             <div className="rounded-2xl border border-slate-200 overflow-hidden bg-white shadow-2xs">
               <table className="w-full text-left text-xs">
@@ -1254,6 +1326,280 @@ export function AdminDashboard({
                 >
                   <Plus size={14} />
                   <span>Confirmar & Emitir Fatura</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: GERAR NOVO CONTRATO & CLIENTE ── */}
+      {isNewContractModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
+          <div className="w-full max-w-2xl rounded-3xl bg-white border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 my-8">
+            <div className="bg-gradient-to-r from-slate-900 via-rotta-navy to-rotta-blue p-5 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-amber-300">
+                  <ShieldCheck size={22} />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base">Gerar Novo Contrato de Outsourcing</h3>
+                  <p className="text-xs text-slate-300">
+                    Cadastra cliente, termo contratual, SLA e habilita Primeiro Acesso no Portal
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsNewContractModalOpen(false)}
+                className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateContract} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Razão Social da Empresa *:
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={ncName}
+                    onChange={(e) => setNcName(e.target.value)}
+                    placeholder="Ex: Delta Distribuidora de Alimentos Ltda"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800 focus:bg-white focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Nome Fantasia:
+                  </label>
+                  <input
+                    type="text"
+                    value={ncTradeName}
+                    onChange={(e) => setNcTradeName(e.target.value)}
+                    placeholder="Ex: Delta Express"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800 focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    CNPJ ou CPF do Cliente *:
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={ncCnpj}
+                    onChange={(e) => setNcCnpj(e.target.value)}
+                    placeholder="00.000.000/0001-00"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-none"
+                  />
+                  <span className="text-[10px] text-slate-400 mt-0.5 block">
+                    Usado pelo cliente para ativar a conta no Primeiro Acesso
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Número do Contrato:
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={ncNumber}
+                    onChange={(e) => setNcNumber(e.target.value)}
+                    placeholder="Ex: ROT-2026-1088"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-mono font-bold text-rotta-blue focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Escopo / Plano Contratual:
+                  </label>
+                  <select
+                    value={ncPlan}
+                    onChange={(e) => setNcPlan(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-800 focus:bg-white focus:outline-none"
+                  >
+                    <option value="Outsourcing Corporativo + Manutenção & Suprimentos">
+                      Outsourcing Corporativo + Manutenção & Suprimentos
+                    </option>
+                    <option value="Locação Industrial + Etiquetas Zebra & Coletores">
+                      Locação Industrial + Etiquetas Zebra & Coletores
+                    </option>
+                    <option value="Outsourcing Hospitalar de Alta Disponibilidade (SLA Crítico)">
+                      Outsourcing Hospitalar de Alta Disponibilidade (SLA Crítico)
+                    </option>
+                    <option value="Locação Escolar / Institucional de Alto Volume">
+                      Locação Escolar / Institucional de Alto Volume
+                    </option>
+                    <option value="Contrato Customizado de Impressão Gerenciada">
+                      Contrato Customizado de Impressão Gerenciada
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    SLA de Atendimento:
+                  </label>
+                  <select
+                    value={ncSla}
+                    onChange={(e) => setNcSla(Number(e.target.value))}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-800 focus:bg-white focus:outline-none"
+                  >
+                    <option value={2}>Até 2h úteis (Crítico)</option>
+                    <option value={3}>Até 3h úteis (Alta Prioridade)</option>
+                    <option value={4}>Até 4h úteis (Padrão Corporativo)</option>
+                    <option value={8}>Até 8h úteis (Comercial)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Mensalidade Contratual (R$):
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    required
+                    value={ncValue}
+                    onChange={(e) => setNcValue(Number(e.target.value))}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Gerente de Conta Responsável:
+                  </label>
+                  <input
+                    type="text"
+                    disabled
+                    value="Douglas Rotta (Diretor Rotta Tecnologia)"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 text-xs text-slate-600 font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="border-t border-slate-200 pt-3">
+                <span className="text-xs font-black uppercase text-slate-500 tracking-wider block mb-2.5">
+                  Dados de Contato & Localização da Empresa
+                </span>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Responsável / Gestor:
+                    </label>
+                    <input
+                      type="text"
+                      value={ncContact}
+                      onChange={(e) => setNcContact(e.target.value)}
+                      placeholder="Ex: Roberto Silveira"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      E-mail Corporativo:
+                    </label>
+                    <input
+                      type="email"
+                      value={ncEmail}
+                      onChange={(e) => setNcEmail(e.target.value)}
+                      placeholder="ti@empresa.com.br"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Telefone / WhatsApp:
+                    </label>
+                    <input
+                      type="text"
+                      value={ncPhone}
+                      onChange={(e) => setNcPhone(e.target.value)}
+                      placeholder="(46) 99999-0000"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Endereço da Unidade / Entrega:
+                    </label>
+                    <input
+                      type="text"
+                      value={ncAddress}
+                      onChange={(e) => setNcAddress(e.target.value)}
+                      placeholder="Ex: Av. Júlio Assis Cavalheiro, 500 - Centro"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Cidade / UF:
+                    </label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={ncCity}
+                        onChange={(e) => setNcCity(e.target.value)}
+                        placeholder="Cidade"
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        maxLength={2}
+                        value={ncState}
+                        onChange={(e) => setNcState(e.target.value.toUpperCase())}
+                        placeholder="UF"
+                        className="w-14 text-center rounded-xl border border-slate-200 bg-slate-50 px-2 py-2 text-xs font-bold text-slate-800 focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200 text-xs text-slate-700 flex items-start gap-2.5">
+                <ShieldCheck size={18} className="text-rotta-blue shrink-0 mt-0.5" />
+                <p>
+                  <strong>Sincronização em Nuvem:</strong> Ao confirmar, o novo contrato será gravado no <strong>Supabase</strong> e aparecerá imediatamente tanto no Painel Master do Douglas quanto para o cliente ativar o acesso utilizando o CNPJ/CPF cadastrado.
+                </p>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsNewContractModalOpen(false)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 px-6 py-2.5 text-xs font-bold text-white bg-rotta-navy hover:bg-rotta-navy/90 rounded-xl transition-colors shadow-md cursor-pointer"
+                >
+                  <Plus size={15} />
+                  <span>Ativar & Gerar Contrato</span>
                 </button>
               </div>
             </form>

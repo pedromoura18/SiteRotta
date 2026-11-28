@@ -1,0 +1,2 @@
+-- Arquivo de conveniência sincronizado com supabase/schema.sql
+-- Veja o schema principal em: supabase/schema.sql
