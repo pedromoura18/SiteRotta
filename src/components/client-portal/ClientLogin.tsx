@@ -51,6 +51,7 @@ import {
   requestFirstAccessCode,
   verifyFirstAccessCode,
   completeFirstAccessSetup,
+  syncCloudCompaniesForAuth,
 } from '../../utils/cryptoAuth'
 
 interface ClientLoginProps {
@@ -124,6 +125,7 @@ export function ClientLogin({
   const [showFirstAccessModal, setShowFirstAccessModal] = useState(false)
   const [faStep, setFaStep] = useState<1 | 2 | 3 | 4>(1)
   const [faDocumentInput, setFaDocumentInput] = useState('')
+  const [faCustomEmailInput, setFaCustomEmailInput] = useState('')
   const [faFoundCompany, setFaFoundCompany] = useState<ClientCompany | null>(null)
   const [faMaskedEmail, setFaMaskedEmail] = useState('')
   const [faToken, setFaToken] = useState('')
@@ -145,6 +147,11 @@ export function ClientLogin({
     isConfigured: isEmailServiceConfigured(),
     message: '',
   })
+
+  // Sincroniza empresas e credenciais do Supabase ao abrir a tela de Login
+  useEffect(() => {
+    syncCloudCompaniesForAuth().catch(() => {})
+  }, [])
 
   // Temporizador para reenvio de código de primeiro acesso
   useEffect(() => {
@@ -509,6 +516,7 @@ export function ClientLogin({
   const handleOpenFirstAccessModal = () => {
     setFaStep(1)
     setFaDocumentInput(identifier || '')
+    setFaCustomEmailInput('')
     setFaFoundCompany(null)
     setFaMaskedEmail('')
     setFaToken('')
@@ -525,31 +533,49 @@ export function ClientLogin({
     setFaError(null)
     setFaIsLoading(true)
 
-    const check = checkFirstAccessEligibility(faDocumentInput)
+    let check = checkFirstAccessEligibility(faDocumentInput)
+    if (!check.success) {
+      // Consulta novamente o Supabase caso a empresa tenha acabado de ser sincronizada do PrintWayy
+      await syncCloudCompaniesForAuth()
+      check = checkFirstAccessEligibility(faDocumentInput)
+    }
+
     if (!check.success || !check.company) {
       setFaIsLoading(false)
       setFaError(check.error || 'Contrato ou CNPJ/CPF não encontrado.')
       return
     }
 
-    setFaFoundCompany(check.company)
-    setFaMaskedEmail(check.maskedEmail || check.company.email)
+    const companyEmail = (check.company.email || '').trim()
+    const customEmail = faCustomEmailInput.trim()
+    const targetEmail = companyEmail.includes('@') ? companyEmail : customEmail
 
-    // Solicita o código de 6 dígitos
-    const codeReq = requestFirstAccessCode(check.company.id)
+    if (!targetEmail || !targetEmail.includes('@')) {
+      setFaIsLoading(false)
+      setFaError(
+        `Contrato localizado (${check.company.name})! Informe abaixo um e-mail corporativo para receber o código de ativação.`
+      )
+      return
+    }
+
+    setFaFoundCompany({ ...check.company, email: targetEmail })
+
+    // Solicita o código de 6 dígitos (e salva o e-mail no Supabase se for novo)
+    const codeReq = requestFirstAccessCode(check.company.id, targetEmail)
     if (!codeReq.success || !codeReq.token || !codeReq.code) {
       setFaIsLoading(false)
       setFaError(codeReq.error || 'Erro ao gerar código de segurança.')
       return
     }
 
+    setFaMaskedEmail(codeReq.maskedEmail || targetEmail)
     setFaToken(codeReq.token)
     setFaSimulatedCode(codeReq.code)
 
     // Dispara e-mail real via EmailJS
     try {
       const emailRes = await sendFirstAccessEmail({
-        toEmail: check.company.email,
+        toEmail: targetEmail,
         userName: check.company.contactPerson || check.company.name,
         companyName: check.company.name,
         code: codeReq.code,
@@ -1783,6 +1809,27 @@ export function ClientLogin({
                       className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-4 py-2.5 text-xs text-slate-900 focus:bg-white focus:border-amber-500 focus:outline-none font-mono"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    E-mail Corporativo para Código (opcional se já cadastrado)
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                      <Mail size={15} />
+                    </div>
+                    <input
+                      type="email"
+                      value={faCustomEmailInput}
+                      onChange={(e) => setFaCustomEmailInput(e.target.value)}
+                      placeholder="financeiro@suaempresa.com.br"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-4 py-2.5 text-xs text-slate-900 focus:bg-white focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Se o seu contrato veio do PrintWayy apenas com CNPJ/CPF, informe seu e-mail para vincular à conta.
+                  </p>
                 </div>
 
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500 space-y-1">

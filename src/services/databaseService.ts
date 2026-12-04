@@ -9,6 +9,7 @@ import type {
   TicketStatus,
   SupplyOrderStatus,
   TicketUpdate,
+  TelemetryAlert,
 } from '../types/clientPortal'
 import {
   getAllClientCompanies,
@@ -26,9 +27,78 @@ import type { RegisteredUser } from '../utils/cryptoAuth'
  * SERVIÇO DE BANCO DE DADOS EM NUVEM (SUPABASE / POSTGRESQL DA ROTTA)
  * =========================================================================
  * Gerencia persistência centralizada de clientes, contratos, impressoras,
- * chamados técnicos, pedidos de suprimentos, faturas e contas de acesso.
+ * chamados técnicos, pedidos de suprimentos, faturas, telemetria e contas.
  * =========================================================================
  */
+
+export async function checkSupabaseHealth(): Promise<{
+  ok: boolean
+  code?: string
+  message: string
+  companiesCount?: number
+}> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, message: 'Supabase não configurado no .env.' }
+  }
+  try {
+    const { count, error } = await supabase
+      .from('empresas')
+      .select('id', { count: 'exact', head: true })
+
+    if (error) {
+      return {
+        ok: false,
+        code: error.code,
+        message:
+          error.code === '42501'
+            ? 'Permissão pendente no Supabase (execute o script GRANT no SQL Editor).'
+            : error.message,
+      }
+    }
+    return {
+      ok: true,
+      companiesCount: count ?? 0,
+      message: `Supabase Online (${count ?? 0} empresas na nuvem)`,
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Falha de conexão com Supabase.',
+    }
+  }
+}
+
+// Garante unicidade do campo cnpj_cpf no batch upsert (caso duas filiais compartilhem CNPJ ou estejam sem doc)
+function normalizeCompaniesForUpsert(companies: ClientCompany[], origin: 'printwayy' | 'manual' = 'manual') {
+  const seenDocs = new Set<string>()
+  return companies.map((c, idx) => {
+    let doc = (c.cnpj || '').trim()
+    if (!doc || seenDocs.has(doc)) {
+      doc = doc ? `${doc} (#${idx + 1})` : `SEM-DOC-${c.id.slice(0, 8)}`
+    }
+    seenDocs.add(doc)
+
+    return {
+      id: c.id,
+      razao_social: c.name,
+      nome_fantasia: c.tradeName,
+      cnpj_cpf: doc,
+      numero_contrato: c.contractNumber,
+      plano: c.plan,
+      contato_responsavel: c.contactPerson,
+      email: c.email || '',
+      telefone: c.phone || '',
+      endereco: c.address || '',
+      cidade: c.city || 'Francisco Beltrão',
+      estado: c.state || 'PR',
+      gerente_conta: c.accountManager || 'Douglas Rotta',
+      sla_horas: c.slaHours || 4,
+      valor_mensal: Number(c.monthlyContractValue) || 0,
+      origem_dados: origin,
+      updated_at: new Date().toISOString(),
+    }
+  })
+}
 
 // ─── EMPRESAS / CLIENTES E CONTRATOS ───
 
@@ -76,24 +146,8 @@ export async function saveCompany(company: ClientCompany): Promise<boolean> {
   if (!isSupabaseConfigured()) return false
 
   try {
-    const { error } = await supabase.from('empresas').upsert({
-      id: company.id,
-      razao_social: company.name,
-      nome_fantasia: company.tradeName,
-      cnpj_cpf: company.cnpj,
-      numero_contrato: company.contractNumber,
-      plano: company.plan,
-      contato_responsavel: company.contactPerson,
-      email: company.email,
-      telefone: company.phone,
-      endereco: company.address,
-      cidade: company.city,
-      estado: company.state,
-      gerente_conta: company.accountManager,
-      sla_horas: company.slaHours,
-      valor_mensal: company.monthlyContractValue,
-      updated_at: new Date().toISOString(),
-    })
+    const [record] = normalizeCompaniesForUpsert([company], 'manual')
+    const { error } = await supabase.from('empresas').upsert(record, { onConflict: 'id' })
     return !error
   } catch (err) {
     console.warn('Erro ao salvar empresa no Supabase:', err)
@@ -101,34 +155,36 @@ export async function saveCompany(company: ClientCompany): Promise<boolean> {
   }
 }
 
-export async function saveAllCompanies(companies: ClientCompany[]): Promise<boolean> {
+export async function updateCompanyEmail(companyId: string, email: string): Promise<boolean> {
   if (!isSupabaseConfigured()) return false
+  try {
+    const { error } = await supabase
+      .from('empresas')
+      .update({ email: email.trim().toLowerCase(), updated_at: new Date().toISOString() })
+      .eq('id', companyId)
+    return !error
+  } catch {
+    return false
+  }
+}
+
+export async function saveAllCompanies(
+  companies: ClientCompany[],
+  origin: 'printwayy' | 'manual' = 'manual'
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured()) return { ok: false, error: 'Supabase não configurado' }
 
   try {
-    const records = companies.map((c) => ({
-      id: c.id,
-      razao_social: c.name,
-      nome_fantasia: c.tradeName,
-      cnpj_cpf: c.cnpj,
-      numero_contrato: c.contractNumber,
-      plano: c.plan,
-      contato_responsavel: c.contactPerson,
-      email: c.email,
-      telefone: c.phone,
-      endereco: c.address,
-      cidade: c.city,
-      estado: c.state,
-      gerente_conta: c.accountManager,
-      sla_horas: c.slaHours,
-      valor_mensal: c.monthlyContractValue,
-      updated_at: new Date().toISOString(),
-    }))
-
-    const { error } = await supabase.from('empresas').upsert(records)
-    return !error
+    const records = normalizeCompaniesForUpsert(companies, origin)
+    const { error } = await supabase.from('empresas').upsert(records, { onConflict: 'id' })
+    if (error) {
+      console.warn('Erro ao salvar lote de empresas no Supabase:', error)
+      return { ok: false, error: error.message }
+    }
+    return { ok: true }
   } catch (err) {
     console.warn('Erro ao salvar lote de empresas no Supabase:', err)
-    return false
+    return { ok: false, error: err instanceof Error ? err.message : 'Erro desconhecido' }
   }
 }
 
@@ -142,7 +198,7 @@ export async function getEquipments(): Promise<ClientEquipment[]> {
   try {
     const { data, error } = await supabase
       .from('equipamentos')
-      .select('*, empresas(razao_social)')
+      .select('*, empresas(razao_social, nome_fantasia)')
       .order('patrimonio', { ascending: true })
 
     if (error || !data || data.length === 0) {
@@ -152,7 +208,7 @@ export async function getEquipments(): Promise<ClientEquipment[]> {
     return data.map((row) => ({
       id: row.id,
       companyId: row.empresa_id,
-      companyName: row.empresas?.razao_social || 'Alpha Logística',
+      companyName: row.empresas?.nome_fantasia || row.empresas?.razao_social || 'Cliente Rotta',
       model: row.modelo,
       brand: row.marca,
       type: row.tipo || 'multifuncional',
@@ -163,13 +219,15 @@ export async function getEquipments(): Promise<ClientEquipment[]> {
       status: row.status as 'operacional' | 'alerta' | 'manutencao',
       currentCounterMono: Number(row.contador_mono) || 0,
       currentCounterColor: row.contador_color ? Number(row.contador_color) : undefined,
-      tonerBlack: Number(row.toner_preto) || 80,
-      tonerCyan: row.toner_cyan ? Number(row.toner_cyan) : undefined,
-      tonerMagenta: row.toner_magenta ? Number(row.toner_magenta) : undefined,
-      tonerYellow: row.toner_yellow ? Number(row.toner_yellow) : undefined,
+      tonerBlack: Number(row.toner_preto) ?? 80,
+      tonerCyan: row.toner_cyan !== null && row.toner_cyan !== undefined ? Number(row.toner_cyan) : undefined,
+      tonerMagenta: row.toner_magenta !== null && row.toner_magenta !== undefined ? Number(row.toner_magenta) : undefined,
+      tonerYellow: row.toner_yellow !== null && row.toner_yellow !== undefined ? Number(row.toner_yellow) : undefined,
       drumLife: Number(row.vida_cilindro) || 90,
-      ipAddress: row.ip_rede || '192.168.1.150',
-      snmpStatus: 'online',
+      ipAddress: row.ip_rede || undefined,
+      macAddress: row.mac_address || undefined,
+      snmpStatus: (row.status_snmp as 'online' | 'offline' | 'warning') || 'online',
+      lastCommunication: row.ultima_comunicacao || undefined,
       image: row.imagem || getEquipmentImage(row.modelo),
     }))
   } catch (err) {
@@ -182,28 +240,34 @@ export async function saveEquipment(eq: ClientEquipment): Promise<boolean> {
   if (!isSupabaseConfigured()) return false
 
   try {
-    const { error } = await supabase.from('equipamentos').upsert({
-      id: eq.id,
-      empresa_id: eq.companyId,
-      modelo: eq.model,
-      marca: eq.brand,
-      tipo: eq.type,
-      numero_serie: eq.serialNumber,
-      patrimonio: eq.assetTag,
-      departamento: eq.department,
-      data_instalacao: eq.installationDate,
-      status: eq.status,
-      contador_mono: eq.currentCounterMono,
-      contador_color: eq.currentCounterColor || 0,
-      toner_preto: eq.tonerBlack,
-      toner_cyan: eq.tonerCyan || null,
-      toner_magenta: eq.tonerMagenta || null,
-      toner_yellow: eq.tonerYellow || null,
-      vida_cilindro: eq.drumLife,
-      ip_rede: eq.ipAddress || null,
-      imagem: eq.image || null,
-      updated_at: new Date().toISOString(),
-    })
+    const { error } = await supabase.from('equipamentos').upsert(
+      {
+        id: eq.id,
+        empresa_id: eq.companyId,
+        modelo: eq.model,
+        marca: eq.brand,
+        tipo: eq.type,
+        numero_serie: eq.serialNumber,
+        patrimonio: eq.assetTag,
+        departamento: eq.department,
+        data_instalacao: eq.installationDate,
+        status: eq.status,
+        contador_mono: eq.currentCounterMono,
+        contador_color: eq.currentCounterColor || 0,
+        toner_preto: eq.tonerBlack,
+        toner_cyan: eq.tonerCyan ?? null,
+        toner_magenta: eq.tonerMagenta ?? null,
+        toner_yellow: eq.tonerYellow ?? null,
+        vida_cilindro: eq.drumLife,
+        ip_rede: eq.ipAddress || null,
+        mac_address: eq.macAddress || null,
+        status_snmp: eq.snmpStatus || 'online',
+        ultima_comunicacao: eq.lastCommunication || null,
+        imagem: eq.image || null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'id' }
+    )
     return !error
   } catch (err) {
     console.warn('Erro ao salvar equipamento no Supabase:', err)
@@ -211,8 +275,8 @@ export async function saveEquipment(eq: ClientEquipment): Promise<boolean> {
   }
 }
 
-export async function saveAllEquipments(equipments: ClientEquipment[]): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false
+export async function saveAllEquipments(equipments: ClientEquipment[]): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured()) return { ok: false, error: 'Supabase não configurado' }
 
   try {
     const records = equipments.map((eq) => ({
@@ -229,20 +293,24 @@ export async function saveAllEquipments(equipments: ClientEquipment[]): Promise<
       contador_mono: eq.currentCounterMono,
       contador_color: eq.currentCounterColor || 0,
       toner_preto: eq.tonerBlack,
-      toner_cyan: eq.tonerCyan || null,
-      toner_magenta: eq.tonerMagenta || null,
-      toner_yellow: eq.tonerYellow || null,
+      toner_cyan: eq.tonerCyan ?? null,
+      toner_magenta: eq.tonerMagenta ?? null,
+      toner_yellow: eq.tonerYellow ?? null,
       vida_cilindro: eq.drumLife,
       ip_rede: eq.ipAddress || null,
+      mac_address: eq.macAddress || null,
+      status_snmp: eq.snmpStatus || 'online',
+      ultima_comunicacao: eq.lastCommunication || null,
       imagem: eq.image || null,
       updated_at: new Date().toISOString(),
     }))
 
-    const { error } = await supabase.from('equipamentos').upsert(records)
-    return !error
+    const { error } = await supabase.from('equipamentos').upsert(records, { onConflict: 'id' })
+    if (error) return { ok: false, error: error.message }
+    return { ok: true }
   } catch (err) {
     console.warn('Erro ao salvar lote de equipamentos no Supabase:', err)
-    return false
+    return { ok: false, error: err instanceof Error ? err.message : 'Erro desconhecido' }
   }
 }
 
@@ -287,7 +355,7 @@ export async function getTickets(): Promise<ClientTicket[]> {
       title: row.assunto,
       description: row.descricao,
       requesterName: row.autor_nome || 'Cliente',
-      requesterPhone: '(46) 3524-0000',
+      requesterPhone: row.autor_email || '(46) 3524-0000',
       assignedTech: row.nota_tecnica ? 'Douglas Rotta' : undefined,
       updates: Array.isArray(row.updates) ? row.updates : [],
     }))
@@ -330,7 +398,7 @@ export async function updateTicketStatus(
   if (!isSupabaseConfigured()) return false
 
   try {
-    const payload: any = {
+    const payload: Record<string, unknown> = {
       status,
       updated_at: new Date().toISOString(),
     }
@@ -448,7 +516,7 @@ export async function updateSupplyStatus(
   if (!isSupabaseConfigured()) return false
 
   try {
-    const payload: any = {
+    const payload: Record<string, unknown> = {
       status,
       updated_at: new Date().toISOString(),
     }
@@ -473,7 +541,7 @@ export async function getInvoices(): Promise<ClientInvoice[]> {
     const { data, error } = await supabase
       .from('faturas')
       .select('*, empresas(razao_social)')
-      .order('vencimento', { ascending: false })
+      .order('created_at', { ascending: false })
 
     if (error || !data || data.length === 0) {
       return getClientInvoices()
@@ -522,6 +590,32 @@ export async function saveInvoice(invoice: ClientInvoice): Promise<boolean> {
   }
 }
 
+export async function saveAllInvoices(invoices: ClientInvoice[]): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured()) return { ok: false, error: 'Supabase não configurado' }
+  if (invoices.length === 0) return { ok: true }
+
+  try {
+    const records = invoices.map((inv) => ({
+      id: inv.id,
+      empresa_id: inv.companyId,
+      numero_fatura: inv.invoiceNumber,
+      periodo: inv.period,
+      vencimento: inv.dueDate,
+      valor: inv.value,
+      status: inv.status,
+      codigo_pix: inv.pixCode || null,
+      codigo_barras: inv.barCode || null,
+      data_pagamento: inv.paidAt || null,
+      updated_at: new Date().toISOString(),
+    }))
+    const { error } = await supabase.from('faturas').upsert(records, { onConflict: 'id' })
+    if (error) return { ok: false, error: error.message }
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Erro desconhecido' }
+  }
+}
+
 export async function updateInvoiceStatus(
   invoiceId: string,
   status: 'aberto' | 'pago' | 'vencido',
@@ -530,7 +624,7 @@ export async function updateInvoiceStatus(
   if (!isSupabaseConfigured()) return false
 
   try {
-    const payload: any = {
+    const payload: Record<string, unknown> = {
       status,
       data_pagamento: paidAt || null,
       updated_at: new Date().toISOString(),
@@ -581,26 +675,111 @@ export async function getCounters(): Promise<CounterReading[]> {
   }
 }
 
-export async function saveCounterReading(counter: CounterReading): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false
+export async function saveAllCounters(counters: CounterReading[]): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured()) return { ok: false, error: 'Supabase não configurado' }
+  if (counters.length === 0) return { ok: true }
 
   try {
-    const { error } = await supabase.from('leituras_contadores').upsert({
-      id: counter.id,
-      empresa_id: counter.companyId,
-      equipamento_id: counter.equipmentId || null,
-      periodo: counter.period,
-      leitura_mono: counter.monoReading,
-      leitura_mono_anterior: counter.previousMonoReading,
-      leitura_color: counter.colorReading || 0,
-      leitura_color_anterior: counter.previousColorReading || 0,
-      registrado_por: counter.recordedBy,
-    })
-    return !error
+    const records = counters.map((c) => ({
+      id: c.id,
+      empresa_id: c.companyId,
+      equipamento_id: c.equipmentId || null,
+      periodo: c.period,
+      leitura_mono: c.monoReading,
+      leitura_mono_anterior: c.previousMonoReading,
+      leitura_color: c.colorReading || 0,
+      leitura_color_anterior: c.previousColorReading || 0,
+      registrado_por: c.recordedBy,
+    }))
+    const { error } = await supabase.from('leituras_contadores').upsert(records, { onConflict: 'id' })
+    if (error) return { ok: false, error: error.message }
+    return { ok: true }
   } catch (err) {
-    console.warn('Erro ao salvar leitura no Supabase:', err)
+    return { ok: false, error: err instanceof Error ? err.message : 'Erro desconhecido' }
+  }
+}
+
+// ─── ALERTAS DE TELEMETRIA (PRINTWAYY) ───
+
+export async function getTelemetryAlerts(): Promise<TelemetryAlert[]> {
+  if (!isSupabaseConfigured()) return []
+  try {
+    const { data, error } = await supabase
+      .from('alertas_telemetria')
+      .select('*')
+      .order('updated_at', { ascending: false })
+      .limit(100)
+
+    if (error || !data) return []
+
+    return data.map((row) => ({
+      id: row.id,
+      companyId: row.empresa_id || undefined,
+      companyName: row.cliente_nome || 'Cliente Rotta',
+      equipmentId: row.equipamento_id || undefined,
+      printerModel: row.modelo_impressora || undefined,
+      serialNumber: row.numero_serie || undefined,
+      title: row.titulo,
+      description: row.descricao || undefined,
+      level: (row.nivel as 'low' | 'medium' | 'high') || 'medium',
+      status: (row.status as 'open' | 'closed') || 'open',
+      startDate: row.data_inicio ? new Date(row.data_inicio).toLocaleString('pt-BR') : '',
+      endDate: row.data_fim ? new Date(row.data_fim).toLocaleString('pt-BR') : undefined,
+    }))
+  } catch {
+    return []
+  }
+}
+
+export async function saveTelemetryAlerts(alerts: TelemetryAlert[]): Promise<boolean> {
+  if (!isSupabaseConfigured() || alerts.length === 0) return false
+  try {
+    const records = alerts.map((a) => ({
+      id: a.id,
+      empresa_id: a.companyId || null,
+      equipamento_id: a.equipmentId || null,
+      titulo: a.title,
+      descricao: a.description || null,
+      nivel: a.level,
+      status: a.status,
+      cliente_nome: a.companyName,
+      modelo_impressora: a.printerModel || null,
+      numero_serie: a.serialNumber || null,
+      updated_at: new Date().toISOString(),
+    }))
+    const { error } = await supabase.from('alertas_telemetria').upsert(records, { onConflict: 'id' })
+    return !error
+  } catch {
     return false
   }
+}
+
+// ─── PERSISTÊNCIA EM LOTE DA SINCRONIZAÇÃO PRINTWAYY ───
+
+export async function persistPrintWayySyncToSupabase(payload: {
+  companies: ClientCompany[]
+  equipments: ClientEquipment[]
+  invoices: ClientInvoice[]
+  counters: CounterReading[]
+  alerts: TelemetryAlert[]
+}): Promise<{ ok: boolean; error?: string }> {
+  const compRes = await saveAllCompanies(payload.companies, 'printwayy')
+  if (!compRes.ok) {
+    return { ok: false, error: compRes.error }
+  }
+
+  const eqRes = await saveAllEquipments(payload.equipments)
+  if (!eqRes.ok) {
+    return { ok: false, error: eqRes.error }
+  }
+
+  await Promise.all([
+    saveAllInvoices(payload.invoices),
+    saveAllCounters(payload.counters),
+    saveTelemetryAlerts(payload.alerts),
+  ])
+
+  return { ok: true }
 }
 
 // ─── USUÁRIOS & CREDENCIAIS DE ACESSO DO PORTAL ───
@@ -632,17 +811,20 @@ export async function savePortalUser(user: RegisteredUser): Promise<boolean> {
   if (!isSupabaseConfigured()) return false
 
   try {
-    const { error } = await supabase.from('usuarios_portal').upsert({
-      id: user.id,
-      empresa_id: user.companyId,
-      identifier: user.identifier.toLowerCase().trim(),
-      name: user.name,
-      role: user.role,
-      salt: user.salt,
-      password_hash: user.passwordHash,
-      security_pin: user.securityPin || null,
-      updated_at: new Date().toISOString(),
-    })
+    const { error } = await supabase.from('usuarios_portal').upsert(
+      {
+        id: user.id,
+        empresa_id: user.companyId,
+        identifier: user.identifier.toLowerCase().trim(),
+        name: user.name,
+        role: user.role,
+        salt: user.salt,
+        password_hash: user.passwordHash,
+        security_pin: user.securityPin || null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'identifier' }
+    )
     return !error
   } catch (err) {
     console.warn('Erro ao salvar usuário no Supabase:', err)

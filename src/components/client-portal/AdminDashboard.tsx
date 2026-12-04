@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
   Users,
   Printer,
@@ -16,6 +16,11 @@ import {
   CheckCircle2,
   ShieldCheck,
   X,
+  RefreshCw,
+  Database,
+  Wifi,
+  WifiOff,
+  Droplets,
 } from 'lucide-react'
 import type {
   ClientCompany,
@@ -26,10 +31,17 @@ import type {
   ClientInvoice,
   TicketStatus,
   SupplyOrderStatus,
+  TelemetryAlert,
 } from '../../types/clientPortal'
 import { getEquipmentImage } from '../../data/mockClientData'
 import { AdminCustomerDetailModal } from './AdminCustomerDetailModal'
 import { AdminInvoice2aViaModal } from './AdminInvoice2aViaModal'
+import { checkSupabaseHealth } from '../../services/databaseService'
+import {
+  testPrintWayyConnection,
+  type PrintWayySyncProgress,
+  type PrintWayySyncResult,
+} from '../../services/printwayyService'
 
 interface AdminDashboardProps {
   companies: ClientCompany[]
@@ -45,6 +57,11 @@ interface AdminDashboardProps {
   onUpdateEquipments?: (newEqs: ClientEquipment[]) => void
   onUpdateInvoices?: (newInvs: ClientInvoice[]) => void
   onUpdateCompanies?: (newComps: ClientCompany[]) => void
+  telemetryAlerts?: TelemetryAlert[]
+  printwayyStats?: PrintWayySyncResult['stats'] | null
+  isSyncingPrintWayy?: boolean
+  syncProgress?: PrintWayySyncProgress | null
+  onSyncPrintWayy?: () => void
 }
 
 export function AdminDashboard({
@@ -61,10 +78,47 @@ export function AdminDashboard({
   onUpdateEquipments,
   onUpdateInvoices,
   onUpdateCompanies,
+  telemetryAlerts = [],
+  printwayyStats = null,
+  isSyncingPrintWayy = false,
+  syncProgress = null,
+  onSyncPrintWayy,
 }: AdminDashboardProps) {
   const [adminTab, setAdminTab] = useState<
     'visao-geral' | 'financeiro' | 'chamados' | 'suprimentos' | 'equipamentos' | 'telemetria'
   >('visao-geral')
+
+  // Buscas e filtros para grandes carteiras (50+ clientes, 79+ máquinas PrintWayy)
+  const [clientSearch, setClientSearch] = useState('')
+  const [equipmentSearch, setEquipmentSearch] = useState('')
+  const [equipmentFilter, setEquipmentFilter] = useState<
+    'todos' | 'online' | 'alerta' | 'toner_baixo' | 'estoque'
+  >('todos')
+  const [alertStatusFilter, setAlertStatusFilter] = useState<'todos' | 'open' | 'closed'>('todos')
+
+  // Status de saúde das integrações (PrintWayy Proxy + Supabase)
+  const [supabaseHealth, setSupabaseHealth] = useState<{
+    ok: boolean
+    code?: string
+    message: string
+  } | null>(null)
+  const [pwHealth, setPwHealth] = useState<{
+    connected: boolean
+    printersCount?: number
+    message: string
+  } | null>(null)
+
+  useEffect(() => {
+    let active = true
+    Promise.all([checkSupabaseHealth(), testPrintWayyConnection()]).then(([supa, pw]) => {
+      if (!active) return
+      setSupabaseHealth(supa)
+      setPwHealth(pw)
+    })
+    return () => {
+      active = false
+    }
+  }, [printwayyStats?.syncedAt])
 
   const [ticketSearch, setTicketSearch] = useState('')
   const [ticketCompanyFilter, setTicketCompanyFilter] = useState('todos')
@@ -261,16 +315,57 @@ export function AdminDashboard({
             </p>
           </div>
 
-          <div className="rounded-2xl bg-white/10 backdrop-blur-md p-4 border border-white/15 text-xs text-right shrink-0">
-            <span className="text-slate-300 block">Faturamento Mensal em Contratos:</span>
-            <span className="text-2xl font-extrabold text-amber-300 block">
-              R$ {totalMonthlyRevenue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-            </span>
-            <span className="text-[11px] text-emerald-300">
-              {companies.length} clientes corporativos ativos
-            </span>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+            {onSyncPrintWayy && (
+              <button
+                type="button"
+                onClick={onSyncPrintWayy}
+                disabled={isSyncingPrintWayy}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-black text-xs px-4 py-3.5 shadow-lg transition-all cursor-pointer"
+                title="Sincronizar clientes, contratos, impressoras, toners e faturas direto do PrintWayy para o Supabase"
+              >
+                <RefreshCw size={16} className={isSyncingPrintWayy ? 'animate-spin' : ''} />
+                <div className="text-left">
+                  <span className="block leading-tight">
+                    {isSyncingPrintWayy ? 'Sincronizando...' : 'Sincronizar PrintWayy'}
+                  </span>
+                  <span className="block text-[10px] font-bold text-emerald-950/80">
+                    {printwayyStats ? `Última: ${printwayyStats.syncedAt}` : 'Tempo real + Supabase'}
+                  </span>
+                </div>
+              </button>
+            )}
+
+            <div className="rounded-2xl bg-white/10 backdrop-blur-md p-4 border border-white/15 text-xs text-right shrink-0">
+              <span className="text-slate-300 block">Faturamento Mensal em Contratos:</span>
+              <span className="text-2xl font-extrabold text-amber-300 block">
+                R$ {totalMonthlyRevenue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              </span>
+              <span className="text-[11px] text-emerald-300">
+                {companies.length} clientes corporativos ativos
+              </span>
+            </div>
           </div>
         </div>
+
+        {/* Barra de progresso ao vivo da sincronização PrintWayy */}
+        {syncProgress && (
+          <div className="relative z-10 mt-5 rounded-2xl bg-slate-950/45 border border-white/15 p-3.5 space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-emerald-300 flex items-center gap-2">
+                <RefreshCw size={13} className="animate-spin" />
+                {syncProgress.step}
+              </span>
+              <span className="font-mono font-bold text-white">{syncProgress.percent}%</span>
+            </div>
+            <div className="h-2 rounded-full bg-white/15 overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-emerald-400 to-cyan-300 transition-all duration-300"
+                style={{ width: `${syncProgress.percent}%` }}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ── Métricas Principais da Carteira ── */}
@@ -335,7 +430,7 @@ export function AdminDashboard({
           { id: 'chamados', label: `Todos os Chamados (${openTickets.length})`, icon: Wrench },
           { id: 'suprimentos', label: `Pedidos de Suprimentos (${pendingSupplies.length})`, icon: Package },
           { id: 'equipamentos', label: `Parque de Máquinas (${equipments.length})`, icon: Printer },
-          { id: 'telemetria', label: 'Guia de Controladores & SNMP', icon: Radio },
+          { id: 'telemetria', label: 'Telemetria PrintWayy (Ao Vivo)', icon: Radio },
         ].map((tab) => {
           const Icon = tab.icon
           const isActive = adminTab === tab.id
@@ -361,17 +456,43 @@ export function AdminDashboard({
       {/* ── ABA 1: VISÃO GERAL & LISTA DE CLIENTES ── */}
       {adminTab === 'visao-geral' && (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-bold text-slate-900">
-              Clientes Corporativos Cadastrados ({companies.length})
-            </h3>
-            <span className="text-xs text-slate-500">
-              Clique em "Visualizar como Cliente" para acessar a visão da empresa
-            </span>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-bold text-slate-900">
+                Clientes Corporativos Cadastrados ({companies.length})
+              </h3>
+              <span className="text-xs text-slate-500">
+                Clique em "Visualizar como Cliente" para acessar a visão da empresa
+              </span>
+            </div>
+
+            <div className="relative w-full sm:w-80">
+              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={clientSearch}
+                onChange={(e) => setClientSearch(e.target.value)}
+                placeholder="Buscar por empresa, CNPJ/CPF ou cidade..."
+                className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 py-2 text-xs text-slate-800 focus:border-rotta-blue focus:outline-none shadow-2xs"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {companies.map((comp) => {
+            {companies
+              .filter((comp) => {
+                if (!clientSearch.trim()) return true
+                const q = clientSearch.toLowerCase().trim()
+                const qNum = q.replace(/\D/g, '')
+                return (
+                  comp.name.toLowerCase().includes(q) ||
+                  comp.tradeName.toLowerCase().includes(q) ||
+                  comp.city.toLowerCase().includes(q) ||
+                  comp.contractNumber.toLowerCase().includes(q) ||
+                  (qNum.length >= 3 && comp.cnpj.replace(/\D/g, '').includes(qNum))
+                )
+              })
+              .map((comp) => {
               const compEquipments = equipments.filter((e) => e.companyId === comp.id)
               const compTickets = tickets.filter(
                 (t) => t.companyId === comp.id && t.status !== 'concluido'
@@ -1045,17 +1166,72 @@ export function AdminDashboard({
       {/* ── ABA 4: PARQUE GERAL DE MÁQUINAS ── */}
       {adminTab === 'equipamentos' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-slate-900">
-              Todos os Equipamentos em Locação ({equipments.length})
-            </h3>
-            <span className="text-xs text-slate-500">
-              Inventário total de hardwares nas empresas clientes
-            </span>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Todos os Equipamentos Monitorados ({equipments.length})
+              </h3>
+              <span className="text-xs text-slate-500">
+                Inventário completo integrado ao PrintWayy Dragon (SNMP) e Supabase
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-64">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={equipmentSearch}
+                  onChange={(e) => setEquipmentSearch(e.target.value)}
+                  placeholder="Modelo, série, IP ou cliente..."
+                  className="w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-xs text-slate-800 focus:border-rotta-blue focus:outline-none"
+                />
+              </div>
+
+              {(
+                [
+                  { id: 'todos', label: 'Todos' },
+                  { id: 'online', label: 'Online' },
+                  { id: 'alerta', label: 'Alerta / Offline' },
+                  { id: 'toner_baixo', label: 'Toner <= 20%' },
+                  { id: 'estoque', label: 'Estoque Rotta' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setEquipmentFilter(f.id)}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
+                    equipmentFilter === f.id
+                      ? 'bg-rotta-navy text-white'
+                      : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {equipments.map((eq) => (
+            {equipments
+              .filter((eq) => {
+                if (equipmentFilter === 'online' && eq.snmpStatus !== 'online') return false
+                if (equipmentFilter === 'alerta' && eq.status !== 'alerta') return false
+                if (equipmentFilter === 'toner_baixo' && eq.tonerBlack > 20) return false
+                if (equipmentFilter === 'estoque' && eq.companyId !== 'rotta-estoque-interno') return false
+
+                if (!equipmentSearch.trim()) return true
+                const q = equipmentSearch.toLowerCase().trim()
+                return (
+                  eq.model.toLowerCase().includes(q) ||
+                  eq.serialNumber.toLowerCase().includes(q) ||
+                  (eq.companyName || '').toLowerCase().includes(q) ||
+                  (eq.ipAddress || '').toLowerCase().includes(q) ||
+                  eq.assetTag.toLowerCase().includes(q)
+                )
+              })
+              .map((eq) => (
               <div
                 key={eq.id}
                 className="rounded-2xl bg-white border border-slate-200 p-5 shadow-2xs space-y-3 text-xs"
@@ -1073,11 +1249,28 @@ export function AdminDashboard({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="font-mono text-[10px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
+                      <span
+                        className={`inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded ${
+                          eq.snmpStatus === 'online'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : eq.snmpStatus === 'warning'
+                            ? 'bg-amber-50 text-amber-700'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            eq.snmpStatus === 'online'
+                              ? 'bg-emerald-500'
+                              : eq.snmpStatus === 'warning'
+                              ? 'bg-amber-500'
+                              : 'bg-slate-400'
+                          }`}
+                        />
                         {eq.assetTag}
                       </span>
-                      <span className="rounded-md bg-blue-50 text-rotta-blue font-bold px-2 py-0.5 text-[10px] truncate max-w-[120px]">
-                        {eq.companyName || 'Alpha Logística'}
+                      <span className="rounded-md bg-blue-50 text-rotta-blue font-bold px-2 py-0.5 text-[10px] truncate max-w-[130px]">
+                        {eq.companyName || 'Cliente Rotta'}
                       </span>
                     </div>
                     <h4 className="font-bold text-slate-900 text-sm mt-1 truncate">{eq.model}</h4>
@@ -1087,16 +1280,16 @@ export function AdminDashboard({
 
                 <div className="p-2.5 rounded-xl bg-slate-50 space-y-1 text-slate-600">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Setor:</span>
-                    <span className="font-semibold">{eq.department}</span>
+                    <span className="text-slate-400">Setor / Ponto:</span>
+                    <span className="font-semibold truncate max-w-[160px]">{eq.department}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Contador:</span>
+                    <span className="text-slate-400">Contador P&B:</span>
                     <span className="font-mono font-bold">{eq.currentCounterMono.toLocaleString('pt-BR')} págs</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Toner Preto:</span>
-                    <span className={`font-bold ${eq.tonerBlack < 20 ? 'text-rose-600' : 'text-slate-800'}`}>
+                    <span className="text-slate-400">Toner / Tinta Preto:</span>
+                    <span className={`font-bold ${eq.tonerBlack <= 20 ? 'text-rose-600' : 'text-slate-800'}`}>
                       {eq.tonerBlack}%
                     </span>
                   </div>
@@ -1106,6 +1299,12 @@ export function AdminDashboard({
                       <span className="text-rotta-blue">{eq.ipAddress}</span>
                     </div>
                   )}
+                  {eq.lastCommunication && (
+                    <div className="flex justify-between text-[10px] text-slate-400 pt-0.5">
+                      <span>Última leitura:</span>
+                      <span>{eq.lastCommunication}</span>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -1113,62 +1312,242 @@ export function AdminDashboard({
         </div>
       )}
 
-      {/* ── ABA 5: CONSULTORIA TÉCNICA - CONTROLADOR REAL & SNMP ── */}
+      {/* ── ABA 5: TELEMETRIA PRINTWAYY (AO VIVO) & SUPABASE ── */}
       {adminTab === 'telemetria' && (
-        <div className="rounded-3xl bg-white p-6 sm:p-8 border border-slate-200 shadow-2xs space-y-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-rotta-blue">
-              <Radio size={14} className="animate-pulse" />
-              <span>Arquitetura de Conexão com Controladores Reais</span>
+        <div className="space-y-6">
+          {/* Status de Conexão Segura (PrintWayy Proxy + Supabase Cloud) */}
+          <div className="rounded-3xl bg-white p-6 border border-slate-200 shadow-2xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 border border-emerald-200">
+                  <Radio size={14} className="animate-pulse" />
+                  <span>PrintWayy Dragon API • Proxy Seguro Ativo</span>
+                </div>
+                <h3 className="text-xl font-extrabold text-slate-900">
+                  Central de Telemetria em Tempo Real & Nuvem
+                </h3>
+                <p className="text-xs text-slate-500">
+                  O token do PrintWayy permanece protegido no servidor (nunca exposto no navegador) e os dados são persistidos no Supabase.
+                </p>
+              </div>
+
+              {onSyncPrintWayy && (
+                <button
+                  type="button"
+                  onClick={onSyncPrintWayy}
+                  disabled={isSyncingPrintWayy}
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-rotta-navy hover:bg-rotta-blue disabled:opacity-60 text-white px-5 py-3 text-xs font-bold shadow-md transition-all cursor-pointer shrink-0"
+                >
+                  <RefreshCw size={15} className={isSyncingPrintWayy ? 'animate-spin' : ''} />
+                  <span>
+                    {isSyncingPrintWayy ? 'Sincronizando PrintWayy...' : 'Atualizar Tudo do PrintWayy'}
+                  </span>
+                </button>
+              )}
             </div>
-            <h3 className="text-xl font-extrabold text-slate-900">
-              Como ligar as impressoras dos clientes ao portal em tempo real?
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Para que as impressoras marquem automaticamente o nível exato de toner e o contador real de páginas sem ninguém precisar digitar, utiliza-se a arquitetura padrão do mercado de outsourcing de impressão:
-            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div
+                className={`p-4 rounded-2xl border flex items-start gap-3 ${
+                  pwHealth?.connected
+                    ? 'bg-emerald-50/70 border-emerald-200'
+                    : 'bg-amber-50/70 border-amber-200'
+                }`}
+              >
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                    pwHealth?.connected ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                  }`}
+                >
+                  {pwHealth?.connected ? <Wifi size={18} /> : <WifiOff size={18} />}
+                </div>
+                <div className="min-w-0">
+                  <span className="font-extrabold text-slate-900 block">
+                    API PrintWayy Dragon (Via Proxy /api/printwayy)
+                  </span>
+                  <p className="text-slate-600 mt-0.5">
+                    {pwHealth ? pwHealth.message : 'Verificando conexão com o PrintWayy...'}
+                  </p>
+                  {printwayyStats && (
+                    <span className="text-[11px] font-semibold text-emerald-700 block mt-1">
+                      Última sincronização completa: {printwayyStats.syncedAt}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div
+                className={`p-4 rounded-2xl border flex items-start gap-3 ${
+                  supabaseHealth?.ok
+                    ? 'bg-blue-50/70 border-blue-200'
+                    : 'bg-rose-50/70 border-rose-200'
+                }`}
+              >
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                    supabaseHealth?.ok ? 'bg-blue-100 text-rotta-blue' : 'bg-rose-100 text-rose-700'
+                  }`}
+                >
+                  <Database size={18} />
+                </div>
+                <div className="min-w-0">
+                  <span className="font-extrabold text-slate-900 block">
+                    Banco de Dados Supabase (Rotta Tecnologia)
+                  </span>
+                  <p className="text-slate-600 mt-0.5">
+                    {supabaseHealth ? supabaseHealth.message : 'Verificando tabelas na nuvem...'}
+                  </p>
+                  {supabaseHealth && !supabaseHealth.ok && supabaseHealth.code === '42501' && (
+                    <span className="text-[11px] font-bold text-rose-700 block mt-1">
+                      Execute os comandos GRANT do arquivo supabase/schema.sql no SQL Editor do Supabase.
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* KPIs da Telemetria */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                <span className="text-[11px] font-bold uppercase text-slate-500">Máquinas Online</span>
+                <p className="text-2xl font-black text-emerald-600 mt-1">
+                  {equipments.filter((e) => e.snmpStatus === 'online').length}
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                <span className="text-[11px] font-bold uppercase text-slate-500">Offline / Alerta</span>
+                <p className="text-2xl font-black text-amber-600 mt-1">
+                  {equipments.filter((e) => e.status === 'alerta').length}
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                <span className="text-[11px] font-bold uppercase text-slate-500">Toner Crítico (&lt;=20%)</span>
+                <p className="text-2xl font-black text-rose-600 mt-1">
+                  {equipments.filter((e) => e.companyId !== 'rotta-estoque-interno' && e.tonerBlack <= 20).length}
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                <span className="text-[11px] font-bold uppercase text-slate-500">Em Estoque / Swap</span>
+                <p className="text-2xl font-black text-slate-700 mt-1">
+                  {equipments.filter((e) => e.companyId === 'rotta-estoque-interno').length}
+                </p>
+              </div>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-              <div className="w-8 h-8 rounded-xl bg-blue-100 text-rotta-blue flex items-center justify-center font-bold">
-                1
-              </div>
-              <h4 className="font-bold text-slate-900 text-sm">Protocolo SNMP nas Máquinas</h4>
-              <p className="text-slate-600 leading-relaxed">
-                Toda impressora de rede corporativa (Brother, Kyocera, HP, Zebra) possui o protocolo <strong>SNMP (Porta 161 UDP)</strong> nativo. Ele armazena códigos chamados <strong>OIDs</strong> com a porcentagem exata do toner e o contador total de páginas rodadas.
-              </p>
-            </div>
+          {/* Suprimentos em Nível Crítico */}
+          <div className="rounded-3xl bg-white p-6 border border-slate-200 shadow-2xs space-y-4">
+            <h4 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <Droplets size={18} className="text-rose-600" />
+              <span>
+                Suprimentos em Nível Crítico (&lt;= 20%) —{' '}
+                {equipments.filter((e) => e.companyId !== 'rotta-estoque-interno' && e.tonerBlack <= 20).length}{' '}
+                equipamento(s)
+              </span>
+            </h4>
 
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-              <div className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center font-bold">
-                2
-              </div>
-              <h4 className="font-bold text-slate-900 text-sm">Coletor Local na Empresa</h4>
-              <p className="text-slate-600 leading-relaxed">
-                Um agente leve (software em segundo plano em 1 computador ou servidor Windows da empresa do cliente) faz uma varredura periódica a cada 1 hora nos IPs locais das impressoras. Softwares como <strong>PrintWayy</strong> ou um mini-serviço em Node.js realizam essa leitura.
+            {equipments.filter((e) => e.companyId !== 'rotta-estoque-interno' && e.tonerBlack <= 20).length === 0 ? (
+              <p className="text-xs text-slate-500 bg-slate-50 rounded-2xl p-4 border border-slate-100">
+                Nenhum equipamento em cliente com nível crítico de toner/tinta no momento. Clique em <strong>Atualizar Tudo do PrintWayy</strong> para consultar a telemetria mais recente.
               </p>
-            </div>
-
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-              <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center font-bold">
-                3
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {equipments
+                  .filter((e) => e.companyId !== 'rotta-estoque-interno' && e.tonerBlack <= 20)
+                  .sort((a, b) => a.tonerBlack - b.tonerBlack)
+                  .map((eq) => (
+                    <div
+                      key={eq.id}
+                      className="p-4 rounded-2xl bg-rose-50/60 border border-rose-200 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-bold uppercase text-rose-700 block truncate">
+                          {eq.companyName}
+                        </span>
+                        <span className="font-extrabold text-slate-900 block truncate">{eq.model}</span>
+                        <span className="font-mono text-[11px] text-slate-500">S/N: {eq.serialNumber}</span>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <span className="inline-block px-2.5 py-1 rounded-xl bg-rose-600 text-white font-black text-sm">
+                          {eq.tonerBlack}%
+                        </span>
+                        <span className="block text-[10px] text-rose-700 font-bold mt-0.5">Repor Toner</span>
+                      </div>
+                    </div>
+                  ))}
               </div>
-              <h4 className="font-bold text-slate-900 text-sm">API / Webhook para o Portal</h4>
-              <p className="text-slate-600 leading-relaxed">
-                O coletor envia um pacote JSON criptografado para a API do portal da Rotta. O portal recebe e atualiza instantaneamente as barras de toner e os contadores na tela do cliente e no painel do Douglas!
-              </p>
-            </div>
+            )}
           </div>
 
-          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-            <h5 className="font-bold flex items-center gap-1.5">
-              <AlertTriangle size={15} />
-              Recomendação Prática:
-            </h5>
-            <p className="leading-relaxed">
-              Enquanto o coletor SNMP ou integração com PrintWayy estiver sendo configurada, o portal já está perfeitamente funcional para o que gera mais valor no dia a dia: <strong>abertura e resposta de chamados com SLA</strong>, <strong>pedidos de toner com rastreio</strong>, <strong>faturas com Pix automático</strong> e <strong>lançamento de contadores mensais</strong>.
-            </p>
+          {/* Alertas do PrintWayy */}
+          <div className="rounded-3xl bg-white p-6 border border-slate-200 shadow-2xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h4 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <AlertTriangle size={18} className="text-amber-600" />
+                <span>Alertas Monitorados do PrintWayy ({telemetryAlerts.length})</span>
+              </h4>
+
+              <div className="flex items-center gap-1.5">
+                {(
+                  [
+                    { id: 'todos', label: 'Todos' },
+                    { id: 'open', label: 'Abertos' },
+                    { id: 'closed', label: 'Resolvidos' },
+                  ] as const
+                ).map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setAlertStatusFilter(st.id)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer ${
+                      alertStatusFilter === st.id
+                        ? 'bg-rotta-navy text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {telemetryAlerts.length === 0 ? (
+              <p className="text-xs text-slate-500 bg-slate-50 rounded-2xl p-4 border border-slate-100">
+                Clique em <strong>Atualizar Tudo do PrintWayy</strong> para carregar os alertas em tempo real do seu parque.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 overflow-hidden">
+                {telemetryAlerts
+                  .filter((a) => (alertStatusFilter === 'todos' ? true : a.status === alertStatusFilter))
+                  .slice(0, 25)
+                  .map((al) => (
+                    <div key={al.id} className="p-3.5 bg-white hover:bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                              al.status === 'open'
+                                ? 'bg-rose-100 text-rose-700'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {al.status === 'open' ? 'Aberto' : 'Resolvido'}
+                          </span>
+                          <span className="font-bold text-rotta-blue">{al.companyName}</span>
+                          {al.printerModel && (
+                            <span className="text-slate-500 font-mono text-[11px]">
+                              • {al.printerModel} {al.serialNumber ? `(${al.serialNumber})` : ''}
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-semibold text-slate-900">{al.title}</p>
+                        {al.description && <p className="text-slate-500 text-[11px]">{al.description}</p>}
+                      </div>
+                      <span className="text-[11px] text-slate-400 shrink-0 font-mono">{al.startDate}</span>
+                    </div>
+                  ))}
+              </div>
+            )}
           </div>
         </div>
       )}

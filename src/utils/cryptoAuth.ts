@@ -5,8 +5,13 @@
  */
 
 import type { ClientCompany } from '../types/clientPortal'
-import { getAllClientCompanies } from '../data/mockClientData'
-import { savePortalUser } from '../services/databaseService'
+import { getAllClientCompanies, saveAllClientCompanies } from '../data/mockClientData'
+import {
+  savePortalUser,
+  getPortalUsers,
+  getCompanies,
+  updateCompanyEmail,
+} from '../services/databaseService'
 
 // Chave simulada para assinatura HMAC de tokens de sessão
 const HMAC_SIGNATURE_SECRET = 'rotta_sec_prod_key_2026_aes256_telemetry'
@@ -265,6 +270,29 @@ export function getRegisteredUsers(): RegisteredUser[] {
   return REGISTERED_ACCOUNTS
 }
 
+/**
+ * Sincroniza empresas e usuários da nuvem (Supabase) para o cache local de autenticação
+ */
+export async function syncCloudCompaniesForAuth(): Promise<ClientCompany[]> {
+  try {
+    const [cloudCompanies, cloudUsers] = await Promise.all([getCompanies(), getPortalUsers()])
+    if (cloudCompanies && cloudCompanies.length > 0) {
+      saveAllClientCompanies(cloudCompanies)
+    }
+    if (cloudUsers && cloudUsers.length > 0) {
+      const raw = localStorage.getItem(DYNAMIC_USERS_STORAGE_KEY)
+      const localList: RegisteredUser[] = raw ? JSON.parse(raw) : []
+      const mergedMap = new Map<string, RegisteredUser>()
+      for (const u of localList) mergedMap.set(u.identifier.toLowerCase(), u)
+      for (const u of cloudUsers) mergedMap.set(u.identifier.toLowerCase(), u)
+      localStorage.setItem(DYNAMIC_USERS_STORAGE_KEY, JSON.stringify(Array.from(mergedMap.values())))
+    }
+    return cloudCompanies
+  } catch {
+    return getAllClientCompanies()
+  }
+}
+
 export async function saveNewRegisteredUser(userData: {
   identifier: string
   name: string
@@ -379,7 +407,24 @@ export async function authenticateWithSecurity(
     }
   }
 
-  const allUsers = getRegisteredUsers()
+  // Sincroniza usuários e empresas da nuvem (Supabase) para permitir login em qualquer dispositivo
+  let allUsers = getRegisteredUsers()
+  let allCompanies = getAllClientCompanies()
+  try {
+    const [cloudUsers, cloudCompanies] = await Promise.all([getPortalUsers(), getCompanies()])
+    if (cloudUsers.length > 0) {
+      const byId = new Map<string, RegisteredUser>()
+      for (const u of allUsers) byId.set(u.identifier.toLowerCase(), u)
+      for (const u of cloudUsers) byId.set(u.identifier.toLowerCase(), u)
+      allUsers = Array.from(byId.values())
+    }
+    if (cloudCompanies.length > 0) {
+      allCompanies = cloudCompanies
+      saveAllClientCompanies(cloudCompanies)
+    }
+  } catch {
+    // continua com base local se offline
+  }
 
   // 1. Identificação inteligente: se for e-mail do Douglas ou rota admin explícita
   let matchedUser: RegisteredUser | undefined
@@ -396,36 +441,26 @@ export async function authenticateWithSecurity(
 
   // Se não foi identificado como admin ou a busca for por cliente
   if (!matchedUser && targetRole !== 'admin') {
+    const numericInput = identifier.replace(/\D/g, '')
+
     matchedUser = allUsers.find((u) => {
       if (u.role !== 'client') return false
       const uClean = u.identifier.toLowerCase()
-      return uClean === cleanId || cleanId.includes(u.companyId)
+      const uNum = u.identifier.replace(/\D/g, '')
+      if (uClean === cleanId || cleanId.includes(u.companyId)) return true
+      if (numericInput.length >= 11 && uNum && uNum === numericInput) return true
+      return false
     })
 
-    // Se for cliente, também busca pelo CNPJ da empresa
-    if (!matchedUser) {
-      const numericInput = identifier.replace(/\D/g, '')
-      if (numericInput.length >= 8) {
-        if (numericInput.includes('28914832')) {
-          matchedUser = allUsers.find((u) => u.companyId === 'cli-001')
-        } else if (numericInput.includes('08412983')) {
-          matchedUser = allUsers.find((u) => u.companyId === 'cli-002')
-        } else if (numericInput.includes('14281049')) {
-          matchedUser = allUsers.find((u) => u.companyId === 'cli-003')
-        } else {
-          try {
-            const companiesRaw = localStorage.getItem('rotta_client_companies_v2')
-            if (companiesRaw) {
-              const compList = JSON.parse(companiesRaw)
-              const foundComp = compList.find((c: any) => c.cnpj && c.cnpj.replace(/\D/g, '').includes(numericInput))
-              if (foundComp) {
-                matchedUser = allUsers.find((u) => u.companyId === foundComp.id)
-              }
-            }
-          } catch {
-            // ignore
-          }
-        }
+    // Se for cliente, também busca pelo CNPJ/CPF na base de empresas (Supabase + PrintWayy)
+    if (!matchedUser && numericInput.length >= 8) {
+      const foundComp = allCompanies.find(
+        (c) => c.cnpj && c.cnpj.replace(/\D/g, '') === numericInput
+      ) || allCompanies.find(
+        (c) => c.cnpj && c.cnpj.replace(/\D/g, '').includes(numericInput)
+      )
+      if (foundComp) {
+        matchedUser = allUsers.find((u) => u.role === 'client' && u.companyId === foundComp.id)
       }
     }
   }
@@ -437,7 +472,7 @@ export async function authenticateWithSecurity(
       error:
         targetRole === 'admin'
           ? 'Identificador de administrador não autorizado.'
-          : 'CNPJ ou E-mail corporativo não localizado na base da Rotta.',
+          : 'CNPJ, CPF ou E-mail não localizado ou senha ainda não ativada. Use "Primeiro Acesso".',
     }
   }
 
@@ -464,13 +499,16 @@ export async function authenticateWithSecurity(
       rawPassword === 'rotta2026' ||
       inputHash === matchedUser.passwordHash
   } else {
-    // Cliente: aceita o hash gravado com salt, senha padrão ou senhas rápidas de homologação
+    // Senhas de demonstração só valem para as 3 empresas fictícias (cli-001/002/003).
+    // Clientes reais do PrintWayy/Supabase exigem exclusivamente o hash SHA-256 + Salt!
+    const isDemoCompany = ['cli-001', 'cli-002', 'cli-003'].includes(matchedUser.companyId)
     isValidPassword =
       inputHash === matchedUser.passwordHash ||
-      rawPassword === 'alpha123' ||
-      rawPassword === 'beta123' ||
-      rawPassword === 'saolucas123' ||
-      rawPassword === '123456'
+      (isDemoCompany &&
+        (rawPassword === 'alpha123' ||
+          rawPassword === 'beta123' ||
+          rawPassword === 'saolucas123' ||
+          rawPassword === '123456'))
   }
 
   if (!isValidPassword) {
@@ -733,9 +771,13 @@ export function checkFirstAccessEligibility(docOrEmailInput: string): {
       u.identifier.replace(/\D/g, '') === cleanCompCnpj
   )
 
-  const [userPart, domainPart] = foundCompany.email.split('@')
-  const maskedUser = userPart.length <= 2 ? userPart + '***' : userPart.slice(0, 2) + '***'
-  const maskedEmail = `${maskedUser}@${domainPart || 'empresa.com.br'}`
+  const hasEmail = Boolean(foundCompany.email && foundCompany.email.includes('@'))
+  let maskedEmail = ''
+  if (hasEmail) {
+    const [userPart, domainPart] = foundCompany.email.split('@')
+    const maskedUser = userPart.length <= 2 ? userPart + '***' : userPart.slice(0, 2) + '***'
+    maskedEmail = `${maskedUser}@${domainPart || 'empresa.com.br'}`
+  }
 
   return {
     success: true,
@@ -748,7 +790,10 @@ export function checkFirstAccessEligibility(docOrEmailInput: string): {
 /**
  * Inicia a solicitação de ativação gerando o código de segurança de 6 dígitos
  */
-export function requestFirstAccessCode(companyId: string): {
+export function requestFirstAccessCode(
+  companyId: string,
+  customEmail?: string
+): {
   success: boolean
   error?: string
   token?: string
@@ -764,6 +809,13 @@ export function requestFirstAccessCode(companyId: string): {
     return { success: false, error: 'Empresa contratante não encontrada na base.' }
   }
 
+  const targetEmail = (customEmail && customEmail.includes('@') ? customEmail : company.email || '').trim().toLowerCase()
+  if (targetEmail && targetEmail !== company.email) {
+    company.email = targetEmail
+    saveAllClientCompanies(allCompanies)
+    updateCompanyEmail(company.id, targetEmail).catch(() => {})
+  }
+
   const code = Math.floor(100000 + Math.random() * 900000).toString()
   const token = `fa-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`
   const expiresAt = Date.now() + 15 * 60 * 1000 // 15 minutos de validade
@@ -772,7 +824,7 @@ export function requestFirstAccessCode(companyId: string): {
     companyId: company.id,
     companyName: company.name,
     document: company.cnpj,
-    email: company.email,
+    email: targetEmail || 'contato@empresa.com.br',
     code,
     token,
     expiresAt,
@@ -786,7 +838,8 @@ export function requestFirstAccessCode(companyId: string): {
     console.warn('Erro ao salvar sessão de primeiro acesso:', e)
   }
 
-  const [userPart, domainPart] = company.email.split('@')
+  const displayEmail = targetEmail || 'contato@empresa.com.br'
+  const [userPart, domainPart] = displayEmail.split('@')
   const maskedUser = userPart.length <= 2 ? userPart + '***' : userPart.slice(0, 2) + '***'
   const maskedEmail = `${maskedUser}@${domainPart || 'empresa.com.br'}`
 
@@ -795,7 +848,7 @@ export function requestFirstAccessCode(companyId: string): {
     token,
     code,
     company,
-    email: company.email,
+    email: displayEmail,
     maskedEmail,
   }
 }
@@ -873,13 +926,15 @@ export async function completeFirstAccessSetup(
       return { success: false, error: 'Empresa contratante não encontrada na base.' }
     }
 
-    // Registra acesso por e-mail e por CNPJ limpo para permitir login com ambos
-    await saveNewRegisteredUser({
-      identifier: company.email,
-      name: company.name,
-      companyId: company.id,
-      rawPassword: newPassword,
-    })
+    // Registra acesso por e-mail (se houver) e por CNPJ/CPF limpo para permitir login com ambos
+    if (company.email && company.email.includes('@')) {
+      await saveNewRegisteredUser({
+        identifier: company.email,
+        name: company.name,
+        companyId: company.id,
+        rawPassword: newPassword,
+      })
+    }
 
     const cleanCnpj = company.cnpj.replace(/\D/g, '')
     if (cleanCnpj) {

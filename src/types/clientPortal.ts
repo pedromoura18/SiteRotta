@@ -38,8 +38,25 @@ export interface ClientEquipment {
   tonerYellow?: number
   drumLife: number // 0 a 100%
   ipAddress?: string // IP da rede local para telemetria SNMP
+  macAddress?: string
   snmpStatus?: 'online' | 'offline' | 'warning'
+  lastCommunication?: string
   image?: string
+}
+
+export interface TelemetryAlert {
+  id: string
+  companyId?: string
+  companyName: string
+  equipmentId?: string
+  printerModel?: string
+  serialNumber?: string
+  title: string
+  description?: string
+  level: 'low' | 'medium' | 'high'
+  status: 'open' | 'closed'
+  startDate: string
+  endDate?: string
 }
 
 export type TicketCategory =

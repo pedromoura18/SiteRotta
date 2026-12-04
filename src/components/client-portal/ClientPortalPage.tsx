@@ -52,7 +52,15 @@ import {
   getInvoices,
   saveInvoice,
   getCounters,
+  getTelemetryAlerts,
+  persistPrintWayySyncToSupabase,
 } from '../../services/databaseService'
+import {
+  syncAllFromPrintWayy,
+  getCachedPrintWayyTelemetry,
+  type PrintWayySyncProgress,
+  type PrintWayySyncResult,
+} from '../../services/printwayyService'
 
 import type {
   ClientCompany,
@@ -64,6 +72,7 @@ import type {
   PortalSession,
   TicketStatus,
   SupplyOrderStatus,
+  TelemetryAlert,
 } from '../../types/clientPortal'
 
 export type PortalTab =
@@ -107,20 +116,30 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
   const [supplies, setSupplies] = useState<SupplyOrder[]>(() => getClientSupplies())
   const [counters, setCounters] = useState<CounterReading[]>(() => getClientCounters())
   const [invoices, setInvoices] = useState<ClientInvoice[]>(() => getClientInvoices())
+  const [telemetryAlerts, setTelemetryAlerts] = useState<TelemetryAlert[]>(
+    () => getCachedPrintWayyTelemetry().alerts
+  )
+  const [printwayyStats, setPrintwayyStats] = useState<PrintWayySyncResult['stats'] | null>(
+    () => getCachedPrintWayyTelemetry().stats
+  )
+  const [isSyncingPrintWayy, setIsSyncingPrintWayy] = useState(false)
+  const [syncProgress, setSyncProgress] = useState<PrintWayySyncProgress | null>(null)
 
   // Sincronização em tempo real com a nuvem do Supabase da Rotta
   useEffect(() => {
     let isMounted = true
     async function loadCloudData() {
       try {
-        const [cloudComps, cloudEqs, cloudTkts, cloudSups, cloudInvs, cloudCnts] = await Promise.all([
-          getCompanies(),
-          getEquipments(),
-          getTickets(),
-          getSupplies(),
-          getInvoices(),
-          getCounters(),
-        ])
+        const [cloudComps, cloudEqs, cloudTkts, cloudSups, cloudInvs, cloudCnts, cloudAlerts] =
+          await Promise.all([
+            getCompanies(),
+            getEquipments(),
+            getTickets(),
+            getSupplies(),
+            getInvoices(),
+            getCounters(),
+            getTelemetryAlerts(),
+          ])
         if (isMounted) {
           if (cloudComps && cloudComps.length > 0) {
             setCompanies(cloudComps)
@@ -145,6 +164,9 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
           if (cloudCnts && cloudCnts.length > 0) {
             setCounters(cloudCnts)
           }
+          if (cloudAlerts && cloudAlerts.length > 0) {
+            setTelemetryAlerts(cloudAlerts)
+          }
         }
       } catch (err) {
         console.warn('Conexão inicial com Supabase em fallback local:', err)
@@ -155,6 +177,56 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
       isMounted = false
     }
   }, [])
+
+  // Sincronização completa ao vivo com PrintWayy Dragon -> Estado + Cache + Supabase
+  const handleSyncPrintWayy = async () => {
+    if (isSyncingPrintWayy) return
+    setIsSyncingPrintWayy(true)
+    setSyncProgress({ step: 'Iniciando conexão segura com PrintWayy...', percent: 5 })
+
+    try {
+      const result = await syncAllFromPrintWayy((progress) => {
+        setSyncProgress(progress)
+      })
+
+      setCompanies(result.companies)
+      saveAllClientCompanies(result.companies)
+
+      setEquipments(result.equipments)
+      saveClientEquipments(result.equipments)
+
+      if (result.invoices.length > 0) {
+        setInvoices(result.invoices)
+        saveClientInvoices(result.invoices)
+      }
+
+      if (result.counters.length > 0) {
+        setCounters(result.counters)
+      }
+
+      setTelemetryAlerts(result.alerts)
+      setPrintwayyStats(result.stats)
+
+      setSyncProgress({ step: 'Salvando base sincronizada no Supabase da Rotta...', percent: 95 })
+      const supaRes = await persistPrintWayySyncToSupabase(result)
+
+      if (supaRes.ok) {
+        showToast(
+          `PrintWayy + Supabase sincronizados! ${result.stats.totalCustomers} clientes e ${result.stats.totalPrinters} máquinas atualizadas.`
+        )
+      } else {
+        showToast(
+          `PrintWayy sincronizado (${result.stats.totalCustomers} clientes, ${result.stats.totalPrinters} máquinas)! Aviso Supabase: ${supaRes.error || 'verifique permissões SQL'}`
+        )
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro desconhecido ao sincronizar PrintWayy'
+      showToast(`Falha na sincronização PrintWayy: ${msg}`)
+    } finally {
+      setIsSyncingPrintWayy(false)
+      setTimeout(() => setSyncProgress(null), 1500)
+    }
+  }
 
   // Modais
   const [isNewTicketOpen, setIsNewTicketOpen] = useState(false)
@@ -445,6 +517,11 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
             onUpdateTicketStatus={handleUpdateTicketStatus}
             onUpdateSupplyStatus={handleUpdateSupplyStatus}
             onShowToast={showToast}
+            telemetryAlerts={telemetryAlerts}
+            printwayyStats={printwayyStats}
+            isSyncingPrintWayy={isSyncingPrintWayy}
+            syncProgress={syncProgress}
+            onSyncPrintWayy={handleSyncPrintWayy}
           />
         </main>
 
