@@ -1,5 +1,3 @@
-import type { IncomingMessage, ServerResponse } from 'http'
-
 // Whitelist estrita de prefixos de rotas da API PrintWayy permitidos (prevenção contra SSRF)
 const ALLOWED_PATH_PREFIXES = [
   'printers',
@@ -12,8 +10,8 @@ const ALLOWED_PATH_PREFIXES = [
   'stock',
 ]
 
-function isAllowedPath(pathStr: string): boolean {
-  const clean = pathStr.replace(/^\/+/, '').trim()
+function isAllowedPath(pathStr) {
+  const clean = String(pathStr || '').replace(/^\/+/, '').trim()
   if (!clean || clean.includes('..') || clean.includes('://') || clean.includes('@')) {
     return false
   }
@@ -21,8 +19,7 @@ function isAllowedPath(pathStr: string): boolean {
   return ALLOWED_PATH_PREFIXES.includes(firstSegment)
 }
 
-export default async function handler(req: IncomingMessage & { query?: Record<string, string | string[]> }, res: ServerResponse) {
-  // CORS restrito para a própria aplicação
+export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
@@ -47,7 +44,7 @@ export default async function handler(req: IncomingMessage & { query?: Record<st
     res.setHeader('Content-Type', 'application/json')
     res.end(
       JSON.stringify({
-        error: 'PRINTWAYY_API_KEY não configurada nas variáveis de ambiente do servidor.',
+        error: 'PRINTWAYY_API_KEY não configurada nas variáveis de ambiente da Vercel.',
       })
     )
     return
@@ -64,7 +61,6 @@ export default async function handler(req: IncomingMessage & { query?: Record<st
       return
     }
 
-    // Repassa demais parâmetros de query (top, skip, status, etc.)
     const upstreamParams = new URLSearchParams()
     reqUrl.searchParams.forEach((val, key) => {
       if (key !== 'path') {
@@ -85,7 +81,10 @@ export default async function handler(req: IncomingMessage & { query?: Record<st
 
     const bodyText = await upstreamRes.text()
     res.statusCode = upstreamRes.status
-    res.setHeader('Content-Type', upstreamRes.headers.get('content-type') || 'application/json; charset=utf-8')
+    res.setHeader(
+      'Content-Type',
+      upstreamRes.headers.get('content-type') || 'application/json; charset=utf-8'
+    )
     res.end(bodyText)
   } catch (err) {
     res.statusCode = 502
