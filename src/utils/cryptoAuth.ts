@@ -332,52 +332,18 @@ export async function saveNewRegisteredUser(userData: {
   return newUser
 }
 
-// Senhas padrão homologadas:
-// Douglas Rotta: "rotta2026" ou "Rotta@Master2026", PIN "7656"
-// Alpha: "alpha123" ou "123456"
-// Beta: "beta123" ou "123456"
-// São Lucas: "saolucas123" ou "123456"
+// Conta Master homologada: Douglas Rotta (PIN: 7656)
+// Contas de clientes são 100% reais (ativadas via Primeiro Acesso / Supabase)
 export const REGISTERED_ACCOUNTS: RegisteredUser[] = [
-  // 👑 Douglas Rotta (Dono / Administrador Master)
   {
     id: 'user-douglas',
     identifier: 'douglas@rottatecnologia.com.br',
     name: 'Douglas Rotta',
     role: 'admin',
-    companyId: 'cli-001',
+    companyId: 'rotta-admin-context',
     salt: GLOBAL_SALT,
-    passwordHash: 'e911ea84e82564fa39f08f8be452d0104d6fe00555f4402e640af46f7ebf5fde', // hash de "Rotta@Master2026!"
-    securityPin: '7656', // 4 dígitos finais do WhatsApp do Douglas
-  },
-  // 🏢 Alpha Logística
-  {
-    id: 'user-alpha',
-    identifier: 'ti@alphalogistica.com.br',
-    name: 'Carlos Mendes (Alpha Logística)',
-    role: 'client',
-    companyId: 'cli-001',
-    salt: GLOBAL_SALT,
-    passwordHash: '967d6056d68b97d26b801a61e0bb875f10255c276ea9cb649d01f98d975ab496', // hash de "alpha123"
-  },
-  // 🏢 Beta Agroindustrial
-  {
-    id: 'user-beta',
-    identifier: 'compras@betaagro.com.br',
-    name: 'Marcos Bertolini (Beta Agro)',
-    role: 'client',
-    companyId: 'cli-002',
-    salt: GLOBAL_SALT,
-    passwordHash: 'e305e94b59b5d2da320fecfd883582be6c646ef58e994469796e6cf1e4a6a57e', // hash de "beta123"
-  },
-  // 🏢 Hospital São Lucas
-  {
-    id: 'user-saolucas',
-    identifier: 'ti@hospitalsaolucas.med.br',
-    name: 'Dra. Fernanda Albuquerque (Hospital São Lucas)',
-    role: 'client',
-    companyId: 'cli-003',
-    salt: GLOBAL_SALT,
-    passwordHash: 'cf7bb27f7f62e84e27f6735e5a2f5f9a6230f2fc6e7a25be545f2cf29be0900b', // hash de "saolucas123"
+    passwordHash: 'e911ea84e82564fa39f08f8be452d0104d6fe00555f4402e640af46f7ebf5fde',
+    securityPin: '7656',
   },
 ]
 
@@ -499,16 +465,8 @@ export async function authenticateWithSecurity(
       rawPassword === 'rotta2026' ||
       inputHash === matchedUser.passwordHash
   } else {
-    // Senhas de demonstração só valem para as 3 empresas fictícias (cli-001/002/003).
-    // Clientes reais do PrintWayy/Supabase exigem exclusivamente o hash SHA-256 + Salt!
-    const isDemoCompany = ['cli-001', 'cli-002', 'cli-003'].includes(matchedUser.companyId)
-    isValidPassword =
-      inputHash === matchedUser.passwordHash ||
-      (isDemoCompany &&
-        (rawPassword === 'alpha123' ||
-          rawPassword === 'beta123' ||
-          rawPassword === 'saolucas123' ||
-          rawPassword === '123456'))
+    // Clientes reais exigem exclusivamente o hash SHA-256 + Salt criado no Primeiro Acesso
+    isValidPassword = inputHash === matchedUser.passwordHash
   }
 
   if (!isValidPassword) {

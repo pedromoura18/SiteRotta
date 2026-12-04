@@ -65,8 +65,8 @@ export function ClientCounters({
 
       return {
         id: `cnt-${Date.now()}-${eq.id}`,
-        companyId: eq.companyId || 'cli-001',
-        companyName: eq.companyName || 'Alpha Logística',
+        companyId: eq.companyId || '',
+        companyName: eq.companyName || 'Cliente Rotta',
         equipmentId: eq.id,
         equipmentName: eq.model,
         assetTag: eq.assetTag,

@@ -78,8 +78,8 @@ export function ClientNewTicketModal({
 
     const newTicket: ClientTicket = {
       id: `tkt-${Date.now()}`,
-      companyId: selectedEq?.companyId || 'cli-001',
-      companyName: selectedEq?.companyName || 'Alpha Logística',
+      companyId: selectedEq?.companyId || '',
+      companyName: selectedEq?.companyName || 'Cliente Rotta',
       protocol: newProtocol,
       createdAt: `${nowFormatted}`,
       equipmentId,

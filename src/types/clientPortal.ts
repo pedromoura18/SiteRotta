@@ -1,21 +1,60 @@
 export interface ClientCompany {
   id: string
-  name: string
-  tradeName: string
-  cnpj: string
+  name: string // Razão Social
+  tradeName: string // Nome Fantasia
+  cnpj: string // CNPJ ou CPF
+  isNaturalPerson?: boolean
+  status?: 'active' | 'inactive'
+  createdDate?: string
   contractNumber: string
   plan: string
   contactPerson: string
   email: string
   phone: string
   address: string
+  neighborhood?: string
+  zipCode?: string
   city: string
   state: string
+  departments?: string[]
   accountManager: string
   managerPhone: string
   slaHours: number
   totalPrinters: number
   monthlyContractValue: number
+}
+
+export interface ContractCostRule {
+  id: string
+  type: string
+  quota: number
+  quotaCost: number
+  costPerPage: number
+  costPerSurplusPage: number
+}
+
+export interface ClientContract {
+  id: string
+  customerId: string
+  customerName: string
+  identification: string
+  billingStartDay: number
+  startMonth: string // ex: "2020-07"
+  endMonth?: string | null // ex: "2027-01" ou null (indeterminado)
+  numberOfPrinters: number
+  isDefault?: boolean
+  automaticFreezing?: boolean
+  daysOfTolerance?: number
+  monthlyValue: number // Valor base exato calculado a partir das regras reais do contrato
+  costs: ContractCostRule[]
+  printers: {
+    id: string
+    serialNumber: string
+    modelName: string
+    manufacturerName: string
+    fixedCost: number
+  }[]
+  reportEmails?: string[]
 }
 
 export interface ClientEquipment {
@@ -25,6 +64,10 @@ export interface ClientEquipment {
   model: string
   brand: string
   type: 'impressora' | 'multifuncional' | 'etiquetadora' | 'computador'
+  colorMode?: 'monochrome' | 'colorful'
+  connectionType?: 'Rede' | 'USB' | 'Desconhecido'
+  printwayyStatus?: 'online' | 'offline' | 'inDealer' | 'countManual'
+  contractName?: string
   serialNumber: string
   assetTag: string // Patrimônio (PAT)
   department: string // Setor/Localização
@@ -32,12 +75,13 @@ export interface ClientEquipment {
   status: 'operacional' | 'alerta' | 'manutencao'
   currentCounterMono: number
   currentCounterColor?: number
-  tonerBlack: number // 0 a 100%
+  tonerBlack: number // 0 a 100%, ou -1 quando não reportado
   tonerCyan?: number
   tonerMagenta?: number
   tonerYellow?: number
-  drumLife: number // 0 a 100%
-  ipAddress?: string // IP da rede local para telemetria SNMP
+  hasSupplyReading?: boolean
+  drumLife: number // 0 a 100%, ou -1 quando não reportado
+  ipAddress?: string
   macAddress?: string
   snmpStatus?: 'online' | 'offline' | 'warning'
   lastCommunication?: string
@@ -139,7 +183,7 @@ export interface CounterReading {
   equipmentId: string
   equipmentName: string
   assetTag: string
-  period: string // ex: "10/2026"
+  period: string // ex: "12/2026"
   monoReading: number
   colorReading?: number
   previousMonoReading: number
@@ -152,13 +196,22 @@ export interface ClientInvoice {
   id: string
   companyId: string
   companyName?: string
+  contractId?: string
+  contractName?: string
   invoiceNumber: string
-  period: string // ex: "Outubro / 2026"
+  period: string // ex: "Dezembro / 2026"
+  periodRange?: string // ex: "01/12 a 31/12"
+  monthKey?: string // ex: "2026-12"
   dueDate: string
   value: number
   status: 'aberto' | 'pago' | 'vencido'
-  pixCode: string
-  barCode: string
+  rawStatus?: string // ex: "processing", "closed"
+  pagesMono?: number
+  pagesColor?: number
+  pagesScan?: number
+  printersCount?: number
+  pixCode: string // Apenas se configurado de verdade (vazio por padrão — nunca inventado)
+  barCode: string // Apenas se configurado de verdade (vazio por padrão — nunca inventado)
   paidAt?: string
 }
 

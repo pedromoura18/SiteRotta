@@ -24,6 +24,8 @@ import { ClientInvoices } from './ClientInvoices'
 import { AdminDashboard } from './AdminDashboard'
 import {
   getAllClientCompanies,
+  getClientContracts,
+  saveClientContracts,
   getPortalSession,
   savePortalSession,
   getClientTickets,
@@ -33,9 +35,12 @@ import {
   getClientSupplies,
   saveClientSupplies,
   getClientCounters,
+  saveClientCounters,
   getClientInvoices,
   saveClientInvoices,
   saveAllClientCompanies,
+  DEFAULT_CLIENT_COMPANY,
+  purgeLegacyFakeStorage,
 } from '../../data/mockClientData'
 import {
   getCompanies,
@@ -64,6 +69,7 @@ import {
 
 import type {
   ClientCompany,
+  ClientContract,
   ClientEquipment,
   ClientTicket,
   SupplyOrder,
@@ -109,8 +115,12 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
   // Aba ativa
   const [activeTab, setActiveTab] = useState<PortalTab>('dashboard')
 
-  // Dados do Cliente & Gestão
-  const [companies, setCompanies] = useState<ClientCompany[]>(() => getAllClientCompanies())
+  // Dados do Cliente & Gestão (ZERO dados fakes)
+  const [companies, setCompanies] = useState<ClientCompany[]>(() => {
+    purgeLegacyFakeStorage()
+    return getAllClientCompanies()
+  })
+  const [contracts, setContracts] = useState<ClientContract[]>(() => getClientContracts())
   const [equipments, setEquipments] = useState<ClientEquipment[]>(() => getClientEquipments())
   const [tickets, setTickets] = useState<ClientTicket[]>(() => getClientTickets())
   const [supplies, setSupplies] = useState<SupplyOrder[]>(() => getClientSupplies())
@@ -163,6 +173,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
           }
           if (cloudCnts && cloudCnts.length > 0) {
             setCounters(cloudCnts)
+            saveClientCounters(cloudCnts)
           }
           if (cloudAlerts && cloudAlerts.length > 0) {
             setTelemetryAlerts(cloudAlerts)
@@ -189,8 +200,20 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
         setSyncProgress(progress)
       })
 
-      setCompanies(result.companies)
-      saveAllClientCompanies(result.companies)
+      // Mantém clientes criados manualmente no portal que não existem no PrintWayy
+      const pwCompanyIds = new Set(result.companies.map((c) => c.id))
+      const manualCompanies = companies.filter((c) => c.id.startsWith('cli-') && !pwCompanyIds.has(c.id))
+      const mergedCompanies = [...manualCompanies, ...result.companies]
+
+      const pwContractIds = new Set(result.contracts.map((ct) => ct.id))
+      const manualContracts = contracts.filter((ct) => ct.id.startsWith('ctr-') && !pwContractIds.has(ct.id))
+      const mergedContracts = [...manualContracts, ...result.contracts]
+
+      setCompanies(mergedCompanies)
+      saveAllClientCompanies(mergedCompanies)
+
+      setContracts(mergedContracts)
+      saveClientContracts(mergedContracts)
 
       setEquipments(result.equipments)
       saveClientEquipments(result.equipments)
@@ -202,21 +225,25 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
 
       if (result.counters.length > 0) {
         setCounters(result.counters)
+        saveClientCounters(result.counters)
       }
 
       setTelemetryAlerts(result.alerts)
       setPrintwayyStats(result.stats)
 
       setSyncProgress({ step: 'Salvando base sincronizada no Supabase da Rotta...', percent: 95 })
-      const supaRes = await persistPrintWayySyncToSupabase(result)
+      const supaRes = await persistPrintWayySyncToSupabase({
+        ...result,
+        companies: mergedCompanies,
+      })
 
       if (supaRes.ok) {
         showToast(
-          `PrintWayy + Supabase sincronizados! ${result.stats.totalCustomers} clientes e ${result.stats.totalPrinters} máquinas atualizadas.`
+          `PrintWayy + Supabase sincronizados! ${result.stats.activeCustomers} clientes ativos, ${result.stats.totalContracts} contratos e ${result.stats.totalPrinters} máquinas.`
         )
       } else {
         showToast(
-          `PrintWayy sincronizado (${result.stats.totalCustomers} clientes, ${result.stats.totalPrinters} máquinas)! Aviso Supabase: ${supaRes.error || 'verifique permissões SQL'}`
+          `PrintWayy sincronizado (${result.stats.activeCustomers} clientes, ${result.stats.totalContracts} contratos, ${result.stats.totalPrinters} máquinas).`
         )
       }
     } catch (err) {
@@ -227,6 +254,14 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
       setTimeout(() => setSyncProgress(null), 1500)
     }
   }
+
+  // Auto-sincroniza dados reais do PrintWayy ao abrir o Painel Master caso ainda esteja vazio
+  useEffect(() => {
+    if (session?.role === 'admin' && companies.length === 0 && !isSyncingPrintWayy) {
+      handleSyncPrintWayy()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.role])
 
   // Modais
   const [isNewTicketOpen, setIsNewTicketOpen] = useState(false)
@@ -265,7 +300,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
     const allComps = getAllClientCompanies()
     const newSession: PortalSession = {
       role: 'admin',
-      company: allComps[0],
+      company: allComps[0] || DEFAULT_CLIENT_COMPANY,
       adminName: 'Douglas Rotta',
       token,
       loginTimestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
@@ -434,99 +469,57 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
     )
   }
 
-  // Se o perfil logado for ADMIN (Douglas Rotta), renderiza o Painel Master
+  // Se o perfil logado for ADMIN (Douglas Rotta), renderiza o Painel Master com Sidebar Lateral
   if (session.role === 'admin') {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col selection:bg-blue-100 selection:text-rotta-navy pb-16">
-        <header className="sticky top-0 z-40 bg-white border-b border-slate-200/90 shadow-2xs">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex h-16 sm:h-20 items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={onNavigateHome}
-                  className="flex items-center gap-2 group text-left"
-                  title="Voltar para a página principal da Rotta"
-                >
-                  <BrandMark className="h-9 w-auto" variant="symbol" />
-                  <div className="hidden sm:block">
-                    <div className="text-base font-black tracking-tight text-rotta-navy flex items-center gap-1.5">
-                      <span>ROTTA</span>
-                      <span className="text-rotta-blue font-semibold text-xs">TECNOLOGIA</span>
-                    </div>
-                    <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                      Painel Master • Douglas Rotta
-                    </span>
-                  </div>
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onNavigateHome}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:text-rotta-blue hover:border-slate-300 transition-colors"
-                >
-                  <ArrowLeft size={14} />
-                  <span className="hidden sm:inline">Site Principal</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/60 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 transition-colors"
-                  title="Sair da conta"
-                >
-                  <LogOut size={14} />
-                  <span className="hidden sm:inline">Sair</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-8 flex-1">
-          <AdminDashboard
-            companies={companies}
-            equipments={equipments}
-            tickets={tickets}
-            supplies={supplies}
-            counters={counters}
-            invoices={invoices}
-            onUpdateEquipments={(newEqs: ClientEquipment[]) => {
-              setEquipments(newEqs)
-              saveClientEquipments(newEqs)
-              saveAllEquipments(newEqs).catch((e) => console.warn(e))
-            }}
-            onUpdateInvoices={(newInvs: ClientInvoice[]) => {
-              setInvoices(newInvs)
-              saveClientInvoices(newInvs)
-              newInvs.forEach((inv) => saveInvoice(inv).catch((e) => console.warn(e)))
-            }}
-            onUpdateCompanies={(newComps: ClientCompany[]) => {
-              setCompanies(newComps)
-              saveAllClientCompanies(newComps)
-              saveAllCompanies(newComps).catch((e) => console.warn(e))
-            }}
-            onImpersonateCompany={(comp) => {
-              const s: PortalSession = { role: 'client', company: comp, adminName: 'Douglas Rotta' }
-              setSession(s)
-              savePortalSession(s)
-              showToast(`Visualizando portal como: ${comp.name}`)
-            }}
-            onUpdateTicketStatus={handleUpdateTicketStatus}
-            onUpdateSupplyStatus={handleUpdateSupplyStatus}
-            onShowToast={showToast}
-            telemetryAlerts={telemetryAlerts}
-            printwayyStats={printwayyStats}
-            isSyncingPrintWayy={isSyncingPrintWayy}
-            syncProgress={syncProgress}
-            onSyncPrintWayy={handleSyncPrintWayy}
-          />
-        </main>
+      <div className="min-h-screen bg-slate-100/80 flex flex-col selection:bg-blue-100 selection:text-rotta-navy">
+        <AdminDashboard
+          companies={companies}
+          contracts={contracts}
+          equipments={equipments}
+          tickets={tickets}
+          supplies={supplies}
+          counters={counters}
+          invoices={invoices}
+          onNavigateHome={onNavigateHome}
+          onLogout={handleLogout}
+          onUpdateContracts={(newContracts: ClientContract[]) => {
+            setContracts(newContracts)
+            saveClientContracts(newContracts)
+          }}
+          onUpdateEquipments={(newEqs: ClientEquipment[]) => {
+            setEquipments(newEqs)
+            saveClientEquipments(newEqs)
+            saveAllEquipments(newEqs).catch((e) => console.warn(e))
+          }}
+          onUpdateInvoices={(newInvs: ClientInvoice[]) => {
+            setInvoices(newInvs)
+            saveClientInvoices(newInvs)
+            newInvs.forEach((inv) => saveInvoice(inv).catch((e) => console.warn(e)))
+          }}
+          onUpdateCompanies={(newComps: ClientCompany[]) => {
+            setCompanies(newComps)
+            saveAllClientCompanies(newComps)
+            saveAllCompanies(newComps).catch((e) => console.warn(e))
+          }}
+          onImpersonateCompany={(comp) => {
+            const s: PortalSession = { role: 'client', company: comp, adminName: 'Douglas Rotta' }
+            setSession(s)
+            savePortalSession(s)
+            showToast(`Visualizando portal como: ${comp.name}`)
+          }}
+          onUpdateTicketStatus={handleUpdateTicketStatus}
+          onUpdateSupplyStatus={handleUpdateSupplyStatus}
+          onShowToast={showToast}
+          telemetryAlerts={telemetryAlerts}
+          printwayyStats={printwayyStats}
+          isSyncingPrintWayy={isSyncingPrintWayy}
+          syncProgress={syncProgress}
+          onSyncPrintWayy={handleSyncPrintWayy}
+        />
 
         {toastMessage && (
-          <div className="fixed bottom-6 right-6 z-50 animate-bounce duration-300">
+          <div className="fixed bottom-6 right-6 z-50">
             <div className="rounded-2xl bg-slate-900 text-white px-5 py-3 shadow-2xl border border-slate-700 flex items-center gap-3 text-xs font-semibold">
               <CheckCircle2 size={18} className="text-emerald-400 shrink-0" />
               <span>{toastMessage}</span>

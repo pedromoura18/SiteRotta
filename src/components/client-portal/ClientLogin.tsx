@@ -387,22 +387,6 @@ export function ClientLogin({
   }
 
   // Preenchimento rápido para demonstração de clientes
-  const handleQuickClientFill = (companyId: string) => {
-    setAuthMode('login')
-    setError(null)
-    setSuccessMessage(null)
-    if (companyId === 'cli-001') {
-      setIdentifier('ti@alphalogistica.com.br')
-      setPassword('alpha123')
-    } else if (companyId === 'cli-002') {
-      setIdentifier('compras@betaagro.com.br')
-      setPassword('beta123')
-    } else if (companyId === 'cli-003') {
-      setIdentifier('ti@hospitalsaolucas.med.br')
-      setPassword('saolucas123')
-    }
-  }
-
   const resetPasswordStrength = evaluatePasswordStrength(resetNewPassword)
 
   // Handlers do Modal de Recuperação de Senha
@@ -1236,42 +1220,6 @@ export function ClientLogin({
               </form>
             )}
 
-            {/* Teste Rápido para Demonstração de Clientes (Apenas no Modo Login) */}
-            {authMode === 'login' && (
-              <div className="mt-4 pt-3 border-t border-slate-100">
-                <p className="text-[11px] font-semibold text-slate-500 mb-2 flex items-center gap-1">
-                  <Sparkles size={12} className="text-rotta-blue" />
-                  Demonstração rápida (1 clique):
-                </p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleQuickClientFill('cli-001')}
-                    className="py-1 px-2 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-600 hover:text-slate-900 transition-colors text-center truncate cursor-pointer"
-                    title="Alpha Logística"
-                  >
-                    Alpha Logística
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickClientFill('cli-002')}
-                    className="py-1 px-2 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-600 hover:text-slate-900 transition-colors text-center truncate cursor-pointer"
-                    title="Beta Agro"
-                  >
-                    Beta Agro
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickClientFill('cli-003')}
-                    className="py-1 px-2 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-600 hover:text-slate-900 transition-colors text-center truncate cursor-pointer"
-                    title="Clínica São Lucas"
-                  >
-                    São Lucas
-                  </button>
-                </div>
-              </div>
-            )}
-
             {/* Rodapé Interno do Card */}
             <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
               <div className="flex items-center gap-1">
@@ -1832,12 +1780,11 @@ export function ClientLogin({
                   </p>
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500 space-y-1">
-                  <p className="font-bold text-slate-700">Dica para testes imediatos:</p>
-                  <p>Você pode testar usando qualquer empresa modelo:</p>
-                  <p>• Alpha Express: <code className="font-mono text-rotta-blue font-bold">28.914.832/0001-45</code></p>
-                  <p>• Beta Alimentos: <code className="font-mono text-rotta-blue font-bold">08.412.983/0001-12</code></p>
-                  <p>• Hospital São Lucas: <code className="font-mono text-rotta-blue font-bold">14.281.049/0001-77</code></p>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
+                  <p className="font-bold text-slate-800">Como funciona a ativação:</p>
+                  <p>
+                    Digite apenas os números ou com pontuação do <strong>CNPJ ou CPF</strong> cadastrado no seu contrato com a Rotta Tecnologia. O sistema localiza automaticamente suas impressoras e libera a criação da sua senha.
+                  </p>
                 </div>
 
                 <div className="flex items-center justify-end gap-2 pt-2">

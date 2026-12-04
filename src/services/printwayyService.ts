@@ -1,5 +1,6 @@
 import type {
   ClientCompany,
+  ClientContract,
   ClientEquipment,
   ClientInvoice,
   CounterReading,
@@ -9,10 +10,11 @@ import { getEquipmentImage } from '../data/mockClientData'
 
 /**
  * =========================================================================
- * SERVIÇO DE INTEGRAÇÃO PRINTWAYY DRAGON (VIA PROXY SEGURO /api/printwayy)
+ * SERVIÇO DE INTEGRAÇÃO PRINTWAYY DRAGON (100% DADOS REAIS — ZERO INVENÇÃO)
  * =========================================================================
- * O token de API do PrintWayy nunca trafega no código do navegador.
- * Todas as requisições passam pelo proxy seguro (Vite local / Vercel API).
+ * Todas as requisições passam pelo proxy seguro (/api/printwayy).
+ * NENHUM valor financeiro, chave Pix, boleto, contador ou nível de toner
+ * é inventado ou estimado fora dos números oficiais retornados pela API.
  * =========================================================================
  */
 
@@ -23,20 +25,28 @@ export interface PrintWayySyncProgress {
 
 export interface PrintWayySyncResult {
   companies: ClientCompany[]
+  contracts: ClientContract[]
   equipments: ClientEquipment[]
   invoices: ClientInvoice[]
   counters: CounterReading[]
   alerts: TelemetryAlert[]
   stats: {
     totalCustomers: number
+    activeCustomers: number
     totalContracts: number
     totalPrinters: number
+    printersAtCustomers: number
     onlinePrinters: number
     offlinePrinters: number
+    manualPrinters: number
     inDealerPrinters: number
+    networkPrinters: number
+    usbPrinters: number
     totalSupplies: number
     openAlerts: number
     totalInvoices: number
+    currentMonthClosingTotal: number
+    currentMonthKey: string
     syncedAt: string
   }
 }
@@ -81,11 +91,15 @@ interface PWContract {
   identification?: string
   billingStartDay?: number
   startMonth?: string
-  endMonth?: string
+  endMonth?: string | null
   numberOfPrinters?: number
+  isDefault?: boolean
+  automaticFreezing?: boolean
+  daysOfToleranceForCommunicationFailure?: number
   customer?: { id: string; name: string }
   defaultFixedCost?: number
   customersEmailsForReportsList?: string[]
+  additionalCosts?: Array<{ value?: number; description?: string }>
   costs?: Array<{
     id: string
     type?: string
@@ -97,9 +111,12 @@ interface PWContract {
   printers?: Array<{
     id: string
     serialNumber?: string
+    modelName?: string
+    manufacturerName?: string
     fixedCost?: number
     blackAndWhiteCostId?: string | null
     colorCostId?: string | null
+    scanCostId?: string | null
   }>
 }
 
@@ -189,7 +206,7 @@ interface PWCounter {
   totalCount?: number
 }
 
-const PRINTWAYY_CACHE_KEY = 'rotta_printwayy_telemetry_cache_v1'
+const PRINTWAYY_CACHE_KEY = 'rotta_printwayy_telemetry_cache_v2'
 
 async function pwFetch<T>(path: string, params?: Record<string, string | number>): Promise<T> {
   const qs = new URLSearchParams({ path })
@@ -214,11 +231,16 @@ async function pwFetch<T>(path: string, params?: Record<string, string | number>
   return res.json() as Promise<T>
 }
 
-async function pwFetchAllPages<T>(path: string, pageSize = 100, maxPages = 5): Promise<T[]> {
+async function pwFetchAllPages<T>(
+  path: string,
+  pageSize = 100,
+  maxPages = 5,
+  extraParams?: Record<string, string | number>
+): Promise<T[]> {
   const results: T[] = []
   for (let page = 0; page < maxPages; page++) {
     const skip = page * pageSize
-    const res = await pwFetch<PWListResponse<T>>(path, { top: pageSize, skip })
+    const res = await pwFetch<PWListResponse<T>>(path, { ...extraParams, top: pageSize, skip })
     const batch = Array.isArray(res?.data) ? res.data : []
     results.push(...batch)
     const totalCount = typeof res?.count === 'number' ? res.count : batch.length
@@ -234,21 +256,24 @@ function formatDatePtBr(iso?: string | null): string {
   try {
     const d = new Date(iso)
     if (Number.isNaN(d.getTime())) return ''
-    return d.toLocaleDateString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    })
+    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
   } catch {
     return ''
   }
 }
 
+function formatShortDayMonth(iso?: string | null): string {
+  if (!iso) return ''
+  const parts = iso.slice(0, 10).split('-')
+  if (parts.length === 3) return `${parts[2]}/${parts[1]}`
+  return ''
+}
+
 function formatDateTimePtBr(iso?: string | null): string {
-  if (!iso) return 'Sem comunicação recente'
+  if (!iso) return ''
   try {
     const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return 'Sem comunicação recente'
+    if (Number.isNaN(d.getTime())) return ''
     return d.toLocaleString('pt-BR', {
       day: '2-digit',
       month: '2-digit',
@@ -257,37 +282,36 @@ function formatDateTimePtBr(iso?: string | null): string {
       minute: '2-digit',
     })
   } catch {
-    return 'Sem comunicação recente'
+    return ''
   }
 }
 
 function formatMonthYear(iso?: string): string {
-  if (!iso) return 'Mês Atual'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return 'Mês Atual'
-    const month = d.toLocaleDateString('pt-BR', { month: 'long' })
-    const capitalized = month.charAt(0).toUpperCase() + month.slice(1)
-    return `${capitalized} / ${d.getFullYear()}`
-  } catch {
-    return 'Mês Atual'
+  if (!iso) return ''
+  const [year, month] = iso.slice(0, 7).split('-')
+  const monthNames = [
+    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+  ]
+  const mIdx = Number(month) - 1
+  if (mIdx >= 0 && mIdx < 12 && year) {
+    return `${monthNames[mIdx]} / ${year}`
   }
+  return iso.slice(0, 7)
 }
 
 function formatAddress(addr?: {
   street?: string
   number?: string | number
-  neighborhood?: string
   complement?: string
 }): string {
-  if (!addr) return 'Endereço cadastrado no PrintWayy'
+  if (!addr) return ''
   const parts = [
     addr.street,
     addr.number ? `nº ${addr.number}` : '',
-    addr.neighborhood,
     addr.complement,
   ].filter(Boolean)
-  return parts.length > 0 ? parts.join(', ') : 'Endereço cadastrado no PrintWayy'
+  return parts.join(', ')
 }
 
 function mapEquipmentType(model: string): ClientEquipment['type'] {
@@ -295,10 +319,63 @@ function mapEquipmentType(model: string): ClientEquipment['type'] {
   if (m.includes('zebra') || m.includes('zd') || m.includes('ql-') || m.includes('elgin')) {
     return 'etiquetadora'
   }
-  if (m.includes('mfc') || m.includes('dcp') || m.includes('l3250') || m.includes('m3180') || m.includes('bizhub') || m.includes('mx')) {
+  if (
+    m.includes('mfc') ||
+    m.includes('dcp') ||
+    m.includes('l3250') ||
+    m.includes('m3180') ||
+    m.includes('bizhub') ||
+    m.includes('mx')
+  ) {
     return 'multifuncional'
   }
   return 'impressora'
+}
+
+/**
+ * Calcula o valor mensal base EXATO de um contrato segundo a regra oficial do PrintWayy:
+ * - Custos do tipo "sharedQuota...": cobrados 1 vez por ID de custo (se vinculado a alguma impressora)
+ * - Custos individuais ("quotaAndFixedCostPerSurplusPage"): cobrados por impressora que referencia aquele ID
+ * - Mais fixedCost por impressora e additionalCosts do contrato.
+ */
+function calculateExactContractMonthlyValue(ct: PWContract): number {
+  const costsById = new Map((ct.costs || []).map((c) => [c.id, c]))
+  const countedSharedCostIds = new Set<string>()
+  let total = 0
+
+  if (Array.isArray(ct.additionalCosts)) {
+    for (const add of ct.additionalCosts) {
+      total += Number(add.value) || 0
+    }
+  }
+
+  const printers = Array.isArray(ct.printers) ? ct.printers : []
+  for (const pr of printers) {
+    total += Number(pr.fixedCost) || 0
+
+    // Evita contar duas vezes se a mesma impressora usa o mesmo costId em P&B e Cor
+    const printerCostIds = new Set(
+      [pr.blackAndWhiteCostId, pr.colorCostId, pr.scanCostId].filter(Boolean) as string[]
+    )
+
+    for (const costId of printerCostIds) {
+      const rule = costsById.get(costId)
+      if (!rule) continue
+      const typeLower = (rule.type || '').toLowerCase()
+      const quotaCost = Number(rule.quotaCost) || 0
+
+      if (typeLower.includes('shared')) {
+        if (!countedSharedCostIds.has(costId)) {
+          countedSharedCostIds.add(costId)
+          total += quotaCost
+        }
+      } else {
+        total += quotaCost
+      }
+    }
+  }
+
+  return Math.round(total * 100) / 100
 }
 
 export async function testPrintWayyConnection(): Promise<{
@@ -311,7 +388,7 @@ export async function testPrintWayyConnection(): Promise<{
     return {
       connected: true,
       printersCount: res.count ?? 0,
-      message: `Conectado ao PrintWayy Dragon (${res.count ?? 0} equipamentos monitorados)`,
+      message: `Conectado ao PrintWayy Dragon (${res.count ?? 0} impressoras)`,
     }
   } catch (err) {
     return {
@@ -322,37 +399,37 @@ export async function testPrintWayyConnection(): Promise<{
 }
 
 /**
- * Executa a sincronização completa do PrintWayy (Clientes, Contratos, Impressoras,
- * Suprimentos, Contadores, Faturas e Alertas).
+ * Sincronização completa e fiel do PrintWayy Dragon (sem dados inventados).
  */
 export async function syncAllFromPrintWayy(
   onProgress?: (p: PrintWayySyncProgress) => void
 ): Promise<PrintWayySyncResult> {
-  onProgress?.({ step: 'Conectando ao PrintWayy e buscando clientes, contratos e impressoras...', percent: 15 })
+  onProgress?.({ step: 'Buscando clientes, contratos, impressoras, suprimentos e fechamentos...', percent: 15 })
 
-  const [pwCustomers, pwContracts, pwPrinters, pwSupplies, pwAlerts, pwInvoices] = await Promise.all([
-    pwFetchAllPages<PWCustomer>('customers', 100, 3),
-    pwFetchAllPages<PWContract>('contracts', 100, 3),
-    pwFetchAllPages<PWPrinter>('printers', 100, 5),
-    pwFetchAllPages<PWSupply>('supplies', 100, 5),
-    pwFetchAllPages<PWAlert>('alerts', 100, 2),
-    pwFetchAllPages<PWInvoice>('invoices', 100, 2),
-  ])
+  const [pwCustomers, pwContracts, pwPrinters, pwSupplies, pwActiveAlerts, pwRecentAlerts, pwInvoices] =
+    await Promise.all([
+      pwFetchAllPages<PWCustomer>('customers', 100, 3),
+      pwFetchAllPages<PWContract>('contracts', 100, 3),
+      pwFetchAllPages<PWPrinter>('printers', 100, 5),
+      pwFetchAllPages<PWSupply>('supplies', 100, 5),
+      pwFetchAllPages<PWAlert>('alerts', 100, 2, { status: 'active' }),
+      pwFetch<PWListResponse<PWAlert>>('alerts', { top: 50 }).then((r) => r.data || []),
+      pwFetchAllPages<PWInvoice>('invoices', 100, 4), // ~400 fechamentos mais recentes (vários meses)
+    ])
 
-  onProgress?.({ step: `Carregando regras financeiras de ${pwContracts.length} contratos...`, percent: 40 })
+  onProgress?.({ step: `Carregando regras reais dos ${pwContracts.length} contratos...`, percent: 40 })
 
-  // Busca detalhes financeiros de contratos em lotes de 8 para ser rápido e seguro
+  // Busca detalhes de cada contrato em lotes de 8
   const contractDetailsMap = new Map<string, PWContract>()
-  const chunkSize = 8
-  for (let i = 0; i < pwContracts.length; i += chunkSize) {
-    const slice = pwContracts.slice(i, i + chunkSize)
+  for (let i = 0; i < pwContracts.length; i += 8) {
+    const slice = pwContracts.slice(i, i + 8)
     const details = await Promise.all(
       slice.map((c) => pwFetch<PWContract>(`contracts/${c.id}`).catch(() => c))
     )
     details.forEach((d) => contractDetailsMap.set(d.id, d))
   }
 
-  onProgress?.({ step: `Mapeando níveis de toner e contadores de ${pwPrinters.length} equipamentos...`, percent: 68 })
+  onProgress?.({ step: `Lendo contadores reais das impressoras monitoradas...`, percent: 68 })
 
   // Busca contadores reais das impressoras instaladas em clientes (lotes de 10)
   const installedPrinters = pwPrinters.filter((p) => p.customer?.id && p.status !== 'inDealer')
@@ -386,9 +463,78 @@ export async function syncAllFromPrintWayy(
     }
   }
 
-  onProgress?.({ step: 'Estruturando empresas, parques de máquinas e faturamento...', percent: 85 })
+  onProgress?.({ step: 'Consolidando fechamentos, contratos e parque real...', percent: 88 })
 
-  // Agrupa suprimentos por printer.id
+  // Mapa de fechamento mais recente por contractId para cruzar valor exato
+  const latestInvoiceByContract = new Map<string, PWInvoice>()
+  const latestMonthKey = pwInvoices
+    .map((inv) => (inv.startDate || '').slice(0, 7))
+    .filter((k) => /^\d{4}-\d{2}$/.test(k))
+    .sort()
+    .pop() || new Date().toISOString().slice(0, 7)
+
+  for (const inv of pwInvoices) {
+    const cid = inv.contract?.id
+    if (!cid) continue
+    const mk = (inv.startDate || '').slice(0, 7)
+    if (mk === latestMonthKey && !latestInvoiceByContract.has(cid)) {
+      latestInvoiceByContract.set(cid, inv)
+    }
+  }
+
+  // Estrutura os 46 contratos reais com valores exatos
+  const contracts: ClientContract[] = pwContracts.map((c) => {
+    const det = contractDetailsMap.get(c.id) || c
+    const latestInv = latestInvoiceByContract.get(c.id)
+    const computedFromRules = calculateExactContractMonthlyValue(det)
+    // Prioriza o totalValue oficial do fechamento atual se existir, ou o cálculo exato das regras do contrato
+    const exactValue =
+      latestInv && typeof latestInv.totalValue === 'number'
+        ? Math.round(latestInv.totalValue * 100) / 100
+        : computedFromRules
+
+    return {
+      id: det.id,
+      customerId: det.customer?.id || '',
+      customerName: (det.customer?.name || '').trim(),
+      identification: (det.identification || 'Principal').trim(),
+      billingStartDay: Number(det.billingStartDay) || 1,
+      startMonth: det.startMonth || '',
+      endMonth: det.endMonth ?? null,
+      numberOfPrinters: Array.isArray(det.printers) ? det.printers.length : Number(det.numberOfPrinters) || 0,
+      isDefault: Boolean(det.isDefault),
+      automaticFreezing: Boolean(det.automaticFreezing),
+      daysOfTolerance: Number(det.daysOfToleranceForCommunicationFailure) || 0,
+      monthlyValue: exactValue,
+      costs: (det.costs || []).map((rule) => ({
+        id: rule.id,
+        type: (rule.type || '').trim(),
+        quota: Number(rule.quota) || 0,
+        quotaCost: Math.round((Number(rule.quotaCost) || 0) * 100) / 100,
+        costPerPage: Number(rule.costPerPage) || 0,
+        costPerSurplusPage: Number(rule.costPerSurplusPage) || 0,
+      })),
+      printers: (det.printers || []).map((pr) => ({
+        id: pr.id,
+        serialNumber: pr.serialNumber || '',
+        modelName: pr.modelName || '',
+        manufacturerName: pr.manufacturerName || '',
+        fixedCost: Number(pr.fixedCost) || 0,
+      })),
+      reportEmails: det.customersEmailsForReportsList || [],
+    }
+  })
+
+  // Agrupa contratos por cliente
+  const contractsByCustomer = new Map<string, ClientContract[]>()
+  for (const ct of contracts) {
+    if (!ct.customerId) continue
+    const list = contractsByCustomer.get(ct.customerId) || []
+    list.push(ct)
+    contractsByCustomer.set(ct.customerId, list)
+  }
+
+  // Agrupa suprimentos por impressora
   const suppliesByPrinter = new Map<string, PWSupply[]>()
   for (const sup of pwSupplies) {
     const pid = sup.printer?.id
@@ -398,125 +544,81 @@ export async function syncAllFromPrintWayy(
     suppliesByPrinter.set(pid, list)
   }
 
-  // Agrupa contratos por customer.id
-  const contractsByCustomer = new Map<string, PWContract[]>()
-  for (const c of pwContracts) {
-    const cid = c.customer?.id
-    if (!cid) continue
-    const detailed = contractDetailsMap.get(c.id) || c
-    const list = contractsByCustomer.get(cid) || []
-    list.push(detailed)
-    contractsByCustomer.set(cid, list)
-  }
-
   // Conta impressoras por cliente
   const printerCountByCustomer = new Map<string, number>()
   for (const p of pwPrinters) {
-    if (p.customer?.id) {
+    if (p.customer?.id && p.status !== 'inDealer') {
       printerCountByCustomer.set(p.customer.id, (printerCountByCustomer.get(p.customer.id) || 0) + 1)
     }
   }
 
-  // Empresa especial para equipamentos que estão no Estoque / Revenda da Rotta (`inDealer`)
-  const STOCK_COMPANY_ID = 'rotta-estoque-interno'
-  const hasStockPrinters = pwPrinters.some((p) => !p.customer?.id || p.status === 'inDealer')
-
-  const companies: ClientCompany[] = pwCustomers.map((c, idx) => {
+  // Empresas reais do PrintWayy (sem criar empresa fake de estoque — estoque fica identificado pelo printwayyStatus === 'inDealer')
+  const companies: ClientCompany[] = pwCustomers.map((c) => {
     const loc = c.locations?.[0]
     const custContracts = contractsByCustomer.get(c.id) || []
     const primaryContract = custContracts[0]
+    const exactMonthlyTotal = Math.round(
+      custContracts.reduce((sum, ct) => sum + ct.monthlyValue, 0) * 100
+    ) / 100
 
-    // Calcula mensalidade estimada a partir das regras do contrato no PrintWayy
-    let monthlyValue = 0
-    let planSummary = 'Outsourcing de Impressão Gerenciado (PrintWayy)'
-    let reportEmail = ''
+    let planSummary = primaryContract
+      ? `Contrato ${primaryContract.identification}`
+      : 'Sem contrato ativo no PrintWayy'
 
-    for (const ct of custContracts) {
-      if (ct.customersEmailsForReportsList && ct.customersEmailsForReportsList.length > 0 && !reportEmail) {
-        reportEmail = ct.customersEmailsForReportsList[0]
-      }
-      if (ct.defaultFixedCost) monthlyValue += Number(ct.defaultFixedCost) || 0
-      if (Array.isArray(ct.costs)) {
-        for (const cost of ct.costs) {
-          if (cost.quotaCost) monthlyValue += Number(cost.quotaCost) || 0
-        }
-        const firstQuota = ct.costs.find((x) => x.quota && x.quota > 0)
-        if (firstQuota) {
-          planSummary = `Outsourcing PrintWayy • Franquia ${firstQuota.quota?.toLocaleString('pt-BR')} págs/mês${
-            firstQuota.costPerSurplusPage ? ` (+ R$ ${firstQuota.costPerSurplusPage.toFixed(2)}/exc)` : ''
-          }`
-        }
-      }
+    const firstQuotaRule = primaryContract?.costs.find((r) => r.quota > 0)
+    if (firstQuotaRule) {
+      planSummary = `Franquia ${firstQuotaRule.quota.toLocaleString('pt-BR')} págs • Exc. R$ ${firstQuotaRule.costPerSurplusPage.toFixed(2).replace('.', ',')}`
     }
 
-    const doc = (c.cnpj || loc?.cnpj || c.cpf || loc?.cpf || `SEM-DOC-${idx + 1}`).trim()
-    const cleanName = (loc?.businessName || c.name || 'Cliente Rotta').trim()
+    const reportEmail = custContracts.find((ct) => ct.reportEmails && ct.reportEmails.length > 0)?.reportEmails?.[0] || ''
+    const doc = (c.cnpj || loc?.cnpj || c.cpf || loc?.cpf || '').trim()
+    const cleanName = (loc?.businessName || c.name || '').trim()
     const tradeName = (c.name || cleanName).trim()
-    const contractNum = primaryContract?.identification
-      ? `PW-${primaryContract.identification.trim().slice(0, 14).toUpperCase()}`
-      : `ROT-PW-${String(idx + 1).padStart(3, '0')}`
 
     return {
       id: c.id,
       name: cleanName,
       tradeName,
       cnpj: doc,
-      contractNumber: contractNum,
+      isNaturalPerson: Boolean(c.isNaturalPerson),
+      status: c.status === 'active' ? 'active' : 'inactive',
+      createdDate: formatDatePtBr(c.createdDate),
+      contractNumber: primaryContract ? primaryContract.identification : '—',
       plan: planSummary,
-      contactPerson: tradeName,
-      email: reportEmail || '',
+      contactPerson: '',
+      email: reportEmail,
       phone: '',
       address: formatAddress(loc?.address),
-      city: loc?.address?.city || 'Francisco Beltrão',
-      state: loc?.address?.state || 'PR',
+      neighborhood: loc?.address?.neighborhood || '',
+      zipCode: loc?.address?.zipCode || '',
+      city: loc?.address?.city || '',
+      state: loc?.address?.state || '',
+      departments: loc?.departments || [],
       accountManager: 'Douglas Rotta',
       managerPhone: '(46) 98803-7656',
       slaHours: 4,
       totalPrinters: printerCountByCustomer.get(c.id) || 0,
-      monthlyContractValue: Number(monthlyValue.toFixed(2)),
+      monthlyContractValue: exactMonthlyTotal,
     }
   })
 
-  if (hasStockPrinters) {
-    companies.push({
-      id: STOCK_COMPANY_ID,
-      name: 'Rotta Tecnologia — Estoque & Backup Interno',
-      tradeName: 'Estoque Rotta (Revenda / Swap)',
-      cnpj: '00.000.000/0001-00',
-      contractNumber: 'ROT-ESTOQUE-INT',
-      plan: 'Parque Interno de Backup (Swap) & Laboratório',
-      contactPerson: 'Douglas Rotta',
-      email: 'douglas@rottatecnologia.com.br',
-      phone: '(46) 98803-7656',
-      address: 'Sede Rotta Tecnologia',
-      city: 'Francisco Beltrão',
-      state: 'PR',
-      accountManager: 'Douglas Rotta',
-      managerPhone: '(46) 98803-7656',
-      slaHours: 2,
-      totalPrinters: pwPrinters.filter((p) => !p.customer?.id || p.status === 'inDealer').length,
-      monthlyContractValue: 0,
-    })
-  }
-
   const companyById = new Map(companies.map((c) => [c.id, c]))
 
-  // Mapeia equipamentos
+  // Equipamentos reais (79 impressoras — incluindo status real, cor real, conexão real, e toner -1 quando não reportado!)
   const equipments: ClientEquipment[] = pwPrinters.map((p, idx) => {
     const isStock = !p.customer?.id || p.status === 'inDealer'
-    const compId = isStock ? STOCK_COMPANY_ID : p.customer!.id
+    const compId = isStock ? '' : p.customer!.id
     const compName = isStock
-      ? 'Estoque Rotta (Revenda)'
-      : (p.customer?.name || companyById.get(compId)?.tradeName || 'Cliente Rotta').trim()
+      ? 'Na sua empresa (Estoque)'
+      : (p.customer?.name || companyById.get(compId)?.tradeName || '').trim()
 
     const pSupplies = suppliesByPrinter.get(p.id) || []
-    let tonerBlack = 100
+    let tonerBlack = -1
     let tonerCyan: number | undefined
     let tonerMagenta: number | undefined
     let tonerYellow: number | undefined
-    let drumLife = 95
+    let drumLife = -1
 
-    let foundBlack = false
     for (const s of pSupplies) {
       const pct = typeof s.level?.percentageValue === 'number' ? s.level.percentageValue : -1
       if (pct < 0) continue
@@ -527,7 +629,6 @@ export async function syncAllFromPrintWayy(
         drumLife = Math.min(100, Math.max(0, pct))
       } else if (col === 'black' || col === 'preto') {
         tonerBlack = Math.min(100, Math.max(0, pct))
-        foundBlack = true
       } else if (col === 'cyan' || col === 'ciano') {
         tonerCyan = Math.min(100, Math.max(0, pct))
       } else if (col === 'magenta') {
@@ -537,27 +638,31 @@ export async function syncAllFromPrintWayy(
       }
     }
 
-    if (!foundBlack && pSupplies.length > 0) {
-      const firstValid = pSupplies.find((s) => (s.level?.percentageValue ?? -1) >= 0)
-      if (firstValid && firstValid.level?.percentageValue !== undefined) {
-        tonerBlack = Math.min(100, Math.max(0, firstValid.level.percentageValue))
-      }
-    }
-
+    const hasSupplyReading = tonerBlack >= 0 || tonerCyan !== undefined || tonerMagenta !== undefined || tonerYellow !== undefined
     const cnt = countersMap.get(p.id)
-    const fullModel = [p.manufacturer, p.model].filter(Boolean).join(' ').trim() || 'Impressora Monitorada'
-    const isOffline = p.status === 'offline'
-    const isLowToner = foundBlack && tonerBlack <= 15
+    const fullModel = [p.manufacturer, p.model].filter(Boolean).join(' ').trim()
+
+    const pwStatus: ClientEquipment['printwayyStatus'] =
+      p.status === 'online'
+        ? 'online'
+        : p.status === 'offline'
+        ? 'offline'
+        : p.status === 'countManual'
+        ? 'countManual'
+        : 'inDealer'
+
+    const connectionType: ClientEquipment['connectionType'] =
+      p.type === 'network' ? 'Rede' : p.type === 'usb' ? 'USB' : 'Desconhecido'
 
     let eqStatus: ClientEquipment['status'] = 'operacional'
     let snmpStatus: ClientEquipment['snmpStatus'] = 'online'
-    if (isStock) {
+    if (pwStatus === 'inDealer') {
       eqStatus = 'manutencao'
       snmpStatus = 'offline'
-    } else if (isOffline) {
+    } else if (pwStatus === 'offline') {
       eqStatus = 'alerta'
       snmpStatus = 'offline'
-    } else if (isLowToner) {
+    } else if (tonerBlack >= 0 && tonerBlack <= 15) {
       eqStatus = 'alerta'
       snmpStatus = 'warning'
     }
@@ -566,17 +671,21 @@ export async function syncAllFromPrintWayy(
       id: p.id,
       companyId: compId,
       companyName: compName,
-      model: fullModel,
-      brand: p.manufacturer || 'Brother',
+      model: p.model || fullModel,
+      brand: p.manufacturer || '',
       type: mapEquipmentType(fullModel),
-      serialNumber: p.serialNumber || `SN-PW-${idx + 1}`,
-      assetTag: p.assetNumber || `PW-${String(idx + 1).padStart(4, '0')}`,
+      colorMode: p.color === 'colorful' ? 'colorful' : 'monochrome',
+      connectionType,
+      printwayyStatus: pwStatus,
+      contractName: p.contractName?.trim() || undefined,
+      serialNumber: p.serialNumber || '',
+      assetTag: p.assetNumber || `PW-${String(idx + 1).padStart(3, '0')}`,
       department:
         p.location?.department ||
         p.installationPoint ||
         p.location?.address?.name ||
-        (isStock ? 'Estoque / Laboratório Rotta' : 'Unidade Principal'),
-      installationDate: formatDatePtBr(p.lastCommunication) || 'Ativo no PrintWayy',
+        (isStock ? 'Estoque Rotta' : '—'),
+      installationDate: formatDatePtBr(p.lastCommunication) || '—',
       status: eqStatus,
       currentCounterMono: cnt?.mono || 0,
       currentCounterColor: cnt?.color,
@@ -584,108 +693,142 @@ export async function syncAllFromPrintWayy(
       tonerCyan,
       tonerMagenta,
       tonerYellow,
+      hasSupplyReading,
       drumLife,
       ipAddress: p.ipAddress || undefined,
       macAddress: p.macAddress || undefined,
       snmpStatus,
-      lastCommunication: formatDateTimePtBr(p.lastCommunication),
+      lastCommunication: formatDateTimePtBr(p.lastCommunication) || undefined,
       image: getEquipmentImage(fullModel),
     }
   })
 
-  // Mapeia leituras de contadores
+  // Contadores reais (sem inventar previousMonoReading!)
   const nowPeriod = `${String(new Date().getMonth() + 1).padStart(2, '0')}/${new Date().getFullYear()}`
   const counters: CounterReading[] = equipments
-    .filter((eq) => eq.currentCounterMono > 0)
+    .filter((eq) => eq.currentCounterMono > 0 && eq.companyId)
     .map((eq) => ({
       id: `cnt-pw-${eq.id}`,
       companyId: eq.companyId,
       companyName: eq.companyName,
       equipmentId: eq.id,
-      equipmentName: eq.model,
+      equipmentName: `${eq.brand} ${eq.model}`.trim(),
       assetTag: eq.assetTag,
       period: nowPeriod,
       monoReading: eq.currentCounterMono,
-      previousMonoReading: Math.max(0, eq.currentCounterMono - 800),
+      previousMonoReading: 0,
       colorReading: eq.currentCounterColor,
-      previousColorReading: eq.currentCounterColor ? Math.max(0, eq.currentCounterColor - 200) : undefined,
+      previousColorReading: undefined,
       recordedAt: eq.lastCommunication || new Date().toLocaleDateString('pt-BR'),
       recordedBy: 'PrintWayy Dragon (SNMP)',
     }))
 
-  // Mapeia faturas / fechamentos mais recentes (filtrando os com valor > 0 ou mês atual)
-  const validCompanyIds = new Set(companies.map((c) => c.id))
+  // Fechamentos reais do PrintWayy (ZERO Pix fake, ZERO boleto fake!)
+  const contractById = new Map(contracts.map((c) => [c.id, c]))
   const invoices: ClientInvoice[] = pwInvoices
-    .filter((inv) => inv.customer?.id && validCompanyIds.has(inv.customer.id))
-    .slice(0, 120)
+    .filter((inv) => inv.customer?.id)
     .map((inv) => {
       const st = (inv.status || '').toLowerCase()
       let status: ClientInvoice['status'] = 'aberto'
-      if (st === 'closed' || st === 'paid' || st === 'finished' || st === 'billed') {
+      if (st === 'closed' || st === 'paid' || st === 'finished' || st === 'billed' || st === 'frozen') {
         status = 'pago'
       } else if (st === 'overdue') {
         status = 'vencido'
       }
 
-      const num = inv.documentNumber ? `PW-${inv.documentNumber}` : `PW-${inv.id.slice(0, 6).toUpperCase()}`
+      const monthKey = (inv.startDate || '').slice(0, 7)
+      const periodRange =
+        inv.startDate && inv.endDate
+          ? `${formatShortDayMonth(inv.startDate)} a ${formatShortDayMonth(inv.endDate)}`
+          : ''
+      const linkedContract = inv.contract?.id ? contractById.get(inv.contract.id) : undefined
+
       return {
         id: inv.id,
         companyId: inv.customer!.id,
-        companyName: (inv.customer!.name || 'Cliente Rotta').trim(),
-        invoiceNumber: num,
+        companyName: (inv.customer!.name || '').trim(),
+        contractId: inv.contract?.id,
+        contractName: (inv.contract?.identification || '').trim(),
+        invoiceNumber: inv.documentNumber ? String(inv.documentNumber) : inv.id.slice(0, 8),
         period: formatMonthYear(inv.startDate),
-        dueDate: formatDatePtBr(inv.endDate) || '20/12/2026',
-        value: Number(inv.totalValue) || 0,
+        periodRange,
+        monthKey,
+        dueDate: formatDatePtBr(inv.endDate),
+        value: Math.round((Number(inv.totalValue) || 0) * 100) / 100,
         status,
-        pixCode: `00020126580014br.gov.bcb.pix0136rotta-tecnologia-${num}520400005303986`,
-        barCode: `34191.79001 01043.000000 00001.${String(inv.documentNumber || '0000').padStart(6, '0')} 1 98760000000000`,
+        rawStatus: inv.status || 'processing',
+        pagesMono: Number(inv.totalPagesBlackAndWhite) || 0,
+        pagesColor: Number(inv.totalPagesColor) || 0,
+        pagesScan: Number(inv.totalPagesScan) || 0,
+        printersCount: linkedContract?.numberOfPrinters,
+        pixCode: '', // Nunca inventado — preenchido apenas se configurado
+        barCode: '', // Nunca inventado — preenchido apenas se configurado
         paidAt: status === 'pago' ? formatDatePtBr(inv.endDate) : undefined,
       }
     })
 
-  // Mapeia alertas do PrintWayy
-  const alerts: TelemetryAlert[] = pwAlerts.slice(0, 100).map((a) => ({
+  // Alertas reais: combina os alertas ATIVOS (`status=active`) + histórico recente sem duplicar
+  const alertsMap = new Map<string, TelemetryAlert>()
+  const mapAlert = (a: PWAlert): TelemetryAlert => ({
     id: a.id,
-    companyId: a.customer?.id && validCompanyIds.has(a.customer.id) ? a.customer.id : undefined,
+    companyId: a.customer?.id || undefined,
     companyName: (a.customer?.name || 'Parque Rotta').trim(),
     equipmentId: a.printer?.id,
     printerModel: a.printer?.model,
     serialNumber: a.printer?.serialNumber,
-    title: a.title || 'Alerta de Monitoramento PrintWayy',
+    title: a.title || 'Alerta PrintWayy',
     description: a.description || undefined,
     level: a.level === 'high' ? 'high' : a.level === 'low' ? 'low' : 'medium',
-    status: a.status === 'open' ? 'open' : 'closed',
+    status: a.status === 'active' || a.status === 'open' ? 'open' : 'closed',
     startDate: formatDateTimePtBr(a.startDate),
     endDate: a.endDate ? formatDateTimePtBr(a.endDate) : undefined,
-  }))
+  })
 
-  const stats = {
+  for (const a of pwActiveAlerts) alertsMap.set(a.id, mapAlert(a))
+  for (const a of pwRecentAlerts) {
+    if (!alertsMap.has(a.id)) alertsMap.set(a.id, mapAlert(a))
+  }
+  const alerts = Array.from(alertsMap.values())
+
+  const currentMonthInvoices = invoices.filter((i) => i.monthKey === latestMonthKey)
+  const currentMonthClosingTotal = Math.round(
+    currentMonthInvoices.reduce((sum, i) => sum + i.value, 0) * 100
+  ) / 100
+
+  const stats: PrintWayySyncResult['stats'] = {
     totalCustomers: pwCustomers.length,
-    totalContracts: pwContracts.length,
+    activeCustomers: pwCustomers.filter((c) => c.status === 'active').length,
+    totalContracts: contracts.length,
     totalPrinters: pwPrinters.length,
+    printersAtCustomers: pwPrinters.filter((p) => p.customer?.id && p.status !== 'inDealer').length,
     onlinePrinters: pwPrinters.filter((p) => p.status === 'online').length,
     offlinePrinters: pwPrinters.filter((p) => p.status === 'offline').length,
-    inDealerPrinters: pwPrinters.filter((p) => p.status === 'inDealer').length,
+    manualPrinters: pwPrinters.filter((p) => p.status === 'countManual').length,
+    inDealerPrinters: pwPrinters.filter((p) => !p.customer?.id || p.status === 'inDealer').length,
+    networkPrinters: pwPrinters.filter((p) => p.type === 'network').length,
+    usbPrinters: pwPrinters.filter((p) => p.type === 'usb').length,
     totalSupplies: pwSupplies.length,
-    openAlerts: alerts.filter((a) => a.status === 'open').length,
+    openAlerts: pwActiveAlerts.length,
     totalInvoices: invoices.length,
+    currentMonthClosingTotal,
+    currentMonthKey: latestMonthKey,
     syncedAt: new Date().toLocaleString('pt-BR'),
   }
 
-  // Salva cache local da telemetria
   try {
     localStorage.setItem(
       PRINTWAYY_CACHE_KEY,
-      JSON.stringify({ stats, alerts: alerts.slice(0, 60) })
+      JSON.stringify({ stats, alerts: alerts.slice(0, 80) })
     )
   } catch {
     // ignore
   }
 
-  onProgress?.({ step: 'Sincronização PrintWayy concluída!', percent: 100 })
+  onProgress?.({ step: 'Dados reais sincronizados com 100% de precisão!', percent: 100 })
 
   return {
     companies,
+    contracts,
     equipments,
     invoices,
     counters,

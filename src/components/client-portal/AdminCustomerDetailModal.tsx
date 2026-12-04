@@ -180,10 +180,10 @@ export function AdminCustomerDetailModal({
       invoiceNumber: `FAT-${year}-${Math.floor(1000 + Math.random() * 9000)}`,
       period: invPeriod.trim(),
       dueDate: invDueDate.trim(),
-      value: Number(invValue) || company.monthlyContractValue || 690,
+      value: Number(invValue) || company.monthlyContractValue || 0,
       status: 'aberto',
-      pixCode: `00020126580014br.gov.bcb.pix0136rotta-pix-${company.id}`,
-      barCode: '34191.79001 01043.289148 32001.092201 1 98450000069000',
+      pixCode: '',
+      barCode: '',
     }
 
     const updated = [newInv, ...invoices]

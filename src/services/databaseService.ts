@@ -279,7 +279,11 @@ export async function saveAllEquipments(equipments: ClientEquipment[]): Promise<
   if (!isSupabaseConfigured()) return { ok: false, error: 'Supabase não configurado' }
 
   try {
-    const records = equipments.map((eq) => ({
+    // Somente equipamentos vinculados a uma empresa válida respeitam a FK empresa_id no Supabase
+    const linked = equipments.filter((eq) => Boolean(eq.companyId))
+    if (linked.length === 0) return { ok: true }
+
+    const records = linked.map((eq) => ({
       id: eq.id,
       empresa_id: eq.companyId,
       modelo: eq.model,
@@ -292,11 +296,11 @@ export async function saveAllEquipments(equipments: ClientEquipment[]): Promise<
       status: eq.status,
       contador_mono: eq.currentCounterMono,
       contador_color: eq.currentCounterColor || 0,
-      toner_preto: eq.tonerBlack,
+      toner_preto: eq.tonerBlack >= 0 ? eq.tonerBlack : 0,
       toner_cyan: eq.tonerCyan ?? null,
       toner_magenta: eq.tonerMagenta ?? null,
       toner_yellow: eq.tonerYellow ?? null,
-      vida_cilindro: eq.drumLife,
+      vida_cilindro: eq.drumLife >= 0 ? eq.drumLife : 0,
       ip_rede: eq.ipAddress || null,
       mac_address: eq.macAddress || null,
       status_snmp: eq.snmpStatus || 'online',
