@@ -9,19 +9,15 @@ import {
   AlertTriangle,
   Eye,
   Radio,
-  DollarSign,
   FileText,
   Plus,
   CheckCircle2,
-  ShieldCheck,
   X,
   RefreshCw,
   Database,
   Wifi,
   WifiOff,
   Droplets,
-  ChevronDown,
-  ChevronRight,
   Menu,
   LogOut,
   ArrowLeft,
@@ -29,7 +25,18 @@ import {
   Calendar,
   FileCheck2,
   Clock,
-  Building2,
+  Download,
+  Gauge,
+  TrendingUp,
+  TrendingDown,
+  Command,
+  ArrowUpRight,
+  ChevronRight,
+  MoreVertical,
+  SlidersHorizontal,
+  FileSpreadsheet,
+  Sparkles,
+  DollarSign,
 } from 'lucide-react'
 import type {
   ClientCompany,
@@ -46,6 +53,21 @@ import type {
 import { BrandMark } from '../BrandMark'
 import { AdminCustomerDetailModal } from './AdminCustomerDetailModal'
 import { AdminInvoice2aViaModal } from './AdminInvoice2aViaModal'
+import { MonthlyRevenueChart, FleetHealthDonut, TopClientsRevenue } from './admin/AdminCharts'
+import { AdminCommandPalette } from './admin/AdminCommandPalette'
+import {
+  PrinterDetailDrawer,
+  ContractDetailDrawer,
+  AdminNewOSModal,
+} from './admin/AdminSlideOverDrawers'
+import { ContractWizardModal } from './admin/ContractWizardModal'
+import { RenewContractModal, FixEndDateModal } from './admin/ContractActionsModals'
+import {
+  generateContractHTML,
+  generateProposalHTML,
+  openPrintAsPDF,
+  downloadAsWordDoc,
+} from '../../utils/contractDocumentGenerator'
 import { checkSupabaseHealth } from '../../services/databaseService'
 import {
   testPrintWayyConnection,
@@ -56,12 +78,13 @@ import {
 type AdminSection =
   | 'painel'
   | 'clientes'
-  | 'impressoras'
-  | 'fechamentos'
   | 'contratos'
-  | 'alertas'
-  | 'suprimentos'
+  | 'fechamentos'
+  | 'impressoras'
+  | 'leituras'
   | 'chamados'
+  | 'suprimentos'
+  | 'alertas'
   | 'telemetria'
 
 interface AdminDashboardProps {
@@ -74,6 +97,8 @@ interface AdminDashboardProps {
   invoices: ClientInvoice[]
   onNavigateHome?: () => void
   onLogout?: () => void
+  onCreateTicket?: (ticket: ClientTicket) => void
+  onUpdateCounters?: (newCounters: CounterReading[]) => void
   onImpersonateCompany: (company: ClientCompany) => void
   onUpdateTicketStatus: (ticketId: string, newStatus: TicketStatus, techNote?: string) => void
   onUpdateSupplyStatus: (orderId: string, newStatus: SupplyOrderStatus, trackingCode?: string) => void
@@ -86,22 +111,59 @@ interface AdminDashboardProps {
   printwayyStats?: PrintWayySyncResult['stats'] | null
   isSyncingPrintWayy?: boolean
   syncProgress?: PrintWayySyncProgress | null
+  autoSyncEnabled?: boolean
+  onToggleAutoSync?: (enabled: boolean) => void
   onSyncPrintWayy?: () => void
 }
 
-const MONTHS_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+const MONTHS_SHORT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 
 function formatBRL(value: number): string {
   return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
+function getGreeting(): string {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Bom dia'
+  if (hour < 18) return 'Boa tarde'
+  return 'Boa noite'
+}
+
 function getDaysUntilMonthEnd(endMonth?: string | null): number | null {
   if (!endMonth || !/^\d{4}-\d{2}$/.test(endMonth)) return null
   const [y, m] = endMonth.split('-').map(Number)
-  const endDate = new Date(y, m, 0) // último dia do mês
+  const endDate = new Date(y, m, 0)
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   return Math.ceil((endDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
+}
+
+function formatEndMonthDisplay(endMonth?: string | null, endDate?: string | null): {
+  dateLabel: string
+  remainingLabel: string
+  isSoon: boolean
+} {
+  if (!endMonth && !endDate) {
+    return { dateLabel: 'Indeterminado', remainingLabel: 'Prazo contínuo', isSoon: false }
+  }
+  const days = getDaysUntilMonthEnd(endMonth || (endDate ? endDate.slice(0, 7) : null))
+  let dateLabel = endMonth || ''
+  if (endDate && /^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+    const [y, m, d] = endDate.split('-')
+    dateLabel = `${d}/${m}/${y}`
+  } else if (endMonth && /^\d{4}-\d{2}$/.test(endMonth)) {
+    const [y, m] = endMonth.split('-')
+    dateLabel = `10/${m}/${y}`
+  }
+
+  if (days === null) return { dateLabel, remainingLabel: '', isSoon: false }
+  if (days < 0) return { dateLabel, remainingLabel: 'Vencido', isSoon: true }
+  if (days <= 45) {
+    const months = Math.max(1, Math.round(days / 30))
+    return { dateLabel, remainingLabel: days < 30 ? `faltam ${days} dias` : `falta ${months} mês`, isSoon: true }
+  }
+  const months = Math.round(days / 30)
+  return { dateLabel, remainingLabel: `faltam ${months} meses`, isSoon: false }
 }
 
 export function AdminDashboard({
@@ -114,6 +176,8 @@ export function AdminDashboard({
   invoices,
   onNavigateHome,
   onLogout,
+  onCreateTicket,
+  onUpdateCounters,
   onImpersonateCompany,
   onUpdateTicketStatus,
   onUpdateSupplyStatus,
@@ -126,11 +190,25 @@ export function AdminDashboard({
   printwayyStats = null,
   isSyncingPrintWayy = false,
   syncProgress = null,
+  autoSyncEnabled = true,
+  onToggleAutoSync,
   onSyncPrintWayy,
 }: AdminDashboardProps) {
   const [section, setSection] = useState<AdminSection>('painel')
-  const [financeExpanded, setFinanceExpanded] = useState(true)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [commandOpen, setCommandOpen] = useState(false)
+
+  // Atalho global Ctrl+K
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCommandOpen((prev) => !prev)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   // Filtros
   const [clientSearch, setClientSearch] = useState('')
@@ -141,9 +219,31 @@ export function AdminDashboard({
     'todos' | 'online' | 'offline' | 'estoque' | 'toner_baixo'
   >('todos')
 
+  // Filtros & Seleção do Gerenciador de Contratos
   const [contractSearch, setContractSearch] = useState('')
+  const [contractStatusFilter, setContractStatusFilter] = useState<'todos' | 'ativos' | 'vencendo'>('todos')
+  const [selectedContractIds, setSelectedContractIds] = useState<Set<string>>(new Set())
+  const [openContractMenuId, setOpenContractMenuId] = useState<string | null>(null)
 
-  // Filtros de Fechamentos (Ano + Mês estilo PrintWayy)
+  const [counterSearch, setCounterSearch] = useState('')
+  const [alertStatusFilter, setAlertStatusFilter] = useState<'open' | 'all' | 'closed'>('open')
+  const [ticketSearch, setTicketSearch] = useState('')
+  const [ticketStatusFilter, setTicketStatusFilter] = useState<'todos' | TicketStatus>('todos')
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null)
+  const [techNote, setTechNote] = useState('')
+  const [selectedSupplyId, setSelectedSupplyId] = useState<string | null>(null)
+  const [trackingInput, setTrackingInput] = useState('')
+
+  // Fecha menu de ações de contrato ao clicar fora
+  useEffect(() => {
+    const closeMenu = () => setOpenContractMenuId(null)
+    if (openContractMenuId) {
+      window.addEventListener('click', closeMenu)
+      return () => window.removeEventListener('click', closeMenu)
+    }
+  }, [openContractMenuId])
+
+  // Fechamentos (Ano + Mês)
   const availableYears = useMemo(() => {
     const years = new Set<number>()
     invoices.forEach((inv) => {
@@ -155,14 +255,23 @@ export function AdminDashboard({
     return Array.from(years).sort((a, b) => b - a)
   }, [invoices])
 
+  const sortedMonthKeys = useMemo(() => {
+    const set = new Set<string>()
+    invoices.forEach((i) => {
+      if (i.monthKey && /^\d{4}-\d{2}$/.test(i.monthKey)) set.add(i.monthKey)
+    })
+    return Array.from(set).sort()
+  }, [invoices])
+
   const defaultMonthKey = useMemo(() => {
     if (printwayyStats?.currentMonthKey) return printwayyStats.currentMonthKey
-    const keys = invoices
-      .map((i) => i.monthKey)
-      .filter((k): k is string => Boolean(k && /^\d{4}-\d{2}$/.test(k)))
-      .sort()
-    return keys[keys.length - 1] || new Date().toISOString().slice(0, 7)
-  }, [invoices, printwayyStats?.currentMonthKey])
+    return sortedMonthKeys[sortedMonthKeys.length - 1] || new Date().toISOString().slice(0, 7)
+  }, [sortedMonthKeys, printwayyStats?.currentMonthKey])
+
+  const previousMonthKey = useMemo(() => {
+    const idx = sortedMonthKeys.indexOf(defaultMonthKey)
+    return idx > 0 ? sortedMonthKeys[idx - 1] : null
+  }, [sortedMonthKeys, defaultMonthKey])
 
   const [closingYear, setClosingYear] = useState<number>(() => Number(defaultMonthKey.slice(0, 4)))
   const [closingMonth, setClosingMonth] = useState<number>(() => Number(defaultMonthKey.slice(5, 7)))
@@ -175,19 +284,23 @@ export function AdminDashboard({
     }
   }, [defaultMonthKey])
 
-  const [alertStatusFilter, setAlertStatusFilter] = useState<'open' | 'all' | 'closed'>('open')
-  const [ticketSearch, setTicketSearch] = useState('')
-  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null)
-  const [techNote, setTechNote] = useState('')
-
-  const [selectedSupplyId, setSelectedSupplyId] = useState<string | null>(null)
-  const [trackingInput, setTrackingInput] = useState('')
-
-  // Modais
+  // Drawers & Modais
   const [selectedCompanyForDetail, setSelectedCompanyForDetail] = useState<ClientCompany | null>(null)
+  const [selectedPrinterDrawer, setSelectedPrinterDrawer] = useState<ClientEquipment | null>(null)
+  const [selectedContractDrawer, setSelectedContractDrawer] = useState<ClientContract | null>(null)
+  const [renewingContract, setRenewingContract] = useState<ClientContract | null>(null)
+  const [fixingEndContract, setFixingEndContract] = useState<ClientContract | null>(null)
   const [viewingInvoice2aVia, setViewingInvoice2aVia] = useState<ClientInvoice | null>(null)
+  const [isNewOSOpen, setIsNewOSOpen] = useState(false)
+  const [preselectedOsEq, setPreselectedOsEq] = useState<ClientEquipment | null>(null)
+  const [isWizardContractOpen, setIsWizardContractOpen] = useState(false)
 
-  // Modal: Novo Cliente (estilo Print 1 do PrintWayy)
+  // Modal: Leitura Manual
+  const [manualReadingEq, setManualReadingEq] = useState<ClientEquipment | null>(null)
+  const [manualMonoVal, setManualMonoVal] = useState('')
+  const [manualColorVal, setManualColorVal] = useState('')
+
+  // Modal: Novo Cliente
   const [isNewClientModalOpen, setIsNewClientModalOpen] = useState(false)
   const [clType, setClType] = useState<'pj' | 'pf'>('pj')
   const [clTradeName, setClTradeName] = useState('')
@@ -204,19 +317,6 @@ export function AdminDashboard({
   const [clEmail, setClEmail] = useState('')
   const [clPhone, setClPhone] = useState('')
   const [clDepartment, setClDepartment] = useState('')
-
-  // Modal: Novo Contrato (estilo Print 2 do PrintWayy)
-  const [isNewContractModalOpen, setIsNewContractModalOpen] = useState(false)
-  const [ctCustomerId, setCtCustomerId] = useState('')
-  const [ctIdentification, setCtIdentification] = useState('')
-  const [ctBillingDay, setCtBillingDay] = useState(1)
-  const [ctStartMonth, setCtStartMonth] = useState(() => new Date().toISOString().slice(0, 7))
-  const [ctEndMonth, setCtEndMonth] = useState('')
-  const [ctIndefinite, setCtIndefinite] = useState(true)
-  const [ctQuotaPages, setCtQuotaPages] = useState(2500)
-  const [ctQuotaCost, setCtQuotaCost] = useState(150)
-  const [ctSurplusCost, setCtSurplusCost] = useState(0.05)
-  const [ctFixedCost, setCtFixedCost] = useState(0)
 
   // Saúde das integrações
   const [supabaseHealth, setSupabaseHealth] = useState<{
@@ -242,36 +342,21 @@ export function AdminDashboard({
     }
   }, [printwayyStats?.syncedAt])
 
-  // Métricas 100% REAIS
-  const activeCompanies = useMemo(
-    () => companies.filter((c) => c.status !== 'inactive'),
-    [companies]
-  )
-  const activeAlerts = useMemo(
-    () => telemetryAlerts.filter((a) => a.status === 'open'),
-    [telemetryAlerts]
-  )
-  const openTickets = useMemo(
-    () => tickets.filter((t) => t.status !== 'concluido'),
-    [tickets]
-  )
-  const pendingSupplies = useMemo(
-    () => supplies.filter((s) => s.status !== 'entregue'),
-    [supplies]
-  )
-  const printersOnline = useMemo(
-    () => equipments.filter((e) => e.printwayyStatus === 'online').length,
-    [equipments]
-  )
-  const printersOffline = useMemo(
-    () => equipments.filter((e) => e.printwayyStatus === 'offline').length,
-    [equipments]
-  )
+  // ── Métricas Reais ──
+  const activeCompanies = useMemo(() => companies.filter((c) => c.status !== 'inactive'), [companies])
+  const activeAlerts = useMemo(() => telemetryAlerts.filter((a) => a.status === 'open'), [telemetryAlerts])
+  const openTickets = useMemo(() => tickets.filter((t) => t.status !== 'concluido'), [tickets])
+  const pendingSupplies = useMemo(() => supplies.filter((s) => s.status !== 'entregue'), [supplies])
+
+  const printersOnline = useMemo(() => equipments.filter((e) => e.printwayyStatus === 'online').length, [equipments])
+  const printersOffline = useMemo(() => equipments.filter((e) => e.printwayyStatus === 'offline').length, [equipments])
   const printersInDealer = useMemo(
     () => equipments.filter((e) => e.printwayyStatus === 'inDealer' || !e.companyId).length,
     [equipments]
   )
   const printersAtCustomers = equipments.length - printersInDealer
+  const occupancyPct = equipments.length > 0 ? Math.round((printersAtCustomers / equipments.length) * 100) : 0
+
   const criticalTonerPrinters = useMemo(
     () =>
       equipments.filter(
@@ -300,6 +385,18 @@ export function AdminDashboard({
     () => Math.round(monthInvoices.reduce((sum, i) => sum + (Number(i.value) || 0), 0) * 100) / 100,
     [monthInvoices]
   )
+  const selectedMonthPagesMono = useMemo(
+    () => monthInvoices.reduce((sum, i) => sum + (Number(i.pagesMono) || 0), 0),
+    [monthInvoices]
+  )
+  const selectedMonthPagesColor = useMemo(
+    () => monthInvoices.reduce((sum, i) => sum + (Number(i.pagesColor) || 0), 0),
+    [monthInvoices]
+  )
+  const selectedMonthProcessing = useMemo(
+    () => monthInvoices.filter((i) => i.rawStatus === 'processing' || i.status === 'aberto').length,
+    [monthInvoices]
+  )
 
   const currentMonthInvoices = useMemo(
     () => invoices.filter((inv) => inv.monthKey === defaultMonthKey),
@@ -307,16 +404,32 @@ export function AdminDashboard({
   )
   const currentMonthTotal = useMemo(
     () =>
-      Math.round(currentMonthInvoices.reduce((sum, i) => sum + (Number(i.value) || 0), 0) * 100) /
-      100,
+      Math.round(currentMonthInvoices.reduce((sum, i) => sum + (Number(i.value) || 0), 0) * 100) / 100,
     [currentMonthInvoices]
   )
+  const prevMonthTotal = useMemo(() => {
+    if (!previousMonthKey) return null
+    const list = invoices.filter((inv) => inv.monthKey === previousMonthKey)
+    if (list.length === 0) return null
+    return Math.round(list.reduce((sum, i) => sum + (Number(i.value) || 0), 0) * 100) / 100
+  }, [invoices, previousMonthKey])
+
+  const revenueDeltaPct = useMemo(() => {
+    if (!prevMonthTotal || prevMonthTotal === 0) return null
+    return Math.round(((currentMonthTotal - prevMonthTotal) / prevMonthTotal) * 1000) / 10
+  }, [currentMonthTotal, prevMonthTotal])
+
+  const avgTicketPerContract = useMemo(() => {
+    if (contracts.length === 0) return 0
+    const sum = contracts.reduce((acc, c) => acc + c.monthlyValue, 0)
+    return Math.round((sum / contracts.length) * 100) / 100
+  }, [contracts])
+
   const processingInvoicesCount = useMemo(
     () => invoices.filter((i) => i.rawStatus === 'processing' || i.status === 'aberto').length,
     [invoices]
   )
 
-  // Contratos próximos de vencer (próximos 90 dias) — 100% real a partir do endMonth do PrintWayy
   const expiringContracts = useMemo(() => {
     return contracts
       .map((ct) => ({ ct, daysLeft: getDaysUntilMonthEnd(ct.endMonth) }))
@@ -324,21 +437,234 @@ export function AdminDashboard({
       .sort((a, b) => a.daysLeft - b.daysLeft)
   }, [contracts])
 
-  // Handlers de criação REAL (Cliente e Contrato)
+  const pendingByMonthIndex = useMemo(() => {
+    const map: Record<number, number> = {}
+    invoices.forEach((inv) => {
+      if (!inv.monthKey || !inv.monthKey.startsWith(`${closingYear}-`)) return
+      if (inv.rawStatus === 'processing' || inv.status === 'aberto') {
+        const m = Number(inv.monthKey.slice(5, 7))
+        map[m] = (map[m] || 0) + 1
+      }
+    })
+    return map
+  }, [invoices, closingYear])
+
+  // Contratos filtrados no Gerenciador
+  const companyMap = useMemo(() => new Map(companies.map((c) => [c.id, c])), [companies])
+
+  const filteredContracts = useMemo(() => {
+    return contracts.filter((ct) => {
+      if (contractStatusFilter === 'ativos' && ct.status === 'encerrado') return false
+      if (contractStatusFilter === 'vencendo') {
+        const days = getDaysUntilMonthEnd(ct.endMonth)
+        if (days === null || days > 90) return false
+      }
+      if (!contractSearch.trim()) return true
+      const q = contractSearch.toLowerCase().trim()
+      const qNum = q.replace(/\D/g, '')
+      const comp = companyMap.get(ct.customerId)
+      return (
+        ct.customerName.toLowerCase().includes(q) ||
+        ct.identification.toLowerCase().includes(q) ||
+        (ct.contractNumber || '').toLowerCase().includes(q) ||
+        (qNum.length >= 3 && (comp?.cnpj || '').replace(/\D/g, '').includes(qNum))
+      )
+    })
+  }, [contracts, contractStatusFilter, contractSearch, companyMap])
+
+  // ── Geração de Documentos Oficiais (PDF & Word) ──
+  const handleGenerateDocument = (
+    contract: ClientContract,
+    type:
+      | 'contrato_pdf'
+      | 'contrato_word'
+      | 'proposta_completa_pdf'
+      | 'proposta_completa_word'
+      | 'proposta_resumida_pdf'
+      | 'proposta_resumida_word'
+  ) => {
+    const comp = companyMap.get(contract.customerId)
+    const slug = (contract.customerName || 'cliente')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '')
+
+    if (type === 'contrato_pdf') {
+      const html = generateContractHTML(contract, comp, equipments)
+      const ok = openPrintAsPDF(html)
+      onShowToast(
+        ok
+          ? `Contrato oficial de ${contract.customerName} pronto para salvar em PDF!`
+          : 'Permita pop-ups no navegador para abrir o PDF.'
+      )
+    } else if (type === 'contrato_word') {
+      const html = generateContractHTML(contract, comp, equipments)
+      downloadAsWordDoc(html, `contrato-rotta-${slug}.doc`)
+      onShowToast(`Contrato Word (.doc) de ${contract.customerName} baixado!`)
+    } else if (type === 'proposta_completa_pdf') {
+      const html = generateProposalHTML(contract, comp, equipments, 'completa')
+      openPrintAsPDF(html)
+      onShowToast(`Proposta Completa em PDF de ${contract.customerName} aberta!`)
+    } else if (type === 'proposta_completa_word') {
+      const html = generateProposalHTML(contract, comp, equipments, 'completa')
+      downloadAsWordDoc(html, `proposta-completa-${slug}.doc`)
+      onShowToast(`Proposta Completa (.doc) de ${contract.customerName} baixada!`)
+    } else if (type === 'proposta_resumida_pdf') {
+      const html = generateProposalHTML(contract, comp, equipments, 'resumida')
+      openPrintAsPDF(html)
+      onShowToast(`Proposta Resumida em PDF de ${contract.customerName} aberta!`)
+    } else if (type === 'proposta_resumida_word') {
+      const html = generateProposalHTML(contract, comp, equipments, 'resumida')
+      downloadAsWordDoc(html, `proposta-resumida-${slug}.doc`)
+      onShowToast(`Proposta Resumida (.doc) de ${contract.customerName} baixada!`)
+    }
+    setOpenContractMenuId(null)
+  }
+
+  // ── Salvar Novo Contrato do Wizard 5 Etapas ──
+  const handleSaveWizardContract = (newContract: ClientContract, newlyCreatedEquipments: ClientEquipment[]) => {
+    onUpdateContracts?.([newContract, ...contracts])
+
+    // Aloca equipamentos do estoque ou adiciona novos ao parque
+    const usedStockIds = new Set(newContract.printers.map((p) => p.id))
+    let updatedEqs = equipments.map((eq) =>
+      usedStockIds.has(eq.id) && !eq.companyId
+        ? {
+            ...eq,
+            companyId: newContract.customerId,
+            companyName: newContract.customerName,
+            contractName: newContract.identification,
+            printwayyStatus: eq.printwayyStatus === 'inDealer' ? ('countManual' as const) : eq.printwayyStatus,
+          }
+        : eq
+    )
+    if (newlyCreatedEquipments.length > 0) {
+      updatedEqs = [...newlyCreatedEquipments, ...updatedEqs]
+    }
+    onUpdateEquipments?.(updatedEqs)
+
+    if (onUpdateCompanies) {
+      onUpdateCompanies(
+        companies.map((c) =>
+          c.id === newContract.customerId
+            ? {
+                ...c,
+                contractNumber: newContract.contractNumber || newContract.identification,
+                plan: `Franquia ${(newContract.franchiseTotal || 0).toLocaleString('pt-BR')} págs • ${newContract.franchiseModel || 'individual'}`,
+                monthlyContractValue: Math.round((c.monthlyContractValue + newContract.monthlyValue) * 100) / 100,
+              }
+            : c
+        )
+      )
+    }
+
+    onShowToast(`Contrato ${newContract.contractNumber || newContract.identification} salvo! Já pode gerar o PDF/Word.`)
+    setSection('contratos')
+    setSelectedContractDrawer(newContract)
+  }
+
+  // ── Atualizar Contrato (Renovar / Corrigir Término) ──
+  const handleUpdateSingleContract = (updated: ClientContract, toastMsg: string) => {
+    const nextList = contracts.map((c) => (c.id === updated.id ? updated : c))
+    onUpdateContracts?.(nextList)
+    onShowToast(toastMsg)
+  }
+
+  // ── Exportar CSV Real do Fechamento ──
+  const handleExportClosingCSV = () => {
+    if (filteredMonthInvoices.length === 0) {
+      onShowToast('Não há fechamentos neste mês para exportar.')
+      return
+    }
+    const header = ['Situacao', 'Periodo', 'Cliente', 'Contrato', 'Paginas_PB', 'Paginas_Cor', 'Impressoras', 'Valor_BRL']
+    const rows = filteredMonthInvoices.map((inv) => [
+      inv.rawStatus === 'processing' ? 'Em processamento' : inv.status === 'pago' ? 'Fechado' : inv.rawStatus || 'Aberto',
+      inv.periodRange || inv.period,
+      `"${(inv.companyName || '').replace(/"/g, '""')}"`,
+      `"${(inv.contractName || '').replace(/"/g, '""')}"`,
+      inv.pagesMono ?? 0,
+      inv.pagesColor ?? 0,
+      inv.printersCount ?? 0,
+      inv.value.toFixed(2).replace('.', ','),
+    ])
+    const csv = '\uFEFF' + [header.join(';'), ...rows.map((r) => r.join(';'))].join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `fechamento-rotta-${selectedMonthKey}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    onShowToast(`Planilha fechamento-rotta-${selectedMonthKey}.csv exportada!`)
+  }
+
+  // ── Lançar Leitura Manual ──
+  const handleSaveManualReading = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!manualReadingEq) return
+    const mono = parseInt(manualMonoVal, 10)
+    if (Number.isNaN(mono) || mono < 0) {
+      onShowToast('Informe um valor válido para o contador P&B.')
+      return
+    }
+    const color = manualColorVal.trim() ? parseInt(manualColorVal, 10) : manualReadingEq.currentCounterColor
+
+    onUpdateEquipments?.(
+      equipments.map((eq) =>
+        eq.id === manualReadingEq.id
+          ? {
+              ...eq,
+              currentCounterMono: mono,
+              currentCounterColor: color,
+              lastCommunication: new Date().toLocaleString('pt-BR', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            }
+          : eq
+      )
+    )
+
+    const newReading: CounterReading = {
+      id: `cnt-man-${Date.now()}`,
+      companyId: manualReadingEq.companyId,
+      companyName: manualReadingEq.companyName,
+      equipmentId: manualReadingEq.id,
+      equipmentName: `${manualReadingEq.brand} ${manualReadingEq.model}`.trim(),
+      assetTag: manualReadingEq.assetTag,
+      period: `${String(new Date().getMonth() + 1).padStart(2, '0')}/${new Date().getFullYear()}`,
+      monoReading: mono,
+      previousMonoReading: manualReadingEq.currentCounterMono,
+      colorReading: color,
+      previousColorReading: manualReadingEq.currentCounterColor,
+      recordedAt: new Date().toLocaleString('pt-BR'),
+      recordedBy: 'Douglas Rotta (Manual)',
+    }
+    onUpdateCounters?.([newReading, ...counters])
+
+    setManualReadingEq(null)
+    setManualMonoVal('')
+    setManualColorVal('')
+    onShowToast(`Leitura de ${manualReadingEq.model} atualizada!`)
+  }
+
+  // ── Criar Novo Cliente ──
   const handleCreateClient = (e: React.FormEvent) => {
     e.preventDefault()
     if (!clTradeName.trim() || !clDoc.trim()) {
       onShowToast('Informe o nome do cliente e o CNPJ/CPF.')
       return
     }
-
     const addressFull = [clStreet.trim(), clNumber.trim() ? `nº ${clNumber.trim()}` : '', clComplement.trim()]
       .filter(Boolean)
       .join(', ')
 
     const newCompany: ClientCompany = {
       id: `cli-${Date.now()}`,
-      name: (clLegalName.trim() || clTradeName.trim()),
+      name: clLegalName.trim() || clTradeName.trim(),
       tradeName: clTradeName.trim(),
       cnpj: clDoc.trim(),
       isNaturalPerson: clType === 'pf',
@@ -376,77 +702,7 @@ export function AdminDashboard({
     setClEmail('')
     setClPhone('')
     setClDepartment('')
-    onShowToast(`Cliente "${newCompany.tradeName}" cadastrado e salvo no Supabase!`)
-  }
-
-  const handleCreateContract = (e: React.FormEvent) => {
-    e.preventDefault()
-    const targetCustomer = companies.find((c) => c.id === ctCustomerId)
-    if (!targetCustomer) {
-      onShowToast('Selecione um cliente para vincular o contrato.')
-      return
-    }
-    if (!ctIdentification.trim()) {
-      onShowToast('Informe a identificação do contrato (ex.: Matriz, Filial).')
-      return
-    }
-
-    const monthlyVal = Math.round((Number(ctQuotaCost) + Number(ctFixedCost)) * 100) / 100
-    const newContract: ClientContract = {
-      id: `ctr-${Date.now()}`,
-      customerId: targetCustomer.id,
-      customerName: targetCustomer.tradeName || targetCustomer.name,
-      identification: ctIdentification.trim(),
-      billingStartDay: Number(ctBillingDay) || 1,
-      startMonth: ctStartMonth,
-      endMonth: ctIndefinite ? null : ctEndMonth || null,
-      numberOfPrinters: equipments.filter((eq) => eq.companyId === targetCustomer.id).length,
-      monthlyValue: monthlyVal,
-      costs: [
-        {
-          id: `cost-${Date.now()}`,
-          type: 'quotaAndFixedCostPerSurplusPage',
-          quota: Number(ctQuotaPages) || 0,
-          quotaCost: Number(ctQuotaCost) || 0,
-          costPerPage: 0,
-          costPerSurplusPage: Number(ctSurplusCost) || 0,
-        },
-      ],
-      printers: [],
-    }
-
-    onUpdateContracts?.([newContract, ...contracts])
-
-    // Atualiza o resumo na empresa
-    if (onUpdateCompanies) {
-      const updatedCompanies = companies.map((c) =>
-        c.id === targetCustomer.id
-          ? {
-              ...c,
-              contractNumber: newContract.identification,
-              plan: `Franquia ${ctQuotaPages.toLocaleString('pt-BR')} págs • Exc. R$ ${ctSurplusCost.toFixed(2).replace('.', ',')}`,
-              monthlyContractValue: Math.round((c.monthlyContractValue + monthlyVal) * 100) / 100,
-            }
-          : c
-      )
-      onUpdateCompanies(updatedCompanies)
-    }
-
-    setIsNewContractModalOpen(false)
-    setCtIdentification('')
-    onShowToast(`Contrato "${newContract.identification}" criado para ${targetCustomer.tradeName}!`)
-  }
-
-  const handleTicketStatusChange = (ticketId: string, newStatus: TicketStatus) => {
-    onUpdateTicketStatus(ticketId, newStatus, techNote || undefined)
-    setTechNote('')
-    setSelectedTicketId(null)
-  }
-
-  const handleSupplyStatusChange = (orderId: string, newStatus: SupplyOrderStatus) => {
-    onUpdateSupplyStatus(orderId, newStatus, trackingInput || undefined)
-    setTrackingInput('')
-    setSelectedSupplyId(null)
+    onShowToast(`Cliente "${newCompany.tradeName}" cadastrado com sucesso!`)
   }
 
   const navigateTo = (target: AdminSection) => {
@@ -454,642 +710,560 @@ export function AdminDashboard({
     setMobileMenuOpen(false)
   }
 
-  // Contagem de meses com fechamentos pendentes no ano selecionado (para badges na barra de meses)
-  const pendingByMonthIndex = useMemo(() => {
-    const map: Record<number, number> = {}
-    invoices.forEach((inv) => {
-      if (!inv.monthKey || !inv.monthKey.startsWith(`${closingYear}-`)) return
-      if (inv.rawStatus === 'processing' || inv.status === 'aberto') {
-        const m = Number(inv.monthKey.slice(5, 7))
-        map[m] = (map[m] || 0) + 1
-      }
-    })
-    return map
-  }, [invoices, closingYear])
+  const navGroups: Array<{
+    label: string
+    items: Array<{
+      id: AdminSection
+      label: string
+      icon: typeof LayoutDashboard
+      badge?: number
+      badgeTone?: 'neutral' | 'danger' | 'amber'
+    }>
+  }> = [
+    {
+      label: 'Início',
+      items: [{ id: 'painel', label: 'Visão Geral', icon: LayoutDashboard }],
+    },
+    {
+      label: 'Comercial & Locação',
+      items: [
+        { id: 'clientes', label: 'Clientes', icon: Users, badge: activeCompanies.length, badgeTone: 'neutral' },
+        { id: 'contratos', label: 'Contratos', icon: FileCheck2, badge: contracts.length, badgeTone: 'neutral' },
+        {
+          id: 'fechamentos',
+          label: 'Fechamento Mensal',
+          icon: Calendar,
+          badge: currentMonthInvoices.length || undefined,
+          badgeTone: 'amber',
+        },
+      ],
+    },
+    {
+      label: 'Operação & Parque',
+      items: [
+        { id: 'impressoras', label: 'Parque de Máquinas', icon: Printer, badge: equipments.length, badgeTone: 'neutral' },
+        { id: 'leituras', label: 'Leituras & Contadores', icon: Gauge },
+        {
+          id: 'chamados',
+          label: 'Ordens de Serviço',
+          icon: Wrench,
+          badge: openTickets.length || undefined,
+          badgeTone: 'amber',
+        },
+        {
+          id: 'suprimentos',
+          label: 'Suprimentos & Toners',
+          icon: Package,
+          badge: criticalTonerPrinters.length + pendingSupplies.length || undefined,
+          badgeTone: 'amber',
+        },
+        {
+          id: 'alertas',
+          label: 'Alertas PrintWayy',
+          icon: AlertTriangle,
+          badge: activeAlerts.length || undefined,
+          badgeTone: 'danger',
+        },
+      ],
+    },
+    {
+      label: 'Sistema',
+      items: [{ id: 'telemetria', label: 'Integrações & Nuvem', icon: Radio }],
+    },
+  ]
 
-  // Sidebar Content (reutilizada no Desktop fixo e no Drawer Mobile)
-  const renderSidebarContent = () => (
-    <div className="flex flex-col h-full bg-white border-r border-slate-200">
-      {/* Cabeçalho da Sidebar com Marca Rotta */}
-      <div className="bg-gradient-to-br from-slate-950 via-rotta-navy to-rotta-blue p-5 text-white">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-white/15 p-1.5 flex items-center justify-center">
-              <BrandMark className="h-full w-auto" variant="symbol" />
+  // ── SIDEBAR ESCURA PREMIUM ROTTA TECNOLOGIA ──
+  const renderSidebar = () => (
+    <div className="flex flex-col h-full bg-gradient-to-b from-[#0E0920] via-[#160D33] to-[#25174E] text-white border-r border-white/10">
+      {/* Logo Rotta */}
+      <div className="h-16 px-4 flex items-center justify-between border-b border-white/10">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#3568FD] to-[#2CE3FD] p-1.5 flex items-center justify-center shadow-glow shrink-0">
+            <BrandMark className="h-full w-auto" variant="symbol" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-black tracking-tight text-white leading-none truncate">
+              ROTTA <span className="text-[#2CE3FD]">PRO</span>
             </div>
-            <div>
-              <div className="text-sm font-black tracking-tight leading-none">ROTTA</div>
-              <div className="text-[10px] font-bold tracking-widest text-blue-200 uppercase">
-                Gestão Master
-              </div>
+            <div className="text-[10px] font-semibold text-indigo-200/75 mt-0.5 truncate">
+              Douglas Rotta • Gestão Master
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg bg-white/10 text-white"
-          >
-            <X size={16} />
-          </button>
         </div>
-        <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-300">
-          <span className="truncate font-semibold">Douglas Rotta</span>
-          <span
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-              pwHealth?.connected ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-200'
-            }`}
-          >
-            <span className={`w-1.5 h-1.5 rounded-full ${pwHealth?.connected ? 'bg-emerald-400' : 'bg-amber-400'}`} />
-            {pwHealth?.connected ? 'PrintWayy' : 'Offline'}
-          </span>
-        </div>
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(false)}
+          className="lg:hidden p-1.5 rounded-lg bg-white/10 text-white"
+        >
+          <X size={16} />
+        </button>
       </div>
 
-      {/* Navegação por Categorias */}
-      <nav className="flex-1 overflow-y-auto p-3 space-y-5 text-xs">
-        {/* Categoria: Principal */}
-        <div className="space-y-1">
-          <div className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-            Principal
-          </div>
-          <button
-            type="button"
-            onClick={() => navigateTo('painel')}
-            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold transition-colors cursor-pointer ${
-              section === 'painel'
-                ? 'bg-rotta-navy text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <span className="flex items-center gap-2.5">
-              <LayoutDashboard size={16} />
-              Painel Geral
-            </span>
-          </button>
-        </div>
+      {/* Busca Global Ctrl+K */}
+      <div className="px-3 pt-3.5 pb-1">
+        <button
+          type="button"
+          onClick={() => setCommandOpen(true)}
+          className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs text-indigo-100/80 transition-colors cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            <Search size={13} className="text-[#2CE3FD]" />
+            <span>Busca rápida...</span>
+          </span>
+          <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-mono text-indigo-200">
+            <Command size={9} />K
+          </kbd>
+        </button>
+      </div>
 
-        {/* Categoria: Cadastros & Parque */}
-        <div className="space-y-1">
-          <div className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-            Cadastros & Parque
-          </div>
-          <button
-            type="button"
-            onClick={() => navigateTo('clientes')}
-            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold transition-colors cursor-pointer ${
-              section === 'clientes'
-                ? 'bg-rotta-navy text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <span className="flex items-center gap-2.5">
-              <Users size={16} />
-              Clientes
-            </span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                section === 'clientes' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {activeCompanies.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigateTo('impressoras')}
-            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold transition-colors cursor-pointer ${
-              section === 'impressoras'
-                ? 'bg-rotta-navy text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <span className="flex items-center gap-2.5">
-              <Printer size={16} />
-              Impressoras
-            </span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                section === 'impressoras' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {equipments.length}
-            </span>
-          </button>
-        </div>
-
-        {/* Categoria: Financeiro (Expansível) */}
-        <div className="space-y-1">
-          <div className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-            Financeiro
-          </div>
-          <button
-            type="button"
-            onClick={() => setFinanceExpanded((prev) => !prev)}
-            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold transition-colors cursor-pointer ${
-              section === 'fechamentos' || section === 'contratos'
-                ? 'bg-blue-50 text-rotta-navy'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <span className="flex items-center gap-2.5">
-              <DollarSign size={16} />
-              Financeiro
-            </span>
-            {financeExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-          </button>
-
-          {financeExpanded && (
-            <div className="pl-4 space-y-1 border-l-2 border-slate-100 ml-4">
-              <button
-                type="button"
-                onClick={() => navigateTo('fechamentos')}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-semibold transition-colors cursor-pointer ${
-                  section === 'fechamentos'
-                    ? 'bg-rotta-navy text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <Calendar size={14} />
-                  Fechamentos
-                </span>
-                {currentMonthInvoices.length > 0 && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                      section === 'fechamentos' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
-                    }`}
-                  >
-                    {currentMonthInvoices.length}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateTo('contratos')}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-semibold transition-colors cursor-pointer ${
-                  section === 'contratos'
-                    ? 'bg-rotta-navy text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <FileCheck2 size={14} />
-                  Contratos
-                </span>
-                <span
-                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                    section === 'contratos' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+      {/* Menu Agrupado */}
+      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-5">
+        {navGroups.map((group) => (
+          <div key={group.label} className="space-y-1">
+            <div className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-indigo-300/60">
+              {group.label}
+            </div>
+            {group.items.map((item) => {
+              const Icon = item.icon
+              const isActive = section === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigateTo(item.id)}
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-gradient-to-r from-[#3568FD] to-[#244acc] text-white shadow-glow-blue'
+                      : 'text-indigo-100/75 hover:bg-white/10 hover:text-white'
                   }`}
                 >
-                  {contracts.length}
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Categoria: Operação & Suporte */}
-        <div className="space-y-1">
-          <div className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-            Operação & Suporte
+                  <span className="flex items-center gap-2.5 truncate">
+                    <Icon size={15} className={isActive ? 'text-[#2CE3FD]' : 'text-indigo-300/70'} />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums shrink-0 ${
+                        isActive
+                          ? 'bg-white/20 text-white'
+                          : item.badgeTone === 'danger'
+                          ? 'bg-rose-500 text-white'
+                          : item.badgeTone === 'amber'
+                          ? 'bg-amber-400/20 text-amber-300 border border-amber-400/30'
+                          : 'bg-white/10 text-indigo-100'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
           </div>
-          <button
-            type="button"
-            onClick={() => navigateTo('alertas')}
-            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold transition-colors cursor-pointer ${
-              section === 'alertas'
-                ? 'bg-rotta-navy text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <span className="flex items-center gap-2.5">
-              <AlertTriangle size={16} />
-              Alertas
-            </span>
-            {activeAlerts.length > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-600 text-white">
-                {activeAlerts.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigateTo('suprimentos')}
-            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold transition-colors cursor-pointer ${
-              section === 'suprimentos'
-                ? 'bg-rotta-navy text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <span className="flex items-center gap-2.5">
-              <Package size={16} />
-              Suprimentos
-            </span>
-            {(criticalTonerPrinters.length > 0 || pendingSupplies.length > 0) && (
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                  section === 'suprimentos' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
-                }`}
-              >
-                {criticalTonerPrinters.length + pendingSupplies.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigateTo('chamados')}
-            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold transition-colors cursor-pointer ${
-              section === 'chamados'
-                ? 'bg-rotta-navy text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <span className="flex items-center gap-2.5">
-              <Wrench size={16} />
-              Chamados
-            </span>
-            {openTickets.length > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500 text-white">
-                {openTickets.length}
-              </span>
-            )}
-          </button>
-        </div>
-
-        {/* Categoria: Sistema */}
-        <div className="space-y-1">
-          <div className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-            Sistema & Conexões
-          </div>
-          <button
-            type="button"
-            onClick={() => navigateTo('telemetria')}
-            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-bold transition-colors cursor-pointer ${
-              section === 'telemetria'
-                ? 'bg-rotta-navy text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            <span className="flex items-center gap-2.5">
-              <Radio size={16} />
-              Conexões & Nuvem
-            </span>
-          </button>
-        </div>
+        ))}
       </nav>
 
-      {/* Rodapé da Sidebar */}
-      <div className="p-3 border-t border-slate-200 space-y-1.5">
-        {onNavigateHome && (
-          <button
-            type="button"
-            onClick={onNavigateHome}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-          >
-            <ArrowLeft size={14} />
-            Site Principal
-          </button>
-        )}
-        {onLogout && (
-          <button
-            type="button"
-            onClick={onLogout}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 transition-colors cursor-pointer"
-          >
-            <LogOut size={14} />
-            Sair do Painel
-          </button>
-        )}
+      {/* Status + Rodapé */}
+      <div className="p-3 border-t border-white/10 space-y-2 bg-black/15">
+        <div className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-[11px]">
+          <span className="flex items-center gap-1.5 font-semibold text-indigo-100">
+            <span className={`w-2 h-2 rounded-full ${pwHealth?.connected ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-amber-400'}`} />
+            PrintWayy
+          </span>
+          <span className="flex items-center gap-1.5 font-semibold text-indigo-100">
+            <span className={`w-2 h-2 rounded-full ${supabaseHealth?.ok ? 'bg-[#2CE3FD] shadow-[0_0_8px_#2CE3FD]' : 'bg-rose-400'}`} />
+            Supabase
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          {onNavigateHome && (
+            <button
+              type="button"
+              onClick={onNavigateHome}
+              className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] font-bold text-indigo-100 cursor-pointer"
+            >
+              <ArrowLeft size={13} /> Site
+            </button>
+          )}
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/20 text-[11px] font-bold text-rose-200 cursor-pointer"
+            >
+              <LogOut size={13} /> Sair
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )
 
   return (
-    <div className="flex min-h-screen w-full">
-      {/* Sidebar Desktop Fixa */}
+    <div className="flex min-h-screen w-full bg-gradient-to-br from-slate-100 via-indigo-50/40 to-sky-50/50 text-slate-900">
+      {/* Sidebar Desktop */}
       <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
-        {renderSidebarContent()}
+        {renderSidebar()}
       </aside>
 
       {/* Sidebar Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+            className="fixed inset-0 bg-[#0E0920]/70 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative z-10 w-68 max-w-[85vw] h-full">
-            {renderSidebarContent()}
-          </div>
+          <div className="relative z-10 w-68 max-w-[85vw] h-full">{renderSidebar()}</div>
         </div>
       )}
 
-      {/* Área Principal de Conteúdo */}
+      {/* Área Principal */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Topbar Compacta */}
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        {/* Topbar com Brilho Sutil */}
+        <header className="sticky top-0 z-30 h-16 bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100"
+              className="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50"
             >
               <Menu size={18} />
             </button>
-            <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-black text-slate-900 truncate">
-                {section === 'painel' && 'Painel Geral — Rotta Tecnologia'}
-                {section === 'clientes' && 'Clientes Corporativos'}
-                {section === 'impressoras' && 'Parque de Impressoras'}
-                {section === 'fechamentos' && 'Financeiro › Fechamentos'}
-                {section === 'contratos' && 'Financeiro › Contratos'}
-                {section === 'alertas' && 'Monitoramento de Alertas'}
+            <div className="flex items-center gap-2 text-xs text-slate-400 truncate">
+              <span className="hidden sm:inline font-semibold text-[#3568FD]">Rotta Pro</span>
+              <ChevronRight size={13} className="hidden sm:inline" />
+              <span className="font-black text-[#160D33] text-sm truncate">
+                {section === 'painel' && 'Visão Geral'}
+                {section === 'clientes' && 'Clientes'}
+                {section === 'contratos' && 'Gerenciador de Contratos'}
+                {section === 'fechamentos' && 'Fechamento Mensal'}
+                {section === 'impressoras' && 'Parque de Máquinas'}
+                {section === 'leituras' && 'Leituras & Contadores'}
+                {section === 'chamados' && 'Ordens de Serviço (OS)'}
                 {section === 'suprimentos' && 'Suprimentos & Toners'}
-                {section === 'chamados' && 'Chamados Técnicos'}
-                {section === 'telemetria' && 'Conexões PrintWayy & Supabase'}
-              </h1>
-              <p className="text-[11px] text-slate-400 truncate hidden sm:block">
-                {printwayyStats
-                  ? `Dados reais PrintWayy • Última sincronização: ${printwayyStats.syncedAt}`
-                  : 'Clique em "Sincronizar PrintWayy" para atualizar dados em tempo real'}
-              </p>
+                {section === 'alertas' && 'Alertas PrintWayy'}
+                {section === 'telemetria' && 'Integrações & Nuvem'}
+              </span>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsWizardContractOpen(true)}
+              className="hidden md:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#25174E] to-[#3568FD] hover:opacity-95 text-white px-3.5 py-2 text-xs font-bold shadow-sm transition-all cursor-pointer"
+            >
+              <Plus size={14} /> Novo Contrato
+            </button>
+
             {onSyncPrintWayy && (
-              <button
-                type="button"
-                onClick={onSyncPrintWayy}
-                disabled={isSyncingPrintWayy}
-                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white px-3.5 py-2 text-xs font-bold shadow-xs transition-all cursor-pointer"
-              >
-                <RefreshCw size={14} className={isSyncingPrintWayy ? 'animate-spin' : ''} />
-                <span className="hidden sm:inline">
-                  {isSyncingPrintWayy ? 'Sincronizando...' : 'Sincronizar PrintWayy'}
-                </span>
-              </button>
+              <div className="inline-flex items-center rounded-xl border border-emerald-200 bg-emerald-50/70 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => navigateTo('telemetria')}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100/70 transition-colors cursor-pointer"
+                  title="Sincronização automática configurada (abre + a cada 10 min + cron diário na nuvem)"
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      isSyncingPrintWayy
+                        ? 'bg-emerald-500 animate-ping'
+                        : autoSyncEnabled
+                        ? 'bg-emerald-500'
+                        : 'bg-slate-400'
+                    }`}
+                  />
+                  <span>
+                    {isSyncingPrintWayy
+                      ? 'Atualizando...'
+                      : autoSyncEnabled
+                      ? 'Auto-sync ativo'
+                      : 'Auto-sync pausado'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onSyncPrintWayy}
+                  disabled={isSyncingPrintWayy}
+                  className="inline-flex items-center justify-center px-2.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white transition-colors cursor-pointer"
+                  title="Forçar atualização imediata do PrintWayy agora"
+                >
+                  <RefreshCw size={13} className={isSyncingPrintWayy ? 'animate-spin' : ''} />
+                </button>
+              </div>
             )}
           </div>
         </header>
 
-        {/* Barra de Progresso de Sincronização */}
+        {/* Barra de Progresso */}
         {syncProgress && (
-          <div className="bg-slate-900 text-white px-6 py-2.5 border-b border-slate-800">
-            <div className="flex items-center justify-between text-xs mb-1.5">
-              <span className="font-semibold text-emerald-300 flex items-center gap-2">
-                <RefreshCw size={13} className="animate-spin" />
+          <div className="bg-[#160D33] text-white px-6 sm:px-8 py-2.5 border-b border-indigo-900">
+            <div className="flex items-center justify-between text-xs mb-1.5 max-w-[1400px] mx-auto">
+              <span className="font-semibold text-[#2CE3FD] flex items-center gap-2">
+                <RefreshCw size={12} className="animate-spin" />
                 {syncProgress.step}
               </span>
               <span className="font-mono font-bold">{syncProgress.percent}%</span>
             </div>
-            <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
+            <div className="h-1.5 rounded-full bg-white/15 overflow-hidden max-w-[1400px] mx-auto">
               <div
-                className="h-full bg-emerald-400 transition-all duration-300"
+                className="h-full bg-gradient-to-r from-[#3568FD] to-[#2CE3FD] transition-all duration-300"
                 style={{ width: `${syncProgress.percent}%` }}
               />
             </div>
           </div>
         )}
 
-        <main className="p-4 sm:p-6 lg:p-8 flex-1 space-y-6 max-w-[1440px] w-full mx-auto">
+        <main className="p-4 sm:p-8 flex-1 space-y-6 max-w-[1400px] w-full mx-auto">
           {/* ════════════════════════════════════════════════════════════════ */}
-          {/* 1. PAINEL GERAL (KPIs Reais estilo Print 5 + "Pra resolver hoje" Print 6) */}
+          {/* 1. VISÃO GERAL (BANNER ROTTA + KPIs COLORIDOS + PRA RESOLVER + GRÁFICOS) */}
           {/* ════════════════════════════════════════════════════════════════ */}
           {section === 'painel' && (
             <div className="space-y-6">
-              {/* KPIs Principais (100% dados reais) */}
-              <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+              {/* Hero Banner Executivo Rotta */}
+              <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#160D33] via-[#25174E] to-[#3568FD] p-6 sm:p-8 text-white shadow-xl">
+                <div className="absolute -right-16 -top-16 w-72 h-72 rounded-full bg-[#2CE3FD]/20 blur-3xl pointer-events-none" />
+                <div className="absolute right-40 -bottom-20 w-56 h-56 rounded-full bg-indigo-400/20 blur-3xl pointer-events-none" />
+
+                <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                  <div className="space-y-1.5">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-bold text-[#2CE3FD]">
+                      <Sparkles size={12} />
+                      <span>Central de Locação & Outsourcing • Tempo Real</span>
+                    </div>
+                    <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+                      {getGreeting()}, Douglas
+                    </h1>
+                    <p className="text-xs sm:text-sm text-blue-100/85">
+                      {new Date().toLocaleDateString('pt-BR', {
+                        weekday: 'long',
+                        day: '2-digit',
+                        month: 'long',
+                        year: 'numeric',
+                      })}
+                      {printwayyStats ? ` • Última leitura PrintWayy: ${printwayyStats.syncedAt}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setIsNewClientModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold text-white backdrop-blur-md transition-all cursor-pointer"
+                    >
+                      <Plus size={14} /> Novo Cliente
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreselectedOsEq(null)
+                        setIsNewOSOpen(true)
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold text-white backdrop-blur-md transition-all cursor-pointer"
+                    >
+                      <Wrench size={14} /> Nova OS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsWizardContractOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#2CE3FD] to-[#608afd] hover:opacity-95 text-[#0E0920] text-xs font-black shadow-lg transition-all cursor-pointer"
+                    >
+                      <FileCheck2 size={15} /> Criar Contrato
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4 KPIs Executivos com Acentos Coloridos */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <button
                   type="button"
-                  onClick={() => navigateTo('clientes')}
-                  className="text-left rounded-2xl bg-white p-5 border border-slate-200 hover:border-rotta-blue transition-all shadow-2xs cursor-pointer"
+                  onClick={() => navigateTo('fechamentos')}
+                  className="text-left rounded-3xl bg-white border border-slate-200/80 shadow-card hover:shadow-card-hover p-5 transition-all cursor-pointer group relative overflow-hidden"
                 >
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Clientes Ativos
-                  </span>
-                  <div className="text-3xl font-black text-slate-900 mt-1">
-                    {activeCompanies.length}
+                  <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#3568FD] to-[#2CE3FD]" />
+                  <div className="flex items-center justify-between">
+                    <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#3568FD] flex items-center justify-center">
+                      <DollarSign size={19} />
+                    </div>
+                    <ArrowUpRight size={15} className="text-slate-300 group-hover:text-[#3568FD] transition-colors" />
                   </div>
-                  <span className="text-[11px] text-slate-500 block mt-1">
-                    {companies.length} cadastrados no total
-                  </span>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mt-3">
+                    Fechamento ({defaultMonthKey})
+                  </div>
+                  <div className="text-2xl font-black text-[#160D33] mt-1 font-mono">
+                    {formatBRL(currentMonthTotal)}
+                  </div>
+                  <div className="mt-2 flex items-center gap-2 text-[11px]">
+                    {revenueDeltaPct !== null ? (
+                      <span
+                        className={`inline-flex items-center gap-0.5 font-bold ${
+                          revenueDeltaPct >= 0 ? 'text-emerald-600' : 'text-amber-600'
+                        }`}
+                      >
+                        {revenueDeltaPct >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
+                        {revenueDeltaPct > 0 ? `+${revenueDeltaPct}%` : `${revenueDeltaPct}%`} vs {previousMonthKey}
+                      </span>
+                    ) : (
+                      <span className="text-slate-500">{currentMonthInvoices.length} contratos</span>
+                    )}
+                  </div>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => navigateTo('impressoras')}
-                  className="text-left rounded-2xl bg-white p-5 border border-slate-200 hover:border-rotta-blue transition-all shadow-2xs cursor-pointer"
+                  className="text-left rounded-3xl bg-white border border-slate-200/80 shadow-card hover:shadow-card-hover p-5 transition-all cursor-pointer group relative overflow-hidden"
                 >
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Impressoras
-                  </span>
-                  <div className="text-3xl font-black text-slate-900 mt-1">
-                    {equipments.length}
+                  <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-400" />
+                  <div className="flex items-center justify-between">
+                    <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                      <Printer size={19} />
+                    </div>
+                    <ArrowUpRight size={15} className="text-slate-300 group-hover:text-emerald-600 transition-colors" />
                   </div>
-                  <span className="text-[11px] text-emerald-700 font-semibold block mt-1">
-                    {printersAtCustomers} em clientes • {printersInDealer} estoque
-                  </span>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mt-3">
+                    Parque de Máquinas
+                  </div>
+                  <div className="flex items-baseline gap-2 mt-1">
+                    <span className="text-2xl font-black text-[#160D33] font-mono">{printersAtCustomers}</span>
+                    <span className="text-xs font-bold text-slate-400">/ {equipments.length} total</span>
+                  </div>
+                  <div className="mt-2 space-y-1">
+                    <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full"
+                        style={{ width: `${occupancyPct}%` }}
+                      />
+                    </div>
+                    <span className="text-[11px] text-slate-500 block">
+                      {occupancyPct}% locadas • {printersInDealer} estoque
+                    </span>
+                  </div>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => navigateTo('contratos')}
-                  className="text-left rounded-2xl bg-white p-5 border border-slate-200 hover:border-rotta-blue transition-all shadow-2xs cursor-pointer"
+                  className="text-left rounded-3xl bg-white border border-slate-200/80 shadow-card hover:shadow-card-hover p-5 transition-all cursor-pointer group relative overflow-hidden"
                 >
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#25174E] to-violet-500" />
+                  <div className="flex items-center justify-between">
+                    <div className="w-10 h-10 rounded-2xl bg-violet-50 text-violet-700 flex items-center justify-center">
+                      <FileCheck2 size={19} />
+                    </div>
+                    <ArrowUpRight size={15} className="text-slate-300 group-hover:text-violet-700 transition-colors" />
+                  </div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mt-3">
                     Contratos Ativos
-                  </span>
-                  <div className="text-3xl font-black text-slate-900 mt-1">
-                    {contracts.length}
                   </div>
-                  <span className="text-[11px] text-slate-500 block mt-1">
-                    PrintWayy + Portal
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => navigateTo('fechamentos')}
-                  className="text-left rounded-2xl bg-white p-5 border border-slate-200 hover:border-rotta-blue transition-all shadow-2xs cursor-pointer"
-                >
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Fechamento Atual
-                  </span>
-                  <div className="text-2xl sm:text-3xl font-black text-rotta-navy mt-1">
-                    {formatBRL(currentMonthTotal)}
-                  </div>
-                  <span className="text-[11px] text-slate-500 block mt-1">
-                    {currentMonthInvoices.length} fechamentos ({defaultMonthKey})
+                  <div className="text-2xl font-black text-[#160D33] mt-1 font-mono">{contracts.length}</div>
+                  <span className="text-[11px] text-slate-500 block mt-2">
+                    {activeCompanies.length} clientes • Ticket {formatBRL(avgTicketPerContract)}
                   </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => navigateTo('alertas')}
-                  className="col-span-2 lg:col-span-1 text-left rounded-2xl bg-white p-5 border border-slate-200 hover:border-rose-400 transition-all shadow-2xs cursor-pointer"
+                  className="text-left rounded-3xl bg-white border border-slate-200/80 shadow-card hover:shadow-card-hover p-5 transition-all cursor-pointer group relative overflow-hidden"
                 >
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Alertas Ativos
-                  </span>
-                  <div
-                    className={`text-3xl font-black mt-1 ${
-                      activeAlerts.length > 0 ? 'text-rose-600' : 'text-emerald-600'
-                    }`}
-                  >
-                    {activeAlerts.length}
+                  <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-rose-500 to-amber-400" />
+                  <div className="flex items-center justify-between">
+                    <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                      <AlertTriangle size={19} />
+                    </div>
+                    <ArrowUpRight size={15} className="text-slate-300 group-hover:text-rose-600 transition-colors" />
                   </div>
-                  <span className="text-[11px] text-slate-500 block mt-1">
-                    {printersOnline} online • {printersOffline} sem comunicação
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mt-3">
+                    Alertas & OS
+                  </div>
+                  <div className="flex items-baseline gap-2 mt-1">
+                    <span className={`text-2xl font-black font-mono ${activeAlerts.length > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                      {activeAlerts.length}
+                    </span>
+                    <span className="text-xs font-bold text-slate-400">ativos</span>
+                  </div>
+                  <span className="text-[11px] text-slate-500 block mt-2">
+                    {printersOnline} online • {printersOffline} offline • {openTickets.length} OS
                   </span>
                 </button>
               </div>
 
-              {/* Resumo Visual do Parque (igual Print 5) */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                <div className="rounded-2xl bg-white p-5 border border-slate-200 shadow-2xs space-y-3">
-                  <h3 className="font-extrabold text-slate-900 text-sm">Distribuição do Parque</h3>
-                  <div className="space-y-2">
-                    <div className="flex justify-between">
-                      <span className="text-slate-600 flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                        Nos clientes
-                      </span>
-                      <span className="font-mono font-bold text-slate-900">{printersAtCustomers}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-600 flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
-                        Na sua empresa (Estoque)
-                      </span>
-                      <span className="font-mono font-bold text-slate-900">{printersInDealer}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl bg-white p-5 border border-slate-200 shadow-2xs space-y-3">
-                  <h3 className="font-extrabold text-slate-900 text-sm">Status de Comunicação</h3>
-                  <div className="space-y-2">
-                    <div className="flex justify-between">
-                      <span className="text-slate-600 flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                        Comunicação OK (Online)
-                      </span>
-                      <span className="font-mono font-bold text-emerald-700">{printersOnline}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-600 flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                        Falha de comunicação (Offline)
-                      </span>
-                      <span className="font-mono font-bold text-rose-700">{printersOffline}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-600 flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-                        Contadores manuais
-                      </span>
-                      <span className="font-mono font-bold text-slate-900">
-                        {equipments.filter((e) => e.printwayyStatus === 'countManual').length}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl bg-white p-5 border border-slate-200 shadow-2xs space-y-3">
-                  <h3 className="font-extrabold text-slate-900 text-sm">Tipo de Conexão</h3>
-                  <div className="space-y-2">
-                    <div className="flex justify-between">
-                      <span className="text-slate-600 flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-rotta-blue" />
-                        Rede (TCP/IP)
-                      </span>
-                      <span className="font-mono font-bold text-slate-900">
-                        {equipments.filter((e) => e.connectionType === 'Rede').length}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-600 flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-indigo-500" />
-                        USB
-                      </span>
-                      <span className="font-mono font-bold text-slate-900">
-                        {equipments.filter((e) => e.connectionType === 'USB').length}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Bloco "Pra resolver hoje" (Estilo Print 6 — 100% baseado em dados reais!) */}
-              <div className="rounded-2xl bg-white border border-slate-200 shadow-2xs overflow-hidden">
-                <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-                  <h2 className="text-base font-black text-slate-900">Pra resolver hoje</h2>
-                  <span className="text-[11px] text-slate-400">Cada linha leva direto à tela certa</span>
+              {/* Bloco "Pra resolver hoje" com acabamento Rotta */}
+              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card overflow-hidden">
+                <div className="px-6 py-4 bg-gradient-to-r from-slate-50 to-indigo-50/40 border-b border-slate-200/70 flex items-center justify-between">
+                  <h2 className="text-base font-black text-[#160D33]">Pra resolver hoje</h2>
+                  <span className="text-xs font-semibold text-slate-400">Cada linha leva direto à tela certa</span>
                 </div>
 
                 <div className="divide-y divide-slate-100">
-                  {processingInvoicesCount > 0 && (
-                    <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="border-l-4 border-slate-900 pl-3.5">
-                        <p className="text-sm font-bold text-slate-900">
-                          {processingInvoicesCount} fechamento(s) em processamento no PrintWayy
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Mês atual ({defaultMonthKey}): {currentMonthInvoices.length} contratos somando{' '}
-                          <strong>{formatBRL(currentMonthTotal)}</strong>.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => navigateTo('fechamentos')}
-                        className="shrink-0 px-4 py-2 rounded-xl bg-slate-900 hover:bg-rotta-blue text-white text-xs font-bold transition-colors cursor-pointer"
-                      >
-                        Ver no Fechamento
-                      </button>
-                    </div>
-                  )}
-
                   {activeAlerts.length > 0 && (
-                    <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="border-l-4 border-rose-600 pl-3.5">
-                        <p className="text-sm font-bold text-slate-900">
-                          {activeAlerts.length} alerta(s) ativo(s) nas impressoras monitoradas
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Inclui {printersOffline} impressora(s) sem comunicação com o coletor PrintWayy.
-                        </p>
+                    <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-indigo-50/20 transition-colors">
+                      <div className="flex items-stretch gap-3.5">
+                        <span className="w-1.5 rounded-full bg-rose-500 shrink-0" />
+                        <div>
+                          <p className="text-sm font-bold text-slate-900">
+                            {activeAlerts.length} alerta(s) ativo(s) no PrintWayy, {printersOffline} impressora(s) sem comunicação
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Verifique máquinas desconectadas da rede ou com erro de hardware no cliente.
+                          </p>
+                        </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => navigateTo('alertas')}
-                        className="shrink-0 px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold transition-colors cursor-pointer"
+                        className="shrink-0 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:border-rose-300 hover:text-rose-700 text-slate-800 text-xs font-bold transition-colors cursor-pointer"
                       >
-                        Ver Alertas
+                        Ver alertas
+                      </button>
+                    </div>
+                  )}
+
+                  {processingInvoicesCount > 0 && (
+                    <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-indigo-50/20 transition-colors">
+                      <div className="flex items-stretch gap-3.5">
+                        <span className="w-1.5 rounded-full bg-[#3568FD] shrink-0" />
+                        <div>
+                          <p className="text-sm font-bold text-slate-900">
+                            Fechamento {defaultMonthKey} em processamento: {currentMonthInvoices.length} contratos ({formatBRL(currentMonthTotal)})
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Confira os contadores apurados e exporte a planilha de faturamento em 1 clique.
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => navigateTo('fechamentos')}
+                        className="shrink-0 px-4 py-2 rounded-xl bg-gradient-to-r from-[#25174E] to-[#3568FD] hover:opacity-95 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+                      >
+                        Abrir fechamento
                       </button>
                     </div>
                   )}
 
                   {criticalTonerPrinters.length > 0 && (
-                    <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="border-l-4 border-amber-500 pl-3.5">
-                        <p className="text-sm font-bold text-slate-900">
-                          {criticalTonerPrinters.length} máquina(s) com toner ou tinta em nível crítico (&lt;= 20%)
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Menor nível atual: {criticalTonerPrinters.slice().sort((a, b) => a.tonerBlack - b.tonerBlack)[0]?.companyName} ({criticalTonerPrinters.slice().sort((a, b) => a.tonerBlack - b.tonerBlack)[0]?.tonerBlack}%).
-                        </p>
+                    <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-indigo-50/20 transition-colors">
+                      <div className="flex items-stretch gap-3.5">
+                        <span className="w-1.5 rounded-full bg-amber-500 shrink-0" />
+                        <div>
+                          <p className="text-sm font-bold text-slate-900">
+                            {criticalTonerPrinters.length} equipamento(s) com nível de toner ou tinta abaixo de 20%
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Envie suprimento preventivo antes de interromper a impressão do cliente.
+                          </p>
+                        </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => navigateTo('suprimentos')}
-                        className="shrink-0 px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold transition-colors cursor-pointer"
+                        className="shrink-0 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold cursor-pointer"
                       >
-                        Ver Suprimentos
+                        Ver suprimentos
                       </button>
                     </div>
                   )}
@@ -1097,86 +1271,387 @@ export function AdminDashboard({
                   {expiringContracts.slice(0, 3).map(({ ct, daysLeft }) => (
                     <div
                       key={ct.id}
-                      className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-indigo-50/20 transition-colors"
                     >
-                      <div className="border-l-4 border-amber-400 pl-3.5">
-                        <p className="text-sm font-bold text-slate-900">
-                          Contrato {ct.identification} de {ct.customerName} vence em {daysLeft} dia(s)
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Vigência cadastrada até {ct.endMonth} • Valor mensal atual: {formatBRL(ct.monthlyValue)}.
-                        </p>
+                      <div className="flex items-stretch gap-3.5">
+                        <span className="w-1.5 rounded-full bg-violet-600 shrink-0" />
+                        <div>
+                          <p className="text-sm font-bold text-slate-900">
+                            Contrato {ct.contractNumber || ct.identification} de {ct.customerName} vence em {daysLeft} dia(s)
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Renovar com reajuste leva dois cliques. Mensalidade atual: {formatBRL(ct.monthlyValue)}.
+                          </p>
+                        </div>
                       </div>
                       <button
                         type="button"
-                        onClick={() => navigateTo('contratos')}
-                        className="shrink-0 px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold transition-colors cursor-pointer"
+                        onClick={() => setRenewingContract(ct)}
+                        className="shrink-0 px-4 py-2 rounded-xl border border-indigo-200 bg-indigo-50/60 hover:bg-indigo-100 text-[#25174E] text-xs font-bold cursor-pointer"
                       >
-                        Ver Contrato
+                        Renovar
                       </button>
                     </div>
                   ))}
 
                   {openTickets.length > 0 && (
-                    <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="border-l-4 border-rotta-blue pl-3.5">
-                        <p className="text-sm font-bold text-slate-900">
-                          {openTickets.length} chamado(s) técnico(s) aguardando atendimento
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Abertos diretamente pelos clientes no Portal.
-                        </p>
+                    <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-indigo-50/20 transition-colors">
+                      <div className="flex items-stretch gap-3.5">
+                        <span className="w-1.5 rounded-full bg-emerald-500 shrink-0" />
+                        <div>
+                          <p className="text-sm font-bold text-slate-900">
+                            {openTickets.length} ordem(ns) de serviço aguardando atendimento
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Acompanhe prazos e registre o parecer técnico para o cliente.
+                          </p>
+                        </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => navigateTo('chamados')}
-                        className="shrink-0 px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold transition-colors cursor-pointer"
+                        className="shrink-0 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold cursor-pointer"
                       >
-                        Ver Chamados
+                        Ver OS
                       </button>
                     </div>
                   )}
-
-                  {companies.length === 0 && (
-                    <div className="px-6 py-8 text-center space-y-2">
-                      <p className="text-sm font-bold text-slate-700">
-                        Nenhum dado carregado ainda.
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Clique em <strong>Sincronizar PrintWayy</strong> no topo para importar seus clientes, contratos, fechamentos e impressoras reais.
-                      </p>
-                    </div>
-                  )}
                 </div>
+              </div>
+
+              {/* 3 Gráficos Analíticos Reais */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <MonthlyRevenueChart
+                  invoices={invoices}
+                  onSelectMonth={(year, month) => {
+                    setClosingYear(year)
+                    setClosingMonth(month)
+                    navigateTo('fechamentos')
+                  }}
+                />
+                <FleetHealthDonut
+                  equipments={equipments}
+                  onSelectFilter={(filter) => {
+                    setEquipmentFilter(filter)
+                    navigateTo('impressoras')
+                  }}
+                />
+                <TopClientsRevenue
+                  companies={companies}
+                  onSelectCompany={(comp) => setSelectedCompanyForDetail(comp)}
+                />
               </div>
             </div>
           )}
 
           {/* ════════════════════════════════════════════════════════════════ */}
-          {/* 2. CLIENTES (Lista real + Botão "+ Novo Cliente" estilo Print 1) */}
+          {/* 2. GERENCIADOR DE CONTRATOS (ESTILO PRINT + MENU PDF/WORD/RENOVAR) */}
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {section === 'contratos' && (
+            <div className="space-y-4">
+              {/* Barra Superior */}
+              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 flex-wrap flex-1">
+                  <div className="relative flex-1 min-w-[240px] max-w-md">
+                    <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={contractSearch}
+                      onChange={(e) => setContractSearch(e.target.value)}
+                      placeholder="Buscar por cliente, CNPJ ou número do contrato..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#3568FD] focus:outline-none"
+                    />
+                  </div>
+
+                  <select
+                    value={contractStatusFilter}
+                    onChange={(e) => setContractStatusFilter(e.target.value as 'todos' | 'ativos' | 'vencendo')}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none"
+                  >
+                    <option value="todos">Todos os status ({contracts.length})</option>
+                    <option value="ativos">Ativos</option>
+                    <option value="vencendo">Vencendo em 90 dias ({expiringContracts.length})</option>
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsWizardContractOpen(true)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#25174E] to-[#3568FD] hover:opacity-95 text-white px-4 py-2.5 text-xs font-bold shadow-sm cursor-pointer shrink-0"
+                >
+                  <Plus size={15} /> Novo Contrato
+                </button>
+              </div>
+
+              {/* Checkbox Selecionar Todos */}
+              <div className="flex items-center justify-between px-2 text-xs">
+                <label className="inline-flex items-center gap-2 font-semibold text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={
+                      filteredContracts.length > 0 &&
+                      filteredContracts.every((c) => selectedContractIds.has(c.id))
+                    }
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedContractIds(new Set(filteredContracts.map((c) => c.id)))
+                      } else {
+                        setSelectedContractIds(new Set())
+                      }
+                    }}
+                    className="rounded border-slate-300"
+                  />
+                  <span>Selecionar os {filteredContracts.length} contratos desta lista</span>
+                </label>
+
+                {selectedContractIds.size > 0 && (
+                  <span className="font-bold text-[#3568FD]">
+                    {selectedContractIds.size} contrato(s) selecionado(s)
+                  </span>
+                )}
+              </div>
+
+              {/* Lista Rica de Contratos (Estilo Gerenciador de Contratos) */}
+              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card divide-y divide-slate-100">
+                {filteredContracts.length === 0 ? (
+                  <div className="p-12 text-center text-xs text-slate-400">
+                    Nenhum contrato encontrado para este filtro.
+                  </div>
+                ) : (
+                  filteredContracts.map((ct) => {
+                    const comp = companyMap.get(ct.customerId)
+                    const totalFranchise =
+                      ct.franchiseTotal ??
+                      ct.costs.reduce((s, r) => s + (Number(r.quota) || 0), 0)
+                    const endInfo = formatEndMonthDisplay(ct.endMonth, ct.endDate)
+                    const menuOpen = openContractMenuId === ct.id
+
+                    return (
+                      <div
+                        key={ct.id}
+                        className="px-4 sm:px-6 py-4 hover:bg-indigo-50/25 transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4 relative"
+                      >
+                        {/* Esquerda: Checkbox + Info do Cliente/Contrato */}
+                        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                          <input
+                            type="checkbox"
+                            checked={selectedContractIds.has(ct.id)}
+                            onChange={(e) => {
+                              const next = new Set(selectedContractIds)
+                              if (e.target.checked) next.add(ct.id)
+                              else next.delete(ct.id)
+                              setSelectedContractIds(next)
+                            }}
+                            className="mt-1 rounded border-slate-300 cursor-pointer"
+                          />
+                          <div
+                            className="min-w-0 cursor-pointer"
+                            onClick={() => setSelectedContractDrawer(ct)}
+                          >
+                            <h4 className="text-sm font-extrabold text-[#160D33] hover:text-[#3568FD] transition-colors truncate">
+                              {ct.customerName}
+                            </h4>
+                            <p className="text-[11px] text-slate-500 mt-0.5 flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
+                              <span className="font-mono font-bold text-[#3568FD]">
+                                {ct.contractNumber || ct.identification}
+                              </span>
+                              {comp?.cnpj && (
+                                <>
+                                  <span>•</span>
+                                  <span className="font-mono">{comp.cnpj}</span>
+                                </>
+                              )}
+                              <span>•</span>
+                              <span className="capitalize">{ct.contractType || 'Impressoras'}</span>
+                              <span>•</span>
+                              <span>
+                                {ct.numberOfPrinters} {ct.numberOfPrinters === 1 ? 'impressora' : 'impressoras'}
+                              </span>
+                              {totalFranchise > 0 && (
+                                <>
+                                  <span>•</span>
+                                  <span>{totalFranchise.toLocaleString('pt-BR')} págs/mês</span>
+                                </>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Direita: Valor, Término, Status, Revisar Reajuste & Menu 3 pontinhos */}
+                        <div className="flex items-center justify-between lg:justify-end gap-4 sm:gap-6 shrink-0 pl-7 lg:pl-0">
+                          <div className="text-right">
+                            <span className="font-mono font-black text-sm text-[#160D33] block">
+                              {formatBRL(ct.monthlyValue)}
+                            </span>
+                            <span className="text-[10px] text-slate-400">Dia {ct.billingStartDay}</span>
+                          </div>
+
+                          <div className="text-right min-w-[92px]">
+                            <span className="font-mono font-semibold text-xs text-slate-800 block">
+                              {endInfo.dateLabel}
+                            </span>
+                            <span
+                              className={`text-[10px] font-bold block ${
+                                endInfo.isSoon ? 'text-amber-600' : 'text-slate-400'
+                              }`}
+                            >
+                              {endInfo.remainingLabel}
+                            </span>
+                          </div>
+
+                          <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                            Ativo
+                          </span>
+
+                          {endInfo.isSoon && (
+                            <button
+                              type="button"
+                              onClick={() => setRenewingContract(ct)}
+                              className="hidden sm:inline-flex px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-[#25174E] text-xs font-bold cursor-pointer"
+                            >
+                              Revisar reajuste
+                            </button>
+                          )}
+
+                          {/* Menu Dropdown "..." */}
+                          <div className="relative" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => setOpenContractMenuId(menuOpen ? null : ct.id)}
+                              className={`w-8 h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                                menuOpen
+                                  ? 'border-[#3568FD] bg-blue-50 text-[#3568FD]'
+                                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
+                              }`}
+                              title="Opções do contrato e geração de documentos"
+                            >
+                              <MoreVertical size={15} />
+                            </button>
+
+                            {menuOpen && (
+                              <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-white border border-slate-200 shadow-2xl py-1.5 z-40 text-xs">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenContractMenuId(null)
+                                    setSelectedContractDrawer(ct)
+                                  }}
+                                  className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-indigo-50 hover:text-[#25174E] font-semibold cursor-pointer"
+                                >
+                                  <SlidersHorizontal size={14} className="text-slate-400" />
+                                  Gerenciar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenContractMenuId(null)
+                                    setRenewingContract(ct)
+                                  }}
+                                  className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-indigo-50 hover:text-[#25174E] font-semibold cursor-pointer"
+                                >
+                                  <RefreshCw size={14} className="text-slate-400" />
+                                  Renovar contrato
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenContractMenuId(null)
+                                    setFixingEndContract(ct)
+                                  }}
+                                  className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-indigo-50 hover:text-[#25174E] font-semibold cursor-pointer"
+                                >
+                                  <Calendar size={14} className="text-slate-400" />
+                                  Corrigir término
+                                </button>
+
+                                <div className="my-1.5 border-t border-slate-100" />
+                                <div className="px-4 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                                  Gerar Documento
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleGenerateDocument(ct, 'contrato_word')}
+                                  className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-blue-50 hover:text-[#3568FD] font-semibold cursor-pointer"
+                                >
+                                  <FileText size={14} className="text-blue-500" />
+                                  Contrato em Word
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleGenerateDocument(ct, 'contrato_pdf')}
+                                  className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-rose-50 hover:text-rose-700 font-semibold cursor-pointer"
+                                >
+                                  <FileSpreadsheet size={14} className="text-rose-500" />
+                                  Contrato em PDF
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleGenerateDocument(ct, 'proposta_completa_word')}
+                                  className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-blue-50 hover:text-[#3568FD] font-semibold cursor-pointer"
+                                >
+                                  <FileText size={14} className="text-indigo-500" />
+                                  Proposta completa em Word
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleGenerateDocument(ct, 'proposta_completa_pdf')}
+                                  className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-rose-50 hover:text-rose-700 font-semibold cursor-pointer"
+                                >
+                                  <FileSpreadsheet size={14} className="text-indigo-500" />
+                                  Proposta completa em PDF
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleGenerateDocument(ct, 'proposta_resumida_word')}
+                                  className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-blue-50 hover:text-[#3568FD] font-semibold cursor-pointer"
+                                >
+                                  <FileText size={14} className="text-emerald-500" />
+                                  Proposta resumida em Word
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleGenerateDocument(ct, 'proposta_resumida_pdf')}
+                                  className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-rose-50 hover:text-rose-700 font-semibold cursor-pointer"
+                                >
+                                  <FileSpreadsheet size={14} className="text-emerald-500" />
+                                  Proposta resumida em PDF
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {/* 3. CLIENTES                                                      */}
           {/* ════════════════════════════════════════════════════════════════ */}
           {section === 'clientes' && (
             <div className="space-y-4">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div className="flex items-center gap-2 flex-wrap">
                   <div className="relative w-full sm:w-80">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input
                       type="text"
                       value={clientSearch}
                       onChange={(e) => setClientSearch(e.target.value)}
                       placeholder="Buscar por nome, razão social, CNPJ/CPF ou cidade..."
-                      className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 py-2 text-xs text-slate-800 focus:border-rotta-blue focus:outline-none"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#3568FD] focus:outline-none"
                     />
                   </div>
-                  <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1">
+                  <div className="flex items-center gap-1 bg-slate-100 rounded-xl p-1">
                     <button
                       type="button"
                       onClick={() => setClientStatusFilter('active')}
                       className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-                        clientStatusFilter === 'active'
-                          ? 'bg-rotta-navy text-white'
-                          : 'text-slate-600 hover:bg-slate-100'
+                        clientStatusFilter === 'active' ? 'bg-[#25174E] text-white shadow-2xs' : 'text-slate-600'
                       }`}
                     >
                       Ativos ({activeCompanies.length})
@@ -1185,9 +1660,7 @@ export function AdminDashboard({
                       type="button"
                       onClick={() => setClientStatusFilter('all')}
                       className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-                        clientStatusFilter === 'all'
-                          ? 'bg-rotta-navy text-white'
-                          : 'text-slate-600 hover:bg-slate-100'
+                        clientStatusFilter === 'all' ? 'bg-[#25174E] text-white shadow-2xs' : 'text-slate-600'
                       }`}
                     >
                       Todos ({companies.length})
@@ -1198,24 +1671,23 @@ export function AdminDashboard({
                 <button
                   type="button"
                   onClick={() => setIsNewClientModalOpen(true)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rotta-navy hover:bg-rotta-blue text-white px-4 py-2 text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#25174E] to-[#3568FD] text-white px-4 py-2 text-xs font-bold shadow-sm cursor-pointer"
                 >
-                  <Plus size={15} />
-                  <span>Novo Cliente</span>
+                  <Plus size={14} /> Novo Cliente
                 </button>
               </div>
 
-              <div className="rounded-2xl bg-white border border-slate-200 shadow-2xs overflow-hidden">
+              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
                       <tr>
-                        <th className="py-3 px-4">Cliente / Razão Social</th>
-                        <th className="py-3 px-4">CNPJ / CPF</th>
-                        <th className="py-3 px-4">Cidade / UF</th>
-                        <th className="py-3 px-4 text-center">Impressoras</th>
-                        <th className="py-3 px-4 text-right">Mensalidade</th>
-                        <th className="py-3 px-4 text-right">Ações</th>
+                        <th className="py-3.5 px-4">Cliente / Razão Social</th>
+                        <th className="py-3.5 px-4">CNPJ / CPF</th>
+                        <th className="py-3.5 px-4">Cidade / UF</th>
+                        <th className="py-3.5 px-4 text-center">Máquinas</th>
+                        <th className="py-3.5 px-4 text-right">Mensalidade</th>
+                        <th className="py-3.5 px-4 text-right">Ações</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -1235,23 +1707,23 @@ export function AdminDashboard({
                         .map((comp) => {
                           const compEqCount = equipments.filter((e) => e.companyId === comp.id).length
                           return (
-                            <tr key={comp.id} className="hover:bg-slate-50/80 transition-colors">
+                            <tr key={comp.id} className="hover:bg-indigo-50/25 transition-colors">
                               <td className="py-3 px-4">
-                                <span className="font-bold text-slate-900 block">{comp.tradeName}</span>
+                                <span className="font-extrabold text-[#160D33] block">{comp.tradeName}</span>
                                 {comp.name !== comp.tradeName && (
                                   <span className="text-[11px] text-slate-500 block">{comp.name}</span>
                                 )}
                               </td>
                               <td className="py-3 px-4 font-mono text-slate-700">
-                                {comp.cnpj || <span className="text-slate-400">Não informado</span>}
+                                {comp.cnpj || <span className="text-slate-400">—</span>}
                               </td>
                               <td className="py-3 px-4 text-slate-600">
                                 {comp.city ? `${comp.city}${comp.state ? ` - ${comp.state}` : ''}` : '—'}
                               </td>
-                              <td className="py-3 px-4 text-center font-bold text-rotta-navy">
+                              <td className="py-3 px-4 text-center font-mono font-bold text-[#25174E]">
                                 {compEqCount}
                               </td>
-                              <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
+                              <td className="py-3 px-4 text-right font-mono font-black text-[#160D33]">
                                 {formatBRL(comp.monthlyContractValue)}
                               </td>
                               <td className="py-3 px-4 text-right">
@@ -1259,19 +1731,16 @@ export function AdminDashboard({
                                   <button
                                     type="button"
                                     onClick={() => setSelectedCompanyForDetail(comp)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-rotta-blue font-bold text-[11px] cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#3568FD] font-bold text-[11px] cursor-pointer"
                                   >
-                                    <FileText size={12} />
-                                    Detalhes
+                                    <FileText size={12} /> Ficha
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => onImpersonateCompany(comp)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-rotta-blue text-white font-bold text-[11px] cursor-pointer"
-                                    title="Entrar no Portal como este cliente"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#25174E] hover:bg-[#3568FD] text-white font-bold text-[11px] cursor-pointer"
                                   >
-                                    <Eye size={12} />
-                                    Portal
+                                    <Eye size={12} /> Portal
                                   </button>
                                 </div>
                               </td>
@@ -1286,19 +1755,187 @@ export function AdminDashboard({
           )}
 
           {/* ════════════════════════════════════════════════════════════════ */}
-          {/* 3. IMPRESSORAS (Tabela limpa estilo Print 3 do PrintWayy)        */}
+          {/* 4. FECHAMENTO MENSAL                                             */}
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {section === 'fechamentos' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-5 relative overflow-hidden">
+                  <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#3568FD] to-[#2CE3FD]" />
+                  <span className="text-[11px] font-bold uppercase text-slate-400">Total ({selectedMonthKey})</span>
+                  <div className="text-2xl font-black font-mono text-[#160D33] mt-1">
+                    {formatBRL(selectedMonthTotal)}
+                  </div>
+                </div>
+                <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-5 relative overflow-hidden">
+                  <div className="absolute top-0 left-0 right-0 h-1 bg-[#25174E]" />
+                  <span className="text-[11px] font-bold uppercase text-slate-400">Contratos</span>
+                  <div className="text-2xl font-black font-mono text-[#160D33] mt-1">{monthInvoices.length}</div>
+                </div>
+                <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-5 relative overflow-hidden">
+                  <div className="absolute top-0 left-0 right-0 h-1 bg-amber-400" />
+                  <span className="text-[11px] font-bold uppercase text-slate-400">Em Processamento</span>
+                  <div className="text-2xl font-black font-mono text-amber-600 mt-1">{selectedMonthProcessing}</div>
+                </div>
+                <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-5 relative overflow-hidden">
+                  <div className="absolute top-0 left-0 right-0 h-1 bg-emerald-500" />
+                  <span className="text-[11px] font-bold uppercase text-slate-400">Páginas (P&B + Cor)</span>
+                  <div className="text-2xl font-black font-mono text-emerald-700 mt-1">
+                    {(selectedMonthPagesMono + selectedMonthPagesColor).toLocaleString('pt-BR')}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-3xl bg-white p-4 border border-slate-200/80 shadow-card">
+                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <select
+                      value={closingYear}
+                      onChange={(e) => setClosingYear(Number(e.target.value))}
+                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-extrabold text-[#160D33]"
+                    >
+                      {availableYears.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
+
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {MONTHS_SHORT.map((mLabel, idx) => {
+                        const mNum = idx + 1
+                        const isActive = closingMonth === mNum
+                        const pend = pendingByMonthIndex[mNum] || 0
+                        return (
+                          <button
+                            key={mLabel}
+                            type="button"
+                            onClick={() => setClosingMonth(mNum)}
+                            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                              isActive
+                                ? 'bg-gradient-to-r from-[#25174E] to-[#3568FD] text-white shadow-xs'
+                                : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {mLabel}
+                            {pend > 0 && (
+                              <span
+                                className={`ml-1 px-1 rounded text-[10px] font-black ${
+                                  isActive ? 'bg-white/25 text-white' : 'bg-amber-200 text-amber-950'
+                                }`}
+                              >
+                                {pend}
+                              </span>
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1 sm:w-56">
+                      <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="text"
+                        value={closingSearch}
+                        onChange={(e) => setClosingSearch(e.target.value)}
+                        placeholder="Filtrar cliente ou contrato..."
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleExportClosingCSV}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+                    >
+                      <Download size={13} /> CSV
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                      <tr>
+                        <th className="py-3.5 px-4">Situação</th>
+                        <th className="py-3.5 px-4">Período</th>
+                        <th className="py-3.5 px-4">Cliente</th>
+                        <th className="py-3.5 px-4">Contrato</th>
+                        <th className="py-3.5 px-4 text-right">Págs. P&B</th>
+                        <th className="py-3.5 px-4 text-right">Págs. Cor</th>
+                        <th className="py-3.5 px-4 text-center">Máq.</th>
+                        <th className="py-3.5 px-4 text-right">Valor</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredMonthInvoices.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="py-12 text-center text-slate-400">
+                            Nenhum fechamento encontrado para {selectedMonthKey}.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredMonthInvoices.map((inv) => (
+                          <tr key={inv.id} className="hover:bg-indigo-50/25 transition-colors">
+                            <td className="py-3 px-4">
+                              <span
+                                className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                  inv.rawStatus === 'processing'
+                                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                    : inv.status === 'pago'
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : 'bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                {inv.rawStatus === 'processing'
+                                  ? 'Em processamento'
+                                  : inv.status === 'pago'
+                                  ? 'Fechado'
+                                  : inv.rawStatus || 'Aberto'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 font-mono text-slate-600">{inv.periodRange || inv.period}</td>
+                            <td className="py-3 px-4 font-extrabold text-[#160D33]">{inv.companyName}</td>
+                            <td className="py-3 px-4 font-semibold text-[#3568FD]">{inv.contractName || '—'}</td>
+                            <td className="py-3 px-4 text-right font-mono text-slate-600">
+                              {(inv.pagesMono ?? 0).toLocaleString('pt-BR')}
+                            </td>
+                            <td className="py-3 px-4 text-right font-mono text-slate-600">
+                              {(inv.pagesColor ?? 0).toLocaleString('pt-BR')}
+                            </td>
+                            <td className="py-3 px-4 text-center font-mono font-bold text-slate-800">
+                              {inv.printersCount ?? '—'}
+                            </td>
+                            <td className="py-3 px-4 text-right font-mono font-black text-[#160D33]">
+                              {formatBRL(inv.value)}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {/* 5. PARQUE DE MÁQUINAS                                            */}
           {/* ════════════════════════════════════════════════════════════════ */}
           {section === 'impressoras' && (
             <div className="space-y-4">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div className="relative w-full sm:w-80">
-                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     value={equipmentSearch}
                     onChange={(e) => setEquipmentSearch(e.target.value)}
                     placeholder="Buscar fabricante, modelo, série, IP ou cliente..."
-                    className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 py-2 text-xs text-slate-800 focus:border-rotta-blue focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#3568FD] focus:outline-none"
                   />
                 </div>
 
@@ -1316,10 +1953,10 @@ export function AdminDashboard({
                       key={f.id}
                       type="button"
                       onClick={() => setEquipmentFilter(f.id)}
-                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
                         equipmentFilter === f.id
-                          ? 'bg-rotta-navy text-white'
-                          : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                          ? 'bg-gradient-to-r from-[#25174E] to-[#3568FD] text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                       }`}
                     >
                       {f.label}
@@ -1328,20 +1965,19 @@ export function AdminDashboard({
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-white border border-slate-200 shadow-2xs overflow-hidden">
+              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
                       <tr>
-                        <th className="py-3 px-3.5 text-center">Situação</th>
-                        <th className="py-3 px-3 text-center">Cor</th>
-                        <th className="py-3 px-3.5">Fabricante</th>
-                        <th className="py-3 px-3.5">Modelo</th>
-                        <th className="py-3 px-3.5">Número de Série</th>
-                        <th className="py-3 px-3.5">Conexão</th>
-                        <th className="py-3 px-3.5">Cliente</th>
-                        <th className="py-3 px-3.5 text-right">Contador P&B</th>
-                        <th className="py-3 px-3.5 text-center">Toner Preto</th>
+                        <th className="py-3.5 px-3.5 text-center">Situação</th>
+                        <th className="py-3.5 px-3 text-center">Cor</th>
+                        <th className="py-3.5 px-3.5">Fabricante / Modelo</th>
+                        <th className="py-3.5 px-3.5">Número de Série</th>
+                        <th className="py-3.5 px-3.5">Conexão</th>
+                        <th className="py-3.5 px-3.5">Cliente</th>
+                        <th className="py-3.5 px-3.5 text-right">Contador P&B</th>
+                        <th className="py-3.5 px-3.5 text-center">Toner</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -1367,96 +2003,78 @@ export function AdminDashboard({
                           )
                         })
                         .map((eq) => (
-                          <tr key={eq.id} className="hover:bg-slate-50/80 transition-colors">
+                          <tr
+                            key={eq.id}
+                            onClick={() => setSelectedPrinterDrawer(eq)}
+                            className="hover:bg-indigo-50/30 transition-colors cursor-pointer"
+                          >
                             <td className="py-3 px-3.5 text-center">
                               {eq.printwayyStatus === 'online' && (
-                                <span
-                                  title="Online (Comunicação OK)"
-                                  className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-100 text-emerald-600"
-                                >
+                                <span title="Online" className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
                                   <CheckCircle2 size={14} />
                                 </span>
                               )}
                               {eq.printwayyStatus === 'offline' && (
-                                <span
-                                  title="Offline (Sem comunicação)"
-                                  className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-rose-100 text-rose-600"
-                                >
+                                <span title="Sem comunicação" className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-rose-100 text-rose-600">
                                   <WifiOff size={13} />
                                 </span>
                               )}
                               {eq.printwayyStatus === 'countManual' && (
-                                <span
-                                  title="Contagem manual"
-                                  className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-blue-100 text-blue-600"
-                                >
+                                <span title="Manual" className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-blue-100 text-blue-600">
                                   <Clock size={13} />
                                 </span>
                               )}
                               {(eq.printwayyStatus === 'inDealer' || !eq.printwayyStatus) && (
-                                <span
-                                  title="No estoque / revenda"
-                                  className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-slate-200 text-slate-700"
-                                >
+                                <span title="Estoque" className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-indigo-100 text-indigo-700">
                                   <Box size={13} />
                                 </span>
                               )}
                             </td>
                             <td className="py-3 px-3 text-center">
                               {eq.colorMode === 'colorful' ? (
-                                <span
-                                  title="Colorida"
-                                  className="inline-flex items-center gap-0.5"
-                                >
+                                <span className="inline-flex items-center gap-0.5" title="Colorida">
                                   <span className="w-2 h-2 rounded-full bg-cyan-400" />
                                   <span className="w-2 h-2 rounded-full bg-fuchsia-500" />
-                                  <span className="w-2 h-2 rounded-full bg-yellow-400" />
+                                  <span className="w-2 h-2 rounded-full bg-amber-400" />
                                 </span>
                               ) : (
-                                <span
-                                  title="Monocromática (P&B)"
-                                  className="inline-flex items-center gap-0.5"
-                                >
+                                <span className="inline-flex items-center gap-0.5" title="Monocromática">
                                   <span className="w-2 h-2 rounded-full bg-slate-800" />
                                   <span className="w-2 h-2 rounded-full bg-slate-400" />
                                 </span>
                               )}
                             </td>
-                            <td className="py-3 px-3.5 font-semibold text-slate-700">{eq.brand || '—'}</td>
-                            <td className="py-3 px-3.5 font-bold text-slate-900">{eq.model}</td>
+                            <td className="py-3 px-3.5">
+                              <span className="font-extrabold text-[#160D33] block">{eq.model}</span>
+                              <span className="text-[11px] text-slate-500">{eq.brand}</span>
+                            </td>
                             <td className="py-3 px-3.5 font-mono text-slate-600">{eq.serialNumber || '—'}</td>
                             <td className="py-3 px-3.5 text-slate-600">
                               {eq.connectionType && eq.connectionType !== 'Desconhecido' ? (
-                                <span>
-                                  {eq.connectionType}
+                                <>
+                                  <span>{eq.connectionType}</span>
                                   {eq.ipAddress && (
-                                    <span className="block font-mono text-[10px] text-rotta-blue">
-                                      {eq.ipAddress}
-                                    </span>
+                                    <span className="block font-mono text-[10px] text-[#3568FD]">{eq.ipAddress}</span>
                                   )}
-                                </span>
+                                </>
                               ) : (
                                 <span className="text-slate-400">—</span>
                               )}
                             </td>
-                            <td className="py-3 px-3.5">
-                              <span
-                                className={`font-semibold ${
-                                  !eq.companyId ? 'text-slate-400 italic' : 'text-slate-800'
-                                }`}
-                              >
-                                {eq.companyName || '—'}
-                              </span>
+                            <td className="py-3 px-3.5 font-bold text-slate-800">
+                              {!eq.companyId ? (
+                                <span className="text-indigo-500 italic font-semibold">Estoque Rotta</span>
+                              ) : (
+                                eq.companyName
+                              )}
                             </td>
-                            <td className="py-3 px-3.5 text-right font-mono font-bold text-slate-800">
-                              {eq.currentCounterMono > 0
-                                ? eq.currentCounterMono.toLocaleString('pt-BR')
-                                : '—'}
+                            <td className="py-3 px-3.5 text-right font-mono font-bold text-[#160D33]">
+                              {eq.currentCounterMono > 0 ? eq.currentCounterMono.toLocaleString('pt-BR') : '—'}
                             </td>
                             <td className="py-3 px-3.5 text-center">
                               {eq.hasSupplyReading && eq.tonerBlack >= 0 ? (
                                 <span
-                                  className={`inline-block px-2 py-0.5 rounded-full font-bold text-[11px] ${
+                                  className={`inline-block px-2 py-0.5 rounded-full font-mono font-bold text-[11px] ${
                                     eq.tonerBlack <= 20
                                       ? 'bg-rose-100 text-rose-700'
                                       : 'bg-emerald-50 text-emerald-700'
@@ -1478,146 +2096,83 @@ export function AdminDashboard({
           )}
 
           {/* ════════════════════════════════════════════════════════════════ */}
-          {/* 4. FINANCEIRO › FECHAMENTOS (Idêntico ao Print 4 — Valores 100% Reais) */}
+          {/* 6. LEITURAS & CONTADORES                                         */}
           {/* ════════════════════════════════════════════════════════════════ */}
-          {section === 'fechamentos' && (
+          {section === 'leituras' && (
             <div className="space-y-4">
-              {/* Barra de Ano + Meses + Resumo Total */}
-              <div className="rounded-2xl bg-white p-4 border border-slate-200 shadow-2xs space-y-4">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <select
-                      value={closingYear}
-                      onChange={(e) => setClosingYear(Number(e.target.value))}
-                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-extrabold text-slate-800 focus:outline-none"
-                    >
-                      {availableYears.map((y) => (
-                        <option key={y} value={y}>
-                          {y}
-                        </option>
-                      ))}
-                    </select>
-
-                    <div className="flex items-center gap-1 flex-wrap">
-                      {MONTHS_SHORT.map((mLabel, idx) => {
-                        const mNum = idx + 1
-                        const isActive = closingMonth === mNum
-                        const pend = pendingByMonthIndex[mNum] || 0
-                        return (
-                          <button
-                            key={mLabel}
-                            type="button"
-                            onClick={() => setClosingMonth(mNum)}
-                            className={`relative px-2.5 py-1.5 rounded-lg text-xs font-bold uppercase transition-colors cursor-pointer ${
-                              isActive
-                                ? 'bg-rotta-blue text-white shadow-2xs'
-                                : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
-                            }`}
-                          >
-                            {mLabel}
-                            {pend > 0 && (
-                              <span className="ml-1 inline-flex items-center justify-center px-1 min-w-[16px] h-4 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black">
-                                {pend}
-                              </span>
-                            )}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="relative w-full lg:w-64">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      value={closingSearch}
-                      onChange={(e) => setClosingSearch(e.target.value)}
-                      placeholder="Filtrar cliente ou contrato..."
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none"
-                    />
-                  </div>
+              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="relative w-full sm:w-80">
+                  <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={counterSearch}
+                    onChange={(e) => setCounterSearch(e.target.value)}
+                    placeholder="Buscar cliente, modelo ou série..."
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#3568FD] focus:outline-none"
+                  />
                 </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-3 border-t border-slate-100 text-xs">
-                  <span className="text-slate-600">
-                    Mês selecionado: <strong className="text-slate-900">{selectedMonthKey}</strong>
-                  </span>
-                  <span className="font-bold text-slate-900">
-                    {monthInvoices.length} fechamentos totalizando{' '}
-                    <span className="text-rotta-blue font-mono text-sm">
-                      {formatBRL(selectedMonthTotal)}
-                    </span>
-                  </span>
-                </div>
+                <span className="text-xs font-semibold text-slate-500">
+                  {equipments.filter((e) => e.companyId && e.currentCounterMono > 0).length} máquinas com leitura SNMP ativa
+                </span>
               </div>
 
-              {/* Tabela de Fechamentos Reais */}
-              <div className="rounded-2xl bg-white border border-slate-200 shadow-2xs overflow-hidden">
+              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
                       <tr>
-                        <th className="py-3 px-4">Situação</th>
-                        <th className="py-3 px-4">Período</th>
-                        <th className="py-3 px-4">Cliente</th>
-                        <th className="py-3 px-4">Contrato</th>
-                        <th className="py-3 px-4 text-right">Págs. P&B</th>
-                        <th className="py-3 px-4 text-right">Págs. Cor</th>
-                        <th className="py-3 px-4 text-center">Impressoras</th>
-                        <th className="py-3 px-4 text-right">Valor</th>
+                        <th className="py-3.5 px-4">Cliente</th>
+                        <th className="py-3.5 px-4">Equipamento</th>
+                        <th className="py-3.5 px-4">Série</th>
+                        <th className="py-3.5 px-4 text-right">Contador P&B</th>
+                        <th className="py-3.5 px-4 text-right">Contador Cor</th>
+                        <th className="py-3.5 px-4">Última Captura</th>
+                        <th className="py-3.5 px-4 text-right">Ação</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredMonthInvoices.length === 0 ? (
-                        <tr>
-                          <td colSpan={8} className="py-10 text-center text-slate-400">
-                            Nenhum fechamento encontrado para {selectedMonthKey}.
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredMonthInvoices.map((inv) => (
-                          <tr key={inv.id} className="hover:bg-slate-50/80 transition-colors">
-                            <td className="py-3 px-4">
-                              <span
-                                className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                                  inv.rawStatus === 'processing'
-                                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                    : inv.status === 'pago'
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : 'bg-slate-100 text-slate-700'
-                                }`}
+                      {equipments
+                        .filter((e) => Boolean(e.companyId))
+                        .filter((e) => {
+                          if (!counterSearch.trim()) return true
+                          const q = counterSearch.toLowerCase().trim()
+                          return (
+                            (e.companyName || '').toLowerCase().includes(q) ||
+                            e.model.toLowerCase().includes(q) ||
+                            e.serialNumber.toLowerCase().includes(q)
+                          )
+                        })
+                        .map((eq) => (
+                          <tr key={eq.id} className="hover:bg-indigo-50/25 transition-colors">
+                            <td className="py-3 px-4 font-extrabold text-[#160D33]">{eq.companyName}</td>
+                            <td className="py-3 px-4 text-slate-700 font-semibold">
+                              {eq.brand} {eq.model}
+                            </td>
+                            <td className="py-3 px-4 font-mono text-slate-500">{eq.serialNumber}</td>
+                            <td className="py-3 px-4 text-right font-mono font-bold text-[#160D33]">
+                              {eq.currentCounterMono > 0 ? eq.currentCounterMono.toLocaleString('pt-BR') : '—'}
+                            </td>
+                            <td className="py-3 px-4 text-right font-mono text-slate-700">
+                              {eq.currentCounterColor ? eq.currentCounterColor.toLocaleString('pt-BR') : '—'}
+                            </td>
+                            <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
+                              {eq.lastCommunication || '—'}
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setManualReadingEq(eq)
+                                  setManualMonoVal(String(eq.currentCounterMono || ''))
+                                  setManualColorVal(eq.currentCounterColor ? String(eq.currentCounterColor) : '')
+                                }}
+                                className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#3568FD] text-[11px] font-bold cursor-pointer"
                               >
-                                {inv.rawStatus === 'processing'
-                                  ? 'Em processamento'
-                                  : inv.status === 'pago'
-                                  ? 'Fechado'
-                                  : inv.rawStatus || 'Em aberto'}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 font-mono text-slate-600">
-                              {inv.periodRange || inv.period}
-                            </td>
-                            <td className="py-3 px-4 font-bold text-rotta-navy">
-                              {inv.companyName}
-                            </td>
-                            <td className="py-3 px-4 font-semibold text-slate-700">
-                              {inv.contractName || '—'}
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono text-slate-600">
-                              {(inv.pagesMono ?? 0).toLocaleString('pt-BR')}
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono text-slate-600">
-                              {(inv.pagesColor ?? 0).toLocaleString('pt-BR')}
-                            </td>
-                            <td className="py-3 px-4 text-center font-bold text-slate-800">
-                              {inv.printersCount ?? '—'}
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono font-black text-slate-900">
-                              {formatBRL(inv.value)}
+                                Lançar manual
+                              </button>
                             </td>
                           </tr>
-                        ))
-                      )}
+                        ))}
                     </tbody>
                   </table>
                 </div>
@@ -1626,218 +2181,190 @@ export function AdminDashboard({
           )}
 
           {/* ════════════════════════════════════════════════════════════════ */}
-          {/* 5. FINANCEIRO › CONTRATOS (Todos os 46 contratos reais + Novo Contrato Print 2) */}
+          {/* 7. ORDENS DE SERVIÇO (OS) / CHAMADOS                             */}
           {/* ════════════════════════════════════════════════════════════════ */}
-          {section === 'contratos' && (
+          {section === 'chamados' && (
             <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="relative w-full sm:w-80">
-                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    value={contractSearch}
-                    onChange={(e) => setContractSearch(e.target.value)}
-                    placeholder="Buscar cliente ou identificação do contrato..."
-                    className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 py-2 text-xs text-slate-800 focus:border-rotta-blue focus:outline-none"
-                  />
+              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="relative w-full sm:w-72">
+                    <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={ticketSearch}
+                      onChange={(e) => setTicketSearch(e.target.value)}
+                      placeholder="Buscar protocolo, cliente ou assunto..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#3568FD] focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1 bg-slate-100 rounded-xl p-1">
+                    {(
+                      [
+                        { id: 'todos', label: 'Todas' },
+                        { id: 'aberto', label: 'Abertas' },
+                        { id: 'em_atendimento', label: 'Em Atendimento' },
+                        { id: 'concluido', label: 'Concluídas' },
+                      ] as const
+                    ).map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setTicketStatusFilter(st.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          ticketStatusFilter === st.id ? 'bg-[#25174E] text-white' : 'text-slate-600'
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => {
-                    if (companies.length > 0 && !ctCustomerId) setCtCustomerId(companies[0].id)
-                    setIsNewContractModalOpen(true)
+                    setPreselectedOsEq(null)
+                    setIsNewOSOpen(true)
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rotta-navy hover:bg-rotta-blue text-white px-4 py-2 text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#25174E] to-[#3568FD] text-white px-4 py-2 text-xs font-bold shadow-sm cursor-pointer"
                 >
-                  <Plus size={15} />
-                  <span>Novo Contrato</span>
+                  <Plus size={14} /> Abrir Nova OS
                 </button>
               </div>
 
-              <div className="rounded-2xl bg-white border border-slate-200 shadow-2xs overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
-                      <tr>
-                        <th className="py-3 px-4">Cliente</th>
-                        <th className="py-3 px-4">Identificação</th>
-                        <th className="py-3 px-4">Vigência</th>
-                        <th className="py-3 px-4 text-center">Dia Fat.</th>
-                        <th className="py-3 px-4">Regras de Franquia / Excedente</th>
-                        <th className="py-3 px-4 text-center">Máquinas</th>
-                        <th className="py-3 px-4 text-right">Valor Mensal</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {contracts
-                        .filter((ct) => {
-                          if (!contractSearch.trim()) return true
-                          const q = contractSearch.toLowerCase().trim()
-                          return (
-                            ct.customerName.toLowerCase().includes(q) ||
-                            ct.identification.toLowerCase().includes(q)
-                          )
-                        })
-                        .map((ct) => {
-                          const daysLeft = getDaysUntilMonthEnd(ct.endMonth)
-                          return (
-                            <tr key={ct.id} className="hover:bg-slate-50/80 transition-colors">
-                              <td className="py-3 px-4 font-bold text-slate-900">
-                                {ct.customerName}
-                              </td>
-                              <td className="py-3 px-4 font-semibold text-rotta-blue">
-                                {ct.identification}
-                              </td>
-                              <td className="py-3 px-4 font-mono text-[11px] text-slate-600">
-                                {ct.startMonth || '—'} → {ct.endMonth || 'Indeterminado'}
-                                {daysLeft !== null && daysLeft >= 0 && daysLeft <= 60 && (
-                                  <span className="block text-[10px] font-sans font-bold text-amber-700">
-                                    Vence em {daysLeft} dias
-                                  </span>
-                                )}
-                              </td>
-                              <td className="py-3 px-4 text-center font-mono text-slate-700">
-                                Dia {ct.billingStartDay}
-                              </td>
-                              <td className="py-3 px-4 text-slate-600 max-w-xs">
-                                {ct.costs.length > 0 ? (
-                                  <div className="space-y-0.5 text-[11px]">
-                                    {ct.costs.slice(0, 2).map((rule) => (
-                                      <div key={rule.id}>
-                                        {rule.quota > 0
-                                          ? `${rule.quota.toLocaleString('pt-BR')} págs (${formatBRL(rule.quotaCost)}) • Exc. R$ ${rule.costPerSurplusPage.toFixed(2).replace('.', ',')}`
-                                          : `Por página: R$ ${rule.costPerPage.toFixed(2).replace('.', ',')}`}
-                                      </div>
-                                    ))}
-                                    {ct.costs.length > 2 && (
-                                      <span className="text-[10px] text-slate-400">
-                                        +{ct.costs.length - 2} regra(s)
-                                      </span>
-                                    )}
-                                  </div>
-                                ) : (
-                                  <span className="text-slate-400">—</span>
-                                )}
-                              </td>
-                              <td className="py-3 px-4 text-center font-bold text-slate-900">
-                                {ct.numberOfPrinters}
-                              </td>
-                              <td className="py-3 px-4 text-right font-mono font-black text-slate-900">
-                                {formatBRL(ct.monthlyValue)}
-                              </td>
-                            </tr>
-                          )
-                        })}
-                    </tbody>
-                  </table>
+              {tickets.length === 0 ? (
+                <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-14 text-center space-y-3">
+                  <div className="w-14 h-14 mx-auto rounded-2xl bg-indigo-50 text-[#3568FD] flex items-center justify-center">
+                    <Wrench size={26} />
+                  </div>
+                  <h3 className="text-sm font-extrabold text-[#160D33]">Nenhuma Ordem de Serviço registrada</h3>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto">
+                    Quando um cliente abrir um chamado pelo Portal ou você abrir uma OS interna, ela aparecerá aqui com histórico completo salvo no Supabase.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreselectedOsEq(null)
+                      setIsNewOSOpen(true)
+                    }}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#25174E] to-[#3568FD] text-white text-xs font-bold shadow-sm cursor-pointer"
+                  >
+                    <Plus size={14} /> Abrir primeira OS
+                  </button>
                 </div>
-              </div>
-            </div>
-          )}
-
-          {/* ════════════════════════════════════════════════════════════════ */}
-          {/* 6. ALERTAS (Reais do PrintWayy — ex.: 7 alertas ativos!)        */}
-          {/* ════════════════════════════════════════════════════════════════ */}
-          {section === 'alertas' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1">
-                  {(
-                    [
-                      { id: 'open', label: `Ativos (${activeAlerts.length})` },
-                      { id: 'all', label: `Todos (${telemetryAlerts.length})` },
-                      { id: 'closed', label: 'Resolvidos' },
-                    ] as const
-                  ).map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => setAlertStatusFilter(st.id)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-                        alertStatusFilter === st.id
-                          ? 'bg-rotta-navy text-white'
-                          : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      {st.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="rounded-2xl bg-white border border-slate-200 shadow-2xs divide-y divide-slate-100 overflow-hidden">
-                {telemetryAlerts
-                  .filter((a) => (alertStatusFilter === 'all' ? true : a.status === alertStatusFilter))
-                  .map((al) => (
-                    <div
-                      key={al.id}
-                      className="p-4 hover:bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                    >
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                              al.status === 'open'
-                                ? 'bg-rose-100 text-rose-700'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {al.status === 'open' ? 'Ativo' : 'Resolvido'}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                              al.level === 'high'
-                                ? 'bg-rose-50 text-rose-700'
-                                : al.level === 'low'
-                                ? 'bg-amber-50 text-amber-700'
-                                : 'bg-blue-50 text-blue-700'
-                            }`}
-                          >
-                            Criticidade: {al.level === 'high' ? 'Alta' : al.level === 'low' ? 'Baixa' : 'Média'}
-                          </span>
-                          <span className="font-bold text-rotta-navy">{al.companyName}</span>
-                          {al.printerModel && (
-                            <span className="font-mono text-[11px] text-slate-500">
-                              • {al.printerModel} {al.serialNumber ? `(${al.serialNumber})` : ''}
-                            </span>
+              ) : (
+                <div className="space-y-3">
+                  {tickets
+                    .filter((t) => (ticketStatusFilter === 'todos' ? true : t.status === ticketStatusFilter))
+                    .filter((t) => {
+                      if (!ticketSearch.trim()) return true
+                      const q = ticketSearch.toLowerCase().trim()
+                      return (
+                        t.protocol.toLowerCase().includes(q) ||
+                        t.title.toLowerCase().includes(q) ||
+                        (t.companyName || '').toLowerCase().includes(q)
+                      )
+                    })
+                    .map((tkt) => {
+                      const isSelected = selectedTicketId === tkt.id
+                      return (
+                        <div
+                          key={tkt.id}
+                          className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-5 space-y-3 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono font-bold bg-indigo-50 text-[#25174E] px-2.5 py-0.5 rounded-lg">
+                                {tkt.protocol}
+                              </span>
+                              <span className="font-extrabold text-[#160D33]">{tkt.companyName}</span>
+                              <span className="text-slate-500">• {tkt.equipmentName}</span>
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full font-bold uppercase text-[10px] ${
+                                  tkt.status === 'concluido'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : tkt.status === 'em_atendimento'
+                                    ? 'bg-blue-50 text-[#3568FD]'
+                                    : 'bg-amber-50 text-amber-800'
+                                }`}
+                              >
+                                {tkt.status.replace('_', ' ')}
+                              </span>
+                            </div>
+                            <span className="text-slate-400 font-mono text-[11px]">{tkt.createdAt}</span>
+                          </div>
+                          <div>
+                            <h4 className="font-extrabold text-slate-900 text-sm">{tkt.title}</h4>
+                            <p className="text-slate-600 mt-0.5">{tkt.description}</p>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedTicketId(isSelected ? null : tkt.id)}
+                              className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer"
+                            >
+                              Registrar parecer
+                            </button>
+                            {tkt.status !== 'concluido' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onUpdateTicketStatus(tkt.id, 'concluido', techNote || undefined)
+                                  setTechNote('')
+                                  setSelectedTicketId(null)
+                                }}
+                                className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                              >
+                                Concluir OS
+                              </button>
+                            )}
+                          </div>
+                          {isSelected && (
+                            <div className="space-y-2 pt-2">
+                              <textarea
+                                rows={2}
+                                value={techNote}
+                                onChange={(e) => setTechNote(e.target.value)}
+                                placeholder="Descreva a ação técnica realizada..."
+                                className="w-full rounded-xl border border-slate-200 p-2.5 text-xs focus:border-[#3568FD] focus:outline-none"
+                              />
+                              <div className="flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onUpdateTicketStatus(tkt.id, 'em_atendimento', techNote || undefined)
+                                    setTechNote('')
+                                    setSelectedTicketId(null)
+                                  }}
+                                  className="px-4 py-1.5 rounded-xl bg-[#3568FD] text-white font-bold cursor-pointer"
+                                >
+                                  Salvar em atendimento
+                                </button>
+                              </div>
+                            </div>
                           )}
                         </div>
-                        <p className="font-bold text-slate-900">{al.title}</p>
-                        {al.description && <p className="text-slate-500">{al.description}</p>}
-                      </div>
-                      <span className="font-mono text-[11px] text-slate-400 shrink-0">
-                        {al.startDate}
-                      </span>
-                    </div>
-                  ))}
-                {telemetryAlerts.filter((a) =>
-                  alertStatusFilter === 'all' ? true : a.status === alertStatusFilter
-                ).length === 0 && (
-                  <div className="p-10 text-center text-xs text-slate-400">
-                    Nenhum alerta encontrado neste filtro.
-                  </div>
-                )}
-              </div>
+                      )
+                    })}
+                </div>
+              )}
             </div>
           )}
 
           {/* ════════════════════════════════════════════════════════════════ */}
-          {/* 7. SUPRIMENTOS (Níveis reais PrintWayy + Pedidos reais clientes) */}
+          {/* 8. SUPRIMENTOS & TONERS                                          */}
           {/* ════════════════════════════════════════════════════════════════ */}
           {section === 'suprimentos' && (
             <div className="space-y-6">
-              {/* Toners / Tintas em nível baixo (PrintWayy) */}
-              <div className="rounded-2xl bg-white p-6 border border-slate-200 shadow-2xs space-y-4">
-                <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                  <Droplets size={17} className="text-rose-600" />
-                  <span>
-                    Suprimentos em Nível Baixo no PrintWayy (&lt;= 20%) — {criticalTonerPrinters.length} máquina(s)
-                  </span>
+              <div className="rounded-3xl bg-white p-6 border border-slate-200/80 shadow-card space-y-4">
+                <h3 className="text-sm font-extrabold text-[#160D33] flex items-center gap-2">
+                  <Droplets size={17} className="text-rose-500" />
+                  Nível Crítico no PrintWayy (&lt;= 20%) — {criticalTonerPrinters.length} máquina(s)
                 </h3>
+
                 {criticalTonerPrinters.length === 0 ? (
-                  <p className="text-xs text-slate-500 bg-slate-50 rounded-xl p-4">
-                    Nenhuma impressora monitorada reportou toner ou tinta abaixo de 20%.
+                  <p className="text-xs text-slate-500 bg-slate-50 rounded-2xl p-4">
+                    Nenhuma máquina com toner/tinta abaixo de 20% reportado no momento.
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1845,106 +2372,102 @@ export function AdminDashboard({
                       .slice()
                       .sort((a, b) => a.tonerBlack - b.tonerBlack)
                       .map((eq) => (
-                        <div
+                        <button
                           key={eq.id}
-                          className="p-4 rounded-xl bg-rose-50/70 border border-rose-200 flex items-center justify-between gap-3 text-xs"
+                          type="button"
+                          onClick={() => setSelectedPrinterDrawer(eq)}
+                          className="text-left p-4 rounded-2xl border border-rose-200 bg-rose-50/50 hover:bg-rose-50 flex items-center justify-between gap-3 text-xs transition-colors cursor-pointer"
                         >
                           <div className="min-w-0">
-                            <span className="text-[10px] font-bold uppercase text-rose-700 block truncate">
+                            <span className="text-[10px] font-extrabold uppercase text-rose-700 block truncate">
                               {eq.companyName}
                             </span>
-                            <span className="font-extrabold text-slate-900 block truncate">
+                            <span className="font-bold text-slate-900 block truncate">
                               {eq.brand} {eq.model}
                             </span>
-                            <span className="font-mono text-[11px] text-slate-500">
-                              S/N: {eq.serialNumber}
-                            </span>
+                            <span className="font-mono text-[11px] text-slate-500">S/N: {eq.serialNumber}</span>
                           </div>
-                          <span className="px-2.5 py-1 rounded-xl bg-rose-600 text-white font-black text-sm shrink-0">
+                          <span className="px-2.5 py-1 rounded-xl bg-rose-600 text-white font-mono font-black text-sm shrink-0">
                             {eq.tonerBlack}%
                           </span>
-                        </div>
+                        </button>
                       ))}
                   </div>
                 )}
               </div>
 
-              {/* Pedidos reais de suprimentos feitos pelos clientes no Portal */}
-              <div className="rounded-2xl bg-white p-6 border border-slate-200 shadow-2xs space-y-4">
-                <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                  <Package size={17} className="text-rotta-blue" />
-                  <span>Solicitações de Suprimentos dos Clientes ({supplies.length})</span>
+              <div className="rounded-3xl bg-white p-6 border border-slate-200/80 shadow-card space-y-4">
+                <h3 className="text-sm font-extrabold text-[#160D33]">
+                  Pedidos de Suprimentos pelos Clientes ({supplies.length})
                 </h3>
-
                 {supplies.length === 0 ? (
-                  <p className="text-xs text-slate-500 bg-slate-50 rounded-xl p-6 text-center">
-                    Nenhuma solicitação de suprimento registrada pelos clientes ainda.
+                  <p className="text-xs text-slate-400 bg-slate-50 rounded-2xl p-6 text-center">
+                    Nenhuma solicitação de suprimento aberta pelos clientes no momento.
                   </p>
                 ) : (
                   <div className="space-y-3">
                     {supplies.map((order) => {
                       const isSelected = selectedSupplyId === order.id
                       return (
-                        <div
-                          key={order.id}
-                          className="rounded-xl border border-slate-200 p-4 space-y-3 text-xs"
-                        >
+                        <div key={order.id} className="rounded-2xl border border-slate-200 p-4 space-y-3 text-xs">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <span className="font-mono font-bold bg-slate-100 px-2 py-0.5 rounded">
+                              <span className="font-mono font-bold bg-indigo-50 text-[#25174E] px-2 py-0.5 rounded">
                                 {order.code}
                               </span>
-                              <span className="font-bold text-rotta-blue">{order.companyName}</span>
-                              <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold uppercase text-[10px]">
+                              <span className="font-bold text-slate-900">{order.companyName}</span>
+                              <span className="px-2 py-0.5 rounded-full bg-blue-50 text-[#3568FD] font-bold uppercase text-[10px]">
                                 {order.status}
                               </span>
                             </div>
                             <span className="text-slate-400">{order.createdAt}</span>
                           </div>
-
                           <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
                             {order.status !== 'separacao' && (
                               <button
                                 type="button"
-                                onClick={() => handleSupplyStatusChange(order.id, 'separacao')}
-                                className="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 font-bold cursor-pointer"
+                                onClick={() => onUpdateSupplyStatus(order.id, 'separacao')}
+                                className="px-3 py-1.5 rounded-xl bg-blue-50 text-[#3568FD] font-bold cursor-pointer"
                               >
-                                Em Separação
+                                Separar
                               </button>
                             )}
                             {order.status !== 'em_transito' && (
                               <button
                                 type="button"
                                 onClick={() => setSelectedSupplyId(isSelected ? null : order.id)}
-                                className="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 font-bold cursor-pointer"
+                                className="px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 font-bold cursor-pointer"
                               >
-                                Despachar / Rastreio
+                                Despachar
                               </button>
                             )}
                             {order.status !== 'entregue' && (
                               <button
                                 type="button"
-                                onClick={() => handleSupplyStatusChange(order.id, 'entregue')}
-                                className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer"
+                                onClick={() => onUpdateSupplyStatus(order.id, 'entregue')}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer"
                               >
                                 Confirmar Entrega
                               </button>
                             )}
                           </div>
-
                           {isSelected && (
                             <div className="flex gap-2 pt-2">
                               <input
                                 type="text"
                                 value={trackingInput}
                                 onChange={(e) => setTrackingInput(e.target.value)}
-                                placeholder="Código de rastreio ou portador"
+                                placeholder="Rastreio ou portador"
                                 className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs"
                               />
                               <button
                                 type="button"
-                                onClick={() => handleSupplyStatusChange(order.id, 'em_transito')}
-                                className="rounded-xl bg-indigo-600 px-4 py-2 text-white font-bold cursor-pointer"
+                                onClick={() => {
+                                  onUpdateSupplyStatus(order.id, 'em_transito', trackingInput || undefined)
+                                  setTrackingInput('')
+                                  setSelectedSupplyId(null)
+                                }}
+                                className="rounded-xl bg-[#25174E] px-4 py-2 text-white font-bold cursor-pointer"
                               >
                                 Salvar
                               </button>
@@ -1960,124 +2483,77 @@ export function AdminDashboard({
           )}
 
           {/* ════════════════════════════════════════════════════════════════ */}
-          {/* 8. CHAMADOS TÉCNICOS (100% REAIS — ZERO CHAMADOS FAKES!)         */}
+          {/* 9. ALERTAS PRINTWAYY                                             */}
           {/* ════════════════════════════════════════════════════════════════ */}
-          {section === 'chamados' && (
+          {section === 'alertas' && (
             <div className="space-y-4">
-              <div className="relative w-full sm:w-80">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={ticketSearch}
-                  onChange={(e) => setTicketSearch(e.target.value)}
-                  placeholder="Buscar protocolo, empresa ou assunto..."
-                  className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 py-2 text-xs text-slate-800 focus:border-rotta-blue focus:outline-none"
-                />
+              <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-2xl p-1.5 w-fit shadow-2xs">
+                {(
+                  [
+                    { id: 'open', label: `Ativos (${activeAlerts.length})` },
+                    { id: 'all', label: `Todos (${telemetryAlerts.length})` },
+                    { id: 'closed', label: 'Resolvidos' },
+                  ] as const
+                ).map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setAlertStatusFilter(st.id)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                      alertStatusFilter === st.id
+                        ? 'bg-gradient-to-r from-[#25174E] to-[#3568FD] text-white'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
               </div>
 
-              {tickets.length === 0 ? (
-                <div className="rounded-2xl bg-white border border-slate-200 p-12 text-center space-y-2">
-                  <Wrench size={28} className="mx-auto text-slate-300" />
-                  <h3 className="text-sm font-extrabold text-slate-800">
-                    Nenhum chamado técnico registrado
-                  </h3>
-                  <p className="text-xs text-slate-500 max-w-md mx-auto">
-                    Todos os chamados de teste foram removidos. Quando um cliente abrir um chamado no Portal do Cliente, ele aparecerá aqui automaticamente.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {tickets
-                    .filter((t) => {
-                      if (!ticketSearch.trim()) return true
-                      const q = ticketSearch.toLowerCase().trim()
-                      return (
-                        t.protocol.toLowerCase().includes(q) ||
-                        t.title.toLowerCase().includes(q) ||
-                        (t.companyName || '').toLowerCase().includes(q)
-                      )
-                    })
-                    .map((tkt) => {
-                      const isSelected = selectedTicketId === tkt.id
-                      return (
-                        <div
-                          key={tkt.id}
-                          className="rounded-2xl bg-white border border-slate-200 p-5 shadow-2xs space-y-3 text-xs"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono font-bold bg-slate-100 px-2 py-0.5 rounded">
-                                {tkt.protocol}
+              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card divide-y divide-slate-100 overflow-hidden">
+                {telemetryAlerts
+                  .filter((a) => (alertStatusFilter === 'all' ? true : a.status === alertStatusFilter))
+                  .map((al) => (
+                    <div
+                      key={al.id}
+                      className="px-6 py-4 hover:bg-indigo-50/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="flex items-stretch gap-3 min-w-0">
+                        <span
+                          className={`w-1.5 rounded-full shrink-0 ${
+                            al.status === 'open' ? 'bg-rose-500' : 'bg-slate-300'
+                          }`}
+                        />
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-extrabold text-[#160D33]">{al.companyName}</span>
+                            {al.printerModel && (
+                              <span className="font-mono text-[11px] text-slate-500">
+                                {al.printerModel} {al.serialNumber ? `(${al.serialNumber})` : ''}
                               </span>
-                              <span className="font-bold text-rotta-blue">{tkt.companyName}</span>
-                              <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 font-bold uppercase text-[10px]">
-                                {tkt.status}
-                              </span>
-                            </div>
-                            <span className="text-slate-400">{tkt.createdAt}</span>
-                          </div>
-                          <h4 className="font-bold text-slate-900 text-sm">{tkt.title}</h4>
-                          <p className="text-slate-600">{tkt.description}</p>
-
-                          <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedTicketId(isSelected ? null : tkt.id)}
-                              className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold cursor-pointer"
-                            >
-                              Responder / Atualizar
-                            </button>
-                            {tkt.status !== 'concluido' && (
-                              <button
-                                type="button"
-                                onClick={() => handleTicketStatusChange(tkt.id, 'concluido')}
-                                className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer"
-                              >
-                                Concluir Chamado
-                              </button>
                             )}
                           </div>
-
-                          {isSelected && (
-                            <div className="space-y-2 pt-2">
-                              <textarea
-                                rows={2}
-                                value={techNote}
-                                onChange={(e) => setTechNote(e.target.value)}
-                                placeholder="Escreva o parecer técnico para o cliente..."
-                                className="w-full rounded-xl border border-slate-200 p-2.5 text-xs"
-                              />
-                              <div className="flex justify-end gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => handleTicketStatusChange(tkt.id, 'em_atendimento')}
-                                  className="px-3.5 py-1.5 rounded-lg bg-rotta-blue text-white font-bold cursor-pointer"
-                                >
-                                  Salvar em Atendimento
-                                </button>
-                              </div>
-                            </div>
-                          )}
+                          <p className="font-bold text-slate-800">{al.title}</p>
+                          {al.description && <p className="text-slate-500">{al.description}</p>}
                         </div>
-                      )
-                    })}
-                </div>
-              )}
+                      </div>
+                      <span className="font-mono text-[11px] text-slate-400 shrink-0">{al.startDate}</span>
+                    </div>
+                  ))}
+              </div>
             </div>
           )}
 
           {/* ════════════════════════════════════════════════════════════════ */}
-          {/* 9. CONEXÕES & NUVEM (PrintWayy Proxy + Supabase Status)          */}
+          {/* 10. INTEGRAÇÕES & NUVEM                                          */}
           {/* ════════════════════════════════════════════════════════════════ */}
           {section === 'telemetria' && (
-            <div className="rounded-2xl bg-white p-6 border border-slate-200 shadow-2xs space-y-5">
+            <div className="rounded-3xl bg-white p-6 border border-slate-200/80 shadow-card space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h3 className="text-lg font-extrabold text-slate-900">
-                    Integrações Ativas (PrintWayy Dragon + Supabase)
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Token PrintWayy protegido exclusivamente no servidor via proxy seguro `/api/printwayy`.
+                  <h3 className="text-base font-black text-[#160D33]">Integrações & Segurança em Nuvem</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Proxy PrintWayy no servidor (`/api/printwayy`) + Banco PostgreSQL Supabase.
                   </p>
                 </div>
                 {onSyncPrintWayy && (
@@ -2085,21 +2561,17 @@ export function AdminDashboard({
                     type="button"
                     onClick={onSyncPrintWayy}
                     disabled={isSyncingPrintWayy}
-                    className="inline-flex items-center gap-2 rounded-xl bg-rotta-navy hover:bg-rotta-blue text-white px-4 py-2.5 text-xs font-bold cursor-pointer"
+                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#25174E] to-[#3568FD] text-white px-4 py-2.5 text-xs font-bold shadow-sm cursor-pointer"
                   >
-                    <RefreshCw size={14} className={isSyncingPrintWayy ? 'animate-spin' : ''} />
-                    <span>Sincronizar Agora</span>
+                    <RefreshCw size={13} className={isSyncingPrintWayy ? 'animate-spin' : ''} />
+                    Sincronizar Tudo Agora
                   </button>
                 )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                <div
-                  className={`p-4 rounded-2xl border flex items-start gap-3 ${
-                    pwHealth?.connected ? 'bg-emerald-50/70 border-emerald-200' : 'bg-amber-50/70 border-amber-200'
-                  }`}
-                >
-                  <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shrink-0">
+                <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200/80 flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-white shadow-2xs flex items-center justify-center shrink-0">
                     {pwHealth?.connected ? (
                       <Wifi size={18} className="text-emerald-600" />
                     ) : (
@@ -2107,35 +2579,204 @@ export function AdminDashboard({
                     )}
                   </div>
                   <div>
-                    <span className="font-extrabold text-slate-900 block">PrintWayy Dragon API</span>
-                    <p className="text-slate-600 mt-0.5">
-                      {pwHealth ? pwHealth.message : 'Verificando conexão...'}
-                    </p>
+                    <span className="font-extrabold text-[#160D33] block">PrintWayy Dragon API</span>
+                    <p className="text-slate-600 mt-0.5">{pwHealth ? pwHealth.message : 'Verificando...'}</p>
                   </div>
                 </div>
 
-                <div
-                  className={`p-4 rounded-2xl border flex items-start gap-3 ${
-                    supabaseHealth?.ok ? 'bg-blue-50/70 border-blue-200' : 'bg-rose-50/70 border-rose-200'
-                  }`}
-                >
-                  <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shrink-0">
-                    <Database size={18} className={supabaseHealth?.ok ? 'text-rotta-blue' : 'text-rose-600'} />
+                <div className="p-4 rounded-2xl bg-blue-50/50 border border-blue-200/80 flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-white shadow-2xs flex items-center justify-center shrink-0">
+                    <Database size={18} className={supabaseHealth?.ok ? 'text-[#3568FD]' : 'text-rose-500'} />
                   </div>
                   <div>
-                    <span className="font-extrabold text-slate-900 block">Banco Supabase Rotta</span>
-                    <p className="text-slate-600 mt-0.5">
-                      {supabaseHealth ? supabaseHealth.message : 'Verificando banco...'}
-                    </p>
+                    <span className="font-extrabold text-[#160D33] block">Supabase Cloud (Rotta)</span>
+                    <p className="text-slate-600 mt-0.5">{supabaseHealth ? supabaseHealth.message : 'Verificando...'}</p>
                   </div>
                 </div>
+              </div>
+
+              {/* Controle de Sincronização Automática */}
+              <div className="p-5 rounded-2xl bg-gradient-to-r from-indigo-50/70 to-blue-50/60 border border-indigo-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+                <div className="space-y-1">
+                  <span className="font-extrabold text-[#160D33] text-sm flex items-center gap-2">
+                    <RefreshCw size={15} className="text-[#3568FD]" />
+                    Sincronização Automática com o PrintWayy
+                  </span>
+                  <p className="text-slate-600 leading-relaxed max-w-2xl">
+                    <strong>No painel:</strong> atualiza silenciosamente ao abrir o sistema, a cada <strong>10 minutos</strong> enquanto estiver aberto e ao voltar para a aba.{' '}
+                    <strong>Na nuvem (Vercel Cron):</strong> rotina automática diária às <strong>06:00 (BRT)</strong> mantém o Supabase atualizado mesmo com o computador desligado.
+                  </p>
+                  {printwayyStats && (
+                    <span className="text-[11px] font-bold text-emerald-700 block pt-0.5">
+                      Última atualização concluída: {printwayyStats.syncedAt}
+                    </span>
+                  )}
+                </div>
+
+                {onToggleAutoSync && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleAutoSync(!autoSyncEnabled)}
+                    className={`shrink-0 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+                      autoSyncEnabled
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                        : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {autoSyncEnabled ? 'Auto-sync: ATIVADO' : 'Auto-sync: PAUSADO'}
+                  </button>
+                )}
               </div>
             </div>
           )}
         </main>
       </div>
 
-      {/* ── MODAL: RAIO-X DO CLIENTE ── */}
+      {/* ── BUSCA GLOBAL CTRL+K ── */}
+      <AdminCommandPalette
+        isOpen={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        companies={companies}
+        equipments={equipments}
+        contracts={contracts}
+        onSelectCompany={(c) => setSelectedCompanyForDetail(c)}
+        onSelectEquipment={(eq) => setSelectedPrinterDrawer(eq)}
+        onSelectContract={(ct) => setSelectedContractDrawer(ct)}
+        onNavigateSection={(sec) => navigateTo(sec as AdminSection)}
+      />
+
+      {/* ── WIZARD 5 ETAPAS: NOVO CONTRATO ── */}
+      <ContractWizardModal
+        isOpen={isWizardContractOpen}
+        onClose={() => setIsWizardContractOpen(false)}
+        companies={companies}
+        equipments={equipments}
+        existingContractsCount={contracts.length}
+        onSaveContract={handleSaveWizardContract}
+      />
+
+      {/* ── MODAIS DE AÇÃO DO CONTRATO (RENOVAR / CORRIGIR TÉRMINO) ── */}
+      <RenewContractModal
+        contract={renewingContract}
+        onClose={() => setRenewingContract(null)}
+        onConfirmRenew={(updated) =>
+          handleUpdateSingleContract(
+            updated,
+            `Contrato de ${updated.customerName} renovado até ${updated.endMonth} (${formatBRL(updated.monthlyValue)})!`
+          )
+        }
+      />
+
+      <FixEndDateModal
+        contract={fixingEndContract}
+        onClose={() => setFixingEndContract(null)}
+        onConfirmFix={(updated) =>
+          handleUpdateSingleContract(
+            updated,
+            `Término do contrato de ${updated.customerName} atualizado para ${updated.endMonth || 'Indeterminado'}!`
+          )
+        }
+      />
+
+      {/* ── DRAWERS LATERAIS ── */}
+      <PrinterDetailDrawer
+        equipment={selectedPrinterDrawer}
+        onClose={() => setSelectedPrinterDrawer(null)}
+        onOpenOS={(eq) => {
+          setPreselectedOsEq(eq)
+          setIsNewOSOpen(true)
+        }}
+      />
+
+      <ContractDetailDrawer
+        contract={selectedContractDrawer}
+        onClose={() => setSelectedContractDrawer(null)}
+        onGenerateDoc={(ct, docType) => handleGenerateDocument(ct, docType)}
+        onRenew={(ct) => setRenewingContract(ct)}
+      />
+
+      <AdminNewOSModal
+        isOpen={isNewOSOpen}
+        onClose={() => setIsNewOSOpen(false)}
+        companies={companies}
+        equipments={equipments}
+        preselectedEquipment={preselectedOsEq}
+        onCreateTicket={(ticket) => {
+          onCreateTicket?.(ticket)
+          navigateTo('chamados')
+        }}
+      />
+
+      {/* ── MODAL: LANÇAR LEITURA MANUAL ── */}
+      {manualReadingEq && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0E0920]/65 backdrop-blur-xs"
+          onClick={() => setManualReadingEq(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white border border-indigo-200/50 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-r from-[#160D33] via-[#25174E] to-[#3568FD] px-6 py-4 text-white flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-black">Lançar Leitura Manual</h3>
+                <p className="text-xs text-blue-100/80">
+                  {manualReadingEq.brand} {manualReadingEq.model} • {manualReadingEq.companyName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManualReadingEq(null)}
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveManualReading} className="p-6 space-y-4 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Contador P&B Atual *</label>
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  value={manualMonoVal}
+                  onChange={(e) => setManualMonoVal(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono font-bold text-slate-900 focus:bg-white focus:border-[#3568FD] focus:outline-none"
+                />
+              </div>
+              {manualReadingEq.colorMode === 'colorful' && (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Contador Colorido Atual</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={manualColorVal}
+                    onChange={(e) => setManualColorVal(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono font-bold text-slate-900 focus:bg-white focus:border-[#3568FD] focus:outline-none"
+                  />
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setManualReadingEq(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-600 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#25174E] to-[#3568FD] text-white font-bold cursor-pointer"
+                >
+                  Salvar Leitura
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: FICHA DO CLIENTE ── */}
       {selectedCompanyForDetail && (
         <AdminCustomerDetailModal
           company={selectedCompanyForDetail}
@@ -2162,7 +2803,6 @@ export function AdminDashboard({
         />
       )}
 
-      {/* ── MODAL: 2ª VIA DE FATURA ── */}
       {viewingInvoice2aVia && (
         <AdminInvoice2aViaModal
           invoice={viewingInvoice2aVia}
@@ -2172,26 +2812,25 @@ export function AdminDashboard({
         />
       )}
 
-      {/* ── MODAL: NOVO CLIENTE (Estilo Print 1 do PrintWayy) ── */}
+      {/* ── MODAL: NOVO CLIENTE ── */}
       {isNewClientModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
-          <div className="w-full max-w-2xl rounded-3xl bg-white border border-slate-200 shadow-2xl overflow-hidden my-8">
-            <div className="bg-gradient-to-r from-slate-900 via-rotta-navy to-rotta-blue p-5 text-white flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
-                  <Building2 size={18} />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-base">Cadastrar Novo Cliente</h3>
-                  <p className="text-xs text-slate-300">
-                    Dados gerais, endereço principal, contato e departamento
-                  </p>
-                </div>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0E0920]/70 backdrop-blur-sm overflow-y-auto"
+          onClick={() => setIsNewClientModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-3xl bg-white border border-indigo-200/40 shadow-2xl overflow-hidden my-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-r from-[#160D33] via-[#25174E] to-[#3568FD] px-6 py-4 text-white flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-black">Cadastrar Novo Cliente</h3>
+                <p className="text-xs text-blue-100/80">Salvo no banco Supabase e liberado para Primeiro Acesso</p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsNewClientModalOpen(false)}
-                className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -2201,33 +2840,25 @@ export function AdminDashboard({
               <div className="flex items-center gap-4">
                 <span className="font-bold text-slate-700">Tipo:</span>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    checked={clType === 'pj'}
-                    onChange={() => setClType('pj')}
-                  />
+                  <input type="radio" checked={clType === 'pj'} onChange={() => setClType('pj')} />
                   Pessoa jurídica
                 </label>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    checked={clType === 'pf'}
-                    onChange={() => setClType('pf')}
-                  />
+                  <input type="radio" checked={clType === 'pf'} onChange={() => setClType('pf')} />
                   Pessoa física
                 </label>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Nome do Cliente (Fantasia) *</label>
+                  <label className="block font-bold text-slate-700 mb-1">Nome Fantasia *</label>
                   <input
                     type="text"
                     required
                     value={clTradeName}
                     onChange={(e) => setClTradeName(e.target.value)}
-                    placeholder="Ex: Empresa Teste Ltda"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
+                    placeholder="Ex: Minha Empresa Teste"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:border-[#3568FD] focus:outline-none"
                   />
                 </div>
                 <div>
@@ -2236,338 +2867,135 @@ export function AdminDashboard({
                     type="text"
                     value={clLegalName}
                     onChange={(e) => setClLegalName(e.target.value)}
-                    placeholder="Razão social completa"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:border-[#3568FD] focus:outline-none"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    {clType === 'pj' ? 'CNPJ *' : 'CPF *'}
-                  </label>
+                  <label className="block font-bold text-slate-700 mb-1">{clType === 'pj' ? 'CNPJ *' : 'CPF *'}</label>
                   <input
                     type="text"
                     required
                     value={clDoc}
                     onChange={(e) => setClDoc(e.target.value)}
                     placeholder={clType === 'pj' ? '00.000.000/0001-00' : '000.000.000-00'}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono focus:bg-white focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono focus:bg-white focus:border-[#3568FD] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Departamento Principal</label>
+                  <label className="block font-bold text-slate-700 mb-1">Departamento</label>
                   <input
                     type="text"
                     value={clDepartment}
                     onChange={(e) => setClDepartment(e.target.value)}
-                    placeholder="Ex: Comercial, Financeiro"
+                    placeholder="Ex: Comercial"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:border-[#3568FD] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">CEP</label>
+                  <input
+                    type="text"
+                    value={clZipCode}
+                    onChange={(e) => setClZipCode(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-slate-700 mb-1">Rua</label>
+                  <input
+                    type="text"
+                    value={clStreet}
+                    onChange={(e) => setClStreet(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Número</label>
+                  <input
+                    type="text"
+                    value={clNumber}
+                    onChange={(e) => setClNumber(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Bairro</label>
+                  <input
+                    type="text"
+                    value={clNeighborhood}
+                    onChange={(e) => setClNeighborhood(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Cidade / UF</label>
+                  <div className="flex gap-1">
+                    <input
+                      type="text"
+                      value={clCity}
+                      onChange={(e) => setClCity(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 focus:bg-white focus:outline-none"
+                    />
+                    <input
+                      type="text"
+                      maxLength={2}
+                      value={clState}
+                      onChange={(e) => setClState(e.target.value.toUpperCase())}
+                      className="w-11 text-center rounded-xl border border-slate-200 bg-slate-50 px-1 py-2 font-bold focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Contato</label>
+                  <input
+                    type="text"
+                    value={clContactName}
+                    onChange={(e) => setClContactName(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">E-mail</label>
+                  <input
+                    type="email"
+                    value={clEmail}
+                    onChange={(e) => setClEmail(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Telefone</label>
+                  <input
+                    type="text"
+                    value={clPhone}
+                    onChange={(e) => setClPhone(e.target.value)}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-200 space-y-3">
-                <span className="font-extrabold text-slate-600 uppercase text-[11px] block">
-                  Endereço Principal
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">CEP</label>
-                    <input
-                      type="text"
-                      value={clZipCode}
-                      onChange={(e) => setClZipCode(e.target.value)}
-                      placeholder="85600-000"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block font-bold text-slate-700 mb-1">Rua</label>
-                    <input
-                      type="text"
-                      value={clStreet}
-                      onChange={(e) => setClStreet(e.target.value)}
-                      placeholder="Nome da rua"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Número</label>
-                    <input
-                      type="text"
-                      value={clNumber}
-                      onChange={(e) => setClNumber(e.target.value)}
-                      placeholder="407"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Complemento</label>
-                    <input
-                      type="text"
-                      value={clComplement}
-                      onChange={(e) => setClComplement(e.target.value)}
-                      placeholder="Sala 01"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Bairro</label>
-                    <input
-                      type="text"
-                      value={clNeighborhood}
-                      onChange={(e) => setClNeighborhood(e.target.value)}
-                      placeholder="Centro"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Cidade / UF</label>
-                    <div className="flex gap-1">
-                      <input
-                        type="text"
-                        value={clCity}
-                        onChange={(e) => setClCity(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2 py-2 focus:bg-white focus:outline-none"
-                      />
-                      <input
-                        type="text"
-                        maxLength={2}
-                        value={clState}
-                        onChange={(e) => setClState(e.target.value.toUpperCase())}
-                        className="w-11 text-center rounded-xl border border-slate-200 bg-slate-50 px-1 py-2 font-bold focus:bg-white focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-2 border-t border-slate-200 space-y-3">
-                <span className="font-extrabold text-slate-600 uppercase text-[11px] block">
-                  Contato Principal
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Nome do Contato</label>
-                    <input
-                      type="text"
-                      value={clContactName}
-                      onChange={(e) => setClContactName(e.target.value)}
-                      placeholder="Responsável"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">E-mail</label>
-                    <input
-                      type="email"
-                      value={clEmail}
-                      onChange={(e) => setClEmail(e.target.value)}
-                      placeholder="contato@empresa.com.br"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Telefone</label>
-                    <input
-                      type="text"
-                      value={clPhone}
-                      onChange={(e) => setClPhone(e.target.value)}
-                      placeholder="(46) 99999-0000"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-3 flex justify-end gap-2">
+              <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsNewClientModalOpen(false)}
-                  className="px-4 py-2 rounded-xl font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-600 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-rotta-navy hover:bg-rotta-blue text-white font-bold cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#25174E] to-[#3568FD] text-white font-bold shadow-sm cursor-pointer"
                 >
                   Salvar Cliente
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ── MODAL: NOVO CONTRATO (Estilo Print 2 do PrintWayy) ── */}
-      {isNewContractModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
-          <div className="w-full max-w-xl rounded-3xl bg-white border border-slate-200 shadow-2xl overflow-hidden my-8">
-            <div className="bg-gradient-to-r from-slate-900 via-rotta-navy to-rotta-blue p-5 text-white flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
-                  <ShieldCheck size={18} />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-base">Detalhes do Novo Contrato</h3>
-                  <p className="text-xs text-slate-300">
-                    Vigência, dia de faturamento e regras de franquia/excedente
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsNewContractModalOpen(false)}
-                className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateContract} className="p-6 space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Cliente *</label>
-                <select
-                  required
-                  value={ctCustomerId}
-                  onChange={(e) => setCtCustomerId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-semibold text-slate-800 focus:bg-white focus:outline-none"
-                >
-                  <option value="">Selecione o cliente...</option>
-                  {companies.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.tradeName} {c.cnpj ? `(${c.cnpj})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block font-bold text-slate-700 mb-1">Identificação *</label>
-                  <input
-                    type="text"
-                    required
-                    value={ctIdentification}
-                    onChange={(e) => setCtIdentification(e.target.value)}
-                    placeholder="Ex: Matriz, Filial Cascavel..."
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Dia de faturamento</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={28}
-                    value={ctBillingDay}
-                    onChange={(e) => setCtBillingDay(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono focus:bg-white focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Mês de Início</label>
-                  <input
-                    type="month"
-                    value={ctStartMonth}
-                    onChange={(e) => setCtStartMonth(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus:bg-white focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Mês de Término</label>
-                  <input
-                    type="month"
-                    disabled={ctIndefinite}
-                    value={ctEndMonth}
-                    onChange={(e) => setCtEndMonth(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 disabled:opacity-40 focus:bg-white focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={ctIndefinite}
-                  onChange={(e) => setCtIndefinite(e.target.checked)}
-                />
-                Contrato por tempo indeterminado
-              </label>
-
-              <div className="pt-3 border-t border-slate-200 space-y-3">
-                <span className="font-extrabold text-slate-600 uppercase text-[11px] block">
-                  Regras de Custos (Franquia & Excedente)
-                </span>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Franquia (págs)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={ctQuotaPages}
-                      onChange={(e) => setCtQuotaPages(Number(e.target.value))}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Valor Franquia (R$)</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min={0}
-                      value={ctQuotaCost}
-                      onChange={(e) => setCtQuotaCost(Number(e.target.value))}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Excedente (R$/pág)</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min={0}
-                      value={ctSurplusCost}
-                      onChange={(e) => setCtSurplusCost(Number(e.target.value))}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Custo Fixo Adic.</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min={0}
-                      value={ctFixedCost}
-                      onChange={(e) => setCtFixedCost(Number(e.target.value))}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-3 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsNewContractModalOpen(false)}
-                  className="px-4 py-2 rounded-xl font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-rotta-navy hover:bg-rotta-blue text-white font-bold cursor-pointer"
-                >
-                  Salvar Contrato
                 </button>
               </div>
             </form>

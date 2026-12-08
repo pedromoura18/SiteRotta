@@ -48,6 +48,7 @@ export interface PrintWayySyncResult {
     currentMonthClosingTotal: number
     currentMonthKey: string
     syncedAt: string
+    syncedAtMs?: number
   }
 }
 
@@ -813,6 +814,7 @@ export async function syncAllFromPrintWayy(
     currentMonthClosingTotal,
     currentMonthKey: latestMonthKey,
     syncedAt: new Date().toLocaleString('pt-BR'),
+    syncedAtMs: Date.now(),
   }
 
   try {

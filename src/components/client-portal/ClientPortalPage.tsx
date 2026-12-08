@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   LayoutDashboard,
   Wrench,
@@ -134,6 +134,36 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
   )
   const [isSyncingPrintWayy, setIsSyncingPrintWayy] = useState(false)
   const [syncProgress, setSyncProgress] = useState<PrintWayySyncProgress | null>(null)
+  const [autoSyncEnabled, setAutoSyncEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('rotta_printwayy_autosync_v1')
+      return saved === null ? true : saved === 'true'
+    } catch {
+      return true
+    }
+  })
+
+  const isSyncingRef = useRef(false)
+  const companiesRef = useRef(companies)
+  const contractsRef = useRef(contracts)
+  const lastSyncMsRef = useRef<number>(printwayyStats?.syncedAtMs || 0)
+
+  companiesRef.current = companies
+  contractsRef.current = contracts
+
+  const handleToggleAutoSync = (enabled: boolean) => {
+    setAutoSyncEnabled(enabled)
+    try {
+      localStorage.setItem('rotta_printwayy_autosync_v1', String(enabled))
+    } catch {
+      // ignore
+    }
+    showToast(
+      enabled
+        ? 'Sincronização automática ativada (atualiza sozinha a cada 10 min).'
+        : 'Sincronização automática pausada.'
+    )
+  }
 
   // Sincronização em tempo real com a nuvem do Supabase da Rotta
   useEffect(() => {
@@ -190,23 +220,31 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
   }, [])
 
   // Sincronização completa ao vivo com PrintWayy Dragon -> Estado + Cache + Supabase
-  const handleSyncPrintWayy = async () => {
-    if (isSyncingPrintWayy) return
+  // Suporta modo silencioso (auto-sync automático) ou modo manual (com barra de progresso e toast)
+  const handleSyncPrintWayy = async (silent = false) => {
+    if (isSyncingRef.current) return
+    isSyncingRef.current = true
     setIsSyncingPrintWayy(true)
-    setSyncProgress({ step: 'Iniciando conexão segura com PrintWayy...', percent: 5 })
+    if (!silent) {
+      setSyncProgress({ step: 'Iniciando conexão segura com PrintWayy...', percent: 5 })
+    }
 
     try {
       const result = await syncAllFromPrintWayy((progress) => {
-        setSyncProgress(progress)
+        if (!silent) setSyncProgress(progress)
       })
 
-      // Mantém clientes criados manualmente no portal que não existem no PrintWayy
+      // Mantém clientes e contratos criados manualmente no portal que não existem no PrintWayy
       const pwCompanyIds = new Set(result.companies.map((c) => c.id))
-      const manualCompanies = companies.filter((c) => c.id.startsWith('cli-') && !pwCompanyIds.has(c.id))
+      const manualCompanies = companiesRef.current.filter(
+        (c) => c.id.startsWith('cli-') && !pwCompanyIds.has(c.id)
+      )
       const mergedCompanies = [...manualCompanies, ...result.companies]
 
       const pwContractIds = new Set(result.contracts.map((ct) => ct.id))
-      const manualContracts = contracts.filter((ct) => ct.id.startsWith('ctr-') && !pwContractIds.has(ct.id))
+      const manualContracts = contractsRef.current.filter(
+        (ct) => ct.id.startsWith('ctr-') && !pwContractIds.has(ct.id)
+      )
       const mergedContracts = [...manualContracts, ...result.contracts]
 
       setCompanies(mergedCompanies)
@@ -230,38 +268,80 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
 
       setTelemetryAlerts(result.alerts)
       setPrintwayyStats(result.stats)
+      lastSyncMsRef.current = result.stats.syncedAtMs || Date.now()
 
-      setSyncProgress({ step: 'Salvando base sincronizada no Supabase da Rotta...', percent: 95 })
+      if (!silent) {
+        setSyncProgress({ step: 'Salvando base sincronizada no Supabase da Rotta...', percent: 95 })
+      }
       const supaRes = await persistPrintWayySyncToSupabase({
         ...result,
         companies: mergedCompanies,
       })
 
-      if (supaRes.ok) {
-        showToast(
-          `PrintWayy + Supabase sincronizados! ${result.stats.activeCustomers} clientes ativos, ${result.stats.totalContracts} contratos e ${result.stats.totalPrinters} máquinas.`
-        )
-      } else {
-        showToast(
-          `PrintWayy sincronizado (${result.stats.activeCustomers} clientes, ${result.stats.totalContracts} contratos, ${result.stats.totalPrinters} máquinas).`
-        )
+      if (!silent) {
+        if (supaRes.ok) {
+          showToast(
+            `PrintWayy + Supabase sincronizados! ${result.stats.activeCustomers} clientes ativos, ${result.stats.totalContracts} contratos e ${result.stats.totalPrinters} máquinas.`
+          )
+        } else {
+          showToast(
+            `PrintWayy sincronizado (${result.stats.activeCustomers} clientes, ${result.stats.totalContracts} contratos, ${result.stats.totalPrinters} máquinas).`
+          )
+        }
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro desconhecido ao sincronizar PrintWayy'
-      showToast(`Falha na sincronização PrintWayy: ${msg}`)
+      if (!silent) {
+        const msg = err instanceof Error ? err.message : 'Erro desconhecido ao sincronizar PrintWayy'
+        showToast(`Falha na sincronização PrintWayy: ${msg}`)
+      } else {
+        console.warn('Auto-sync PrintWayy em segundo plano falhou:', err)
+      }
     } finally {
+      isSyncingRef.current = false
       setIsSyncingPrintWayy(false)
-      setTimeout(() => setSyncProgress(null), 1500)
+      if (!silent) {
+        setTimeout(() => setSyncProgress(null), 1500)
+      }
     }
   }
 
-  // Auto-sincroniza dados reais do PrintWayy ao abrir o Painel Master caso ainda esteja vazio
+  // AUTO-SYNC AUTOMÁTICO (sem precisar clicar):
+  // 1) Ao abrir o Painel Master se ainda não tem dados ou faz > 5 min da última sync
+  // 2) A cada 10 minutos automaticamente enquanto o painel estiver aberto e visível
+  // 3) Ao retornar para a aba do navegador se já passou > 10 min
   useEffect(() => {
-    if (session?.role === 'admin' && companies.length === 0 && !isSyncingPrintWayy) {
-      handleSyncPrintWayy()
+    if (session?.role !== 'admin' || !autoSyncEnabled) return
+
+    const FIVE_MINUTES_MS = 5 * 60 * 1000
+    const TEN_MINUTES_MS = 10 * 60 * 1000
+
+    const elapsed = Date.now() - lastSyncMsRef.current
+    if (companiesRef.current.length === 0 || elapsed > FIVE_MINUTES_MS) {
+      // Primeira carga (vazia) mostra barra de progresso; recarga de dados existentes roda silenciosa
+      handleSyncPrintWayy(companiesRef.current.length > 0)
+    }
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        handleSyncPrintWayy(true)
+      }
+    }, TEN_MINUTES_MS)
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (Date.now() - lastSyncMsRef.current > TEN_MINUTES_MS) {
+          handleSyncPrintWayy(true)
+        }
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+
+    return () => {
+      window.clearInterval(intervalId)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.role])
+  }, [session?.role, autoSyncEnabled])
 
   // Modais
   const [isNewTicketOpen, setIsNewTicketOpen] = useState(false)
@@ -472,7 +552,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
   // Se o perfil logado for ADMIN (Douglas Rotta), renderiza o Painel Master com Sidebar Lateral
   if (session.role === 'admin') {
     return (
-      <div className="min-h-screen bg-slate-100/80 flex flex-col selection:bg-blue-100 selection:text-rotta-navy">
+      <div className="min-h-screen bg-[#F8F8F9] flex flex-col selection:bg-zinc-900 selection:text-white">
         <AdminDashboard
           companies={companies}
           contracts={contracts}
@@ -483,6 +563,11 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
           invoices={invoices}
           onNavigateHome={onNavigateHome}
           onLogout={handleLogout}
+          onCreateTicket={handleCreateTicket}
+          onUpdateCounters={(newCounters: CounterReading[]) => {
+            setCounters(newCounters)
+            saveClientCounters(newCounters)
+          }}
           onUpdateContracts={(newContracts: ClientContract[]) => {
             setContracts(newContracts)
             saveClientContracts(newContracts)
@@ -515,7 +600,9 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
           printwayyStats={printwayyStats}
           isSyncingPrintWayy={isSyncingPrintWayy}
           syncProgress={syncProgress}
-          onSyncPrintWayy={handleSyncPrintWayy}
+          autoSyncEnabled={autoSyncEnabled}
+          onToggleAutoSync={handleToggleAutoSync}
+          onSyncPrintWayy={() => handleSyncPrintWayy(false)}
         />
 
         {toastMessage && (

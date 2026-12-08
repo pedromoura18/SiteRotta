@@ -37,10 +37,27 @@ export interface ClientContract {
   id: string
   customerId: string
   customerName: string
+  contractNumber?: string // ex: "006/2026"
+  contractType?: 'impressoras' | 'equipamentos' | 'servicos'
   identification: string
   billingStartDay: number
+  readingDay?: number
+  dueDay?: number
+  durationMonths?: number
   startMonth: string // ex: "2020-07"
   endMonth?: string | null // ex: "2027-01" ou null (indeterminado)
+  startDate?: string // ex: "2024-03-01"
+  endDate?: string | null // ex: "2027-01-01"
+  franchiseModel?: 'compartilhada' | 'individual'
+  franchiseTotal?: number
+  surplusMono?: number
+  surplusColor?: number | null
+  billingDocumentType?: 'fatura' | 'nfse'
+  penaltyType?: 'multiplo' | 'aviso_previo' | 'valor_fixo' | 'decrescente' | 'sem_multa'
+  penaltyValue?: number // ex: 3 mensalidades, 90 dias, ou R$ fixo
+  slaHours?: number // ex: 48
+  adjustmentIndex?: 'IGPM-FGV' | 'IPCA' | 'Sem reajuste'
+  status?: 'ativo' | 'renovado' | 'encerrado'
   numberOfPrinters: number
   isDefault?: boolean
   automaticFreezing?: boolean
@@ -52,6 +69,10 @@ export interface ClientContract {
     serialNumber: string
     modelName: string
     manufacturerName: string
+    assetTag?: string
+    colorMode?: 'monochrome' | 'colorful'
+    technology?: 'Laser' | 'Jato de Tinta'
+    franchise?: number
     fixedCost: number
   }[]
   reportEmails?: string[]
