@@ -61,12 +61,15 @@ import {
   AdminNewOSModal,
 } from './admin/AdminSlideOverDrawers'
 import { ContractWizardModal } from './admin/ContractWizardModal'
+import { ContractEditorModal } from './admin/ContractEditorModal'
 import { RenewContractModal, FixEndDateModal } from './admin/ContractActionsModals'
 import {
   generateContractHTML,
   generateProposalHTML,
+  validateContractForDocument,
   openPrintAsPDF,
   downloadAsWordDoc,
+  type ContractValidationResult,
 } from '../../utils/contractDocumentGenerator'
 import { checkSupabaseHealth } from '../../services/databaseService'
 import {
@@ -153,7 +156,7 @@ function formatEndMonthDisplay(endMonth?: string | null, endDate?: string | null
     dateLabel = `${d}/${m}/${y}`
   } else if (endMonth && /^\d{4}-\d{2}$/.test(endMonth)) {
     const [y, m] = endMonth.split('-')
-    dateLabel = `10/${m}/${y}`
+    dateLabel = `${m}/${y}`
   }
 
   if (days === null) return { dateLabel, remainingLabel: '', isSoon: false }
@@ -288,12 +291,18 @@ export function AdminDashboard({
   const [selectedCompanyForDetail, setSelectedCompanyForDetail] = useState<ClientCompany | null>(null)
   const [selectedPrinterDrawer, setSelectedPrinterDrawer] = useState<ClientEquipment | null>(null)
   const [selectedContractDrawer, setSelectedContractDrawer] = useState<ClientContract | null>(null)
+  const [editingContractId, setEditingContractId] = useState<string | null>(null)
   const [renewingContract, setRenewingContract] = useState<ClientContract | null>(null)
   const [fixingEndContract, setFixingEndContract] = useState<ClientContract | null>(null)
   const [viewingInvoice2aVia, setViewingInvoice2aVia] = useState<ClientInvoice | null>(null)
   const [isNewOSOpen, setIsNewOSOpen] = useState(false)
   const [preselectedOsEq, setPreselectedOsEq] = useState<ClientEquipment | null>(null)
   const [isWizardContractOpen, setIsWizardContractOpen] = useState(false)
+  const [pendingDocValidation, setPendingDocValidation] = useState<{
+    contract: ClientContract
+    type: 'contrato_pdf' | 'contrato_word'
+    validation: ContractValidationResult
+  } | null>(null)
 
   // Modal: Leitura Manual
   const [manualReadingEq, setManualReadingEq] = useState<ClientEquipment | null>(null)
@@ -472,8 +481,8 @@ export function AdminDashboard({
     })
   }, [contracts, contractStatusFilter, contractSearch, companyMap])
 
-  // ── Geração de Documentos Oficiais (PDF & Word) ──
-  const handleGenerateDocument = (
+  // ── Geração de Documentos Oficiais (PDF & Word) com Trava de Validação ──
+  const executeGenerateDocument = (
     contract: ClientContract,
     type:
       | 'contrato_pdf'
@@ -521,6 +530,28 @@ export function AdminDashboard({
     setOpenContractMenuId(null)
   }
 
+  const handleGenerateDocument = (
+    contract: ClientContract,
+    type:
+      | 'contrato_pdf'
+      | 'contrato_word'
+      | 'proposta_completa_pdf'
+      | 'proposta_completa_word'
+      | 'proposta_resumida_pdf'
+      | 'proposta_resumida_word'
+  ) => {
+    if (type === 'contrato_pdf' || type === 'contrato_word') {
+      const comp = companyMap.get(contract.customerId)
+      const validation = validateContractForDocument(contract, comp)
+      if (!validation.isComplete) {
+        setOpenContractMenuId(null)
+        setPendingDocValidation({ contract, type, validation })
+        return
+      }
+    }
+    executeGenerateDocument(contract, type)
+  }
+
   // ── Salvar Novo Contrato do Wizard 5 Etapas ──
   const handleSaveWizardContract = (newContract: ClientContract, newlyCreatedEquipments: ClientEquipment[]) => {
     onUpdateContracts?.([newContract, ...contracts])
@@ -560,7 +591,7 @@ export function AdminDashboard({
 
     onShowToast(`Contrato ${newContract.contractNumber || newContract.identification} salvo! Já pode gerar o PDF/Word.`)
     setSection('contratos')
-    setSelectedContractDrawer(newContract)
+    setEditingContractId(newContract.id)
   }
 
   // ── Atualizar Contrato (Renovar / Corrigir Término) ──
@@ -683,7 +714,7 @@ export function AdminDashboard({
       departments: clDepartment.trim() ? [clDepartment.trim()] : [],
       accountManager: 'Douglas Rotta',
       managerPhone: '(46) 98803-7656',
-      slaHours: 4,
+      slaHours: 48,
       totalPrinters: 0,
       monthlyContractValue: 0,
     }
@@ -1446,7 +1477,7 @@ export function AdminDashboard({
                           />
                           <div
                             className="min-w-0 cursor-pointer"
-                            onClick={() => setSelectedContractDrawer(ct)}
+                            onClick={() => setEditingContractId(ct.id)}
                           >
                             <h4 className="text-sm font-extrabold text-[#160D33] hover:text-[#3568FD] transition-colors truncate">
                               {ct.customerName}
@@ -1534,12 +1565,12 @@ export function AdminDashboard({
                                   type="button"
                                   onClick={() => {
                                     setOpenContractMenuId(null)
-                                    setSelectedContractDrawer(ct)
+                                    setEditingContractId(ct.id)
                                   }}
                                   className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-indigo-50 hover:text-[#25174E] font-semibold cursor-pointer"
                                 >
                                   <SlidersHorizontal size={14} className="text-slate-400" />
-                                  Gerenciar
+                                  Gerenciar (Editor Completo)
                                 </button>
                                 <button
                                   type="button"
@@ -2695,6 +2726,28 @@ export function AdminDashboard({
         onRenew={(ct) => setRenewingContract(ct)}
       />
 
+      {/* ── EDITOR COMPLETO DO CONTRATO ── */}
+      <ContractEditorModal
+        contract={editingContractId ? contracts.find((c) => c.id === editingContractId) || null : null}
+        company={
+          editingContractId
+            ? companyMap.get(contracts.find((c) => c.id === editingContractId)?.customerId || '')
+            : undefined
+        }
+        allCompanies={companies}
+        allEquipments={equipments}
+        allInvoices={invoices}
+        onClose={() => setEditingContractId(null)}
+        onUpdateContract={(updated, msg) => handleUpdateSingleContract(updated, msg)}
+        onUpdateCompany={(updatedComp, msg) => {
+          onUpdateCompanies?.(companies.map((c) => (c.id === updatedComp.id ? updatedComp : c)))
+          onShowToast(msg)
+        }}
+        onUpdateEquipments={(newEqs) => onUpdateEquipments?.(newEqs)}
+        onOpenPrinterDrawer={(eq) => setSelectedPrinterDrawer(eq)}
+        onGenerateDoc={(ct, docType) => handleGenerateDocument(ct, docType)}
+      />
+
       <AdminNewOSModal
         isOpen={isNewOSOpen}
         onClose={() => setIsNewOSOpen(false)}
@@ -2999,6 +3052,103 @@ export function AdminDashboard({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Validação Pré-PDF/Word (Transparência Total — Zero Dados Inventados) */}
+      {pendingDocValidation && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0E0920]/70 backdrop-blur-sm"
+          onClick={() => setPendingDocValidation(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-3xl bg-white border border-amber-200 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-r from-amber-600 to-orange-600 px-5 py-4 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle size={18} />
+                <div>
+                  <h3 className="font-black text-sm">Verificação Antes de Gerar Contrato</h3>
+                  <p className="text-[11px] text-amber-100 truncate max-w-[340px]">
+                    {pendingDocValidation.contract.customerName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingDocValidation(null)}
+                className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              <p className="text-slate-600 leading-relaxed">
+                Para garantir <strong>100% de precisão jurídica</strong>, o portal não inventa campos ausentes.
+                Verifique os pontos abaixo antes de emitir o documento:
+              </p>
+
+              {pendingDocValidation.validation.criticalIssues.length > 0 && (
+                <div className="rounded-2xl bg-rose-50 border border-rose-200 p-3.5 space-y-1.5">
+                  <div className="font-extrabold text-rose-800 uppercase text-[10px] tracking-wider">
+                    Pendências Críticas ({pendingDocValidation.validation.criticalIssues.length})
+                  </div>
+                  <ul className="list-disc pl-4 space-y-1 text-rose-900">
+                    {pendingDocValidation.validation.criticalIssues.map((item, i) => (
+                      <li key={i}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {pendingDocValidation.validation.warnings.length > 0 && (
+                <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 space-y-1.5">
+                  <div className="font-extrabold text-amber-800 uppercase text-[10px] tracking-wider">
+                    Avisos / Campos Opcionais ({pendingDocValidation.validation.warnings.length})
+                  </div>
+                  <ul className="list-disc pl-4 space-y-1 text-amber-900">
+                    {pendingDocValidation.validation.warnings.map((item, i) => (
+                      <li key={i}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="pt-2 flex flex-wrap justify-end gap-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setPendingDocValidation(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 font-bold text-slate-700 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetId = pendingDocValidation.contract.id
+                    setPendingDocValidation(null)
+                    setEditingContractId(targetId)
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#25174E] hover:bg-[#3568FD] text-white font-bold shadow-sm cursor-pointer"
+                >
+                  Abrir Editor do Contrato
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const { contract, type } = pendingDocValidation
+                    setPendingDocValidation(null)
+                    executeGenerateDocument(contract, type)
+                  }}
+                  className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold shadow-sm cursor-pointer"
+                >
+                  Gerar Rascunho Mesmo Assim
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

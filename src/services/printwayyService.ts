@@ -523,6 +523,7 @@ export async function syncAllFromPrintWayy(
         fixedCost: Number(pr.fixedCost) || 0,
       })),
       reportEmails: det.customersEmailsForReportsList || [],
+      sourceOrigin: 'printwayy',
     }
   })
 
@@ -597,7 +598,7 @@ export async function syncAllFromPrintWayy(
       departments: loc?.departments || [],
       accountManager: 'Douglas Rotta',
       managerPhone: '(46) 98803-7656',
-      slaHours: 4,
+      slaHours: 48,
       totalPrinters: printerCountByCustomer.get(c.id) || 0,
       monthlyContractValue: exactMonthlyTotal,
     }

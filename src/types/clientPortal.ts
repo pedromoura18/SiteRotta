@@ -14,6 +14,7 @@ export interface ClientCompany {
   address: string
   neighborhood?: string
   zipCode?: string
+  stateRegistration?: string // Inscrição Estadual (contribuinte, isento ou número)
   city: string
   state: string
   departments?: string[]
@@ -31,6 +32,29 @@ export interface ContractCostRule {
   quotaCost: number
   costPerPage: number
   costPerSurplusPage: number
+}
+
+export interface ContractChangeEntry {
+  id: string
+  date: string // ISO ou DD/MM/AAAA HH:mm
+  type:
+    | 'criacao'
+    | 'reajuste'
+    | 'correcao_mensalidade'
+    | 'alteracao_excedente'
+    | 'alteracao_franquia'
+    | 'adicao_item'
+    | 'retirada_item'
+    | 'renovacao'
+    | 'correcao_termino'
+    | 'edicao_dados'
+    | 'encerramento'
+    | 'transferencia'
+    | 'importacao'
+  summary: string
+  previousValue?: string
+  newValue?: string
+  author?: string
 }
 
 export interface ClientContract {
@@ -53,6 +77,7 @@ export interface ClientContract {
   surplusMono?: number
   surplusColor?: number | null
   billingDocumentType?: 'fatura' | 'nfse'
+  purchaseOrderNumber?: string // Nº do pedido de compra do cliente
   penaltyType?: 'multiplo' | 'aviso_previo' | 'valor_fixo' | 'decrescente' | 'sem_multa'
   penaltyValue?: number // ex: 3 mensalidades, 90 dias, ou R$ fixo
   slaHours?: number // ex: 48
@@ -73,9 +98,15 @@ export interface ClientContract {
     colorMode?: 'monochrome' | 'colorful'
     technology?: 'Laser' | 'Jato de Tinta'
     franchise?: number
+    monthlyPrinterValue?: number
+    initialCounterMono?: number
+    initialCounterColor?: number
     fixedCost: number
   }[]
   reportEmails?: string[]
+  changeHistory?: ContractChangeEntry[]
+  manuallyEdited?: boolean // Protege campos jurídicos contra sobrescrita do auto-sync PrintWayy
+  sourceOrigin?: 'printwayy' | 'manual' | 'imported'
 }
 
 export interface ClientEquipment {

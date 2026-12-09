@@ -38,13 +38,18 @@ export function RenewContractModal({ contract, onClose, onConfirmRenew }: RenewC
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    const currentDay =
+      contract.endDate && /^\d{4}-\d{2}-\d{2}$/.test(contract.endDate)
+        ? contract.endDate.slice(8, 10)
+        : null
     onConfirmRenew({
       ...contract,
       endMonth: newEndMonth,
-      endDate: `${newEndMonth}-01`,
+      endDate: currentDay ? `${newEndMonth}-${currentDay}` : null,
       durationMonths: (contract.durationMonths || 0) + addMonths,
       monthlyValue: newValue,
       status: 'ativo',
+      manuallyEdited: true,
     })
     onClose()
   }
@@ -150,13 +155,13 @@ interface FixEndDateModalProps {
 }
 
 export function FixEndDateModal({ contract, onClose, onConfirmFix }: FixEndDateModalProps) {
-  const [endMonth, setEndMonth] = useState('')
+  const [endDate, setEndDate] = useState('')
   const [indefinite, setIndefinite] = useState(false)
 
   useEffect(() => {
     if (contract) {
-      setEndMonth(contract.endMonth || '')
-      setIndefinite(!contract.endMonth)
+      setEndDate(contract.endDate || (contract.endMonth ? `${contract.endMonth}-01` : ''))
+      setIndefinite(!contract.endDate && !contract.endMonth)
     }
   }, [contract])
 
@@ -166,8 +171,9 @@ export function FixEndDateModal({ contract, onClose, onConfirmFix }: FixEndDateM
     e.preventDefault()
     onConfirmFix({
       ...contract,
-      endMonth: indefinite ? null : endMonth || null,
-      endDate: indefinite ? null : endMonth ? `${endMonth}-01` : null,
+      endMonth: indefinite ? null : endDate ? endDate.slice(0, 7) : null,
+      endDate: indefinite ? null : endDate || null,
+      manuallyEdited: true,
     })
     onClose()
   }
@@ -198,12 +204,12 @@ export function FixEndDateModal({ contract, onClose, onConfirmFix }: FixEndDateM
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Mês/Ano de Término do Contrato</label>
+            <label className="block font-bold text-slate-700 mb-1">Data Exata de Término do Contrato</label>
             <input
-              type="month"
+              type="date"
               disabled={indefinite}
-              value={endMonth}
-              onChange={(e) => setEndMonth(e.target.value)}
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono font-bold text-slate-900 disabled:opacity-40"
             />
           </div>

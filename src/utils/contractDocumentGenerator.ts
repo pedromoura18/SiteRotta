@@ -4,9 +4,10 @@ import type { ClientCompany, ClientContract, ClientEquipment } from '../types/cl
  * =========================================================================
  * GERADOR OFICIAL DE CONTRATOS E PROPOSTAS — ROTTA TECNOLOGIA
  * =========================================================================
- * Gera documentos completos em PDF (impressão A4) e Word (.doc editável)
- * com as 10 cláusulas jurídicas oficiais da Rotta Tecnologia + Anexo 01.
- * 100% marca Rotta Tecnologia (zero referência a sistemas terceiros).
+ * - 100% marca Rotta Tecnologia (logo oficial SVG, zero terceiros)
+ * - ZERO dados inventados: se faltar CNPJ/CPF, datas exatas, SLA, multa ou
+ *   reajuste, a validação avisa antes de gerar e o documento marca claramente
+ *   o campo pendente em vez de inventar valores silenciosamente.
  * =========================================================================
  */
 
@@ -21,11 +22,60 @@ const ROTTA_INFO = {
   email: 'douglas@rottatecnologia.com.br',
 }
 
+// Logo oficial vetorial da Rotta Tecnologia (de src/assets/rotta-logo.svg)
+const ROTTA_LOGO_SVG = `<svg width="112" height="39" viewBox="0 0 1200 420" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;">
+  <defs>
+    <linearGradient id="rottaDocGrad" x1="110" y1="70" x2="860" y2="300" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2CE3FD"/>
+      <stop offset="1" stop-color="#3568FD"/>
+    </linearGradient>
+    <linearGradient id="rottaDocGradDark" x1="40" y1="20" x2="320" y2="320" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2CE3FD"/>
+      <stop offset="1" stop-color="#1A68FF"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(40 28)">
+    <path d="M105 0L250 0L250 145L191 145L191 59L105 59V0Z" fill="url(#rottaDocGradDark)"/>
+    <path d="M0 0L145 0L145 59L59 59L59 145L0 145V0Z" fill="url(#rottaDocGradDark)"/>
+    <path d="M0 145L59 145L59 250L145 250V310L0 310V145Z" fill="url(#rottaDocGradDark)"/>
+    <path d="M191 145L250 145L250 310L105 310L105 250L191 250V145Z" fill="url(#rottaDocGradDark)"/>
+    <path d="M62 0L112 50L62 100L12 50L62 0Z" fill="url(#rottaDocGrad)" opacity="0.96"/>
+    <path d="M191 0L242 50L191 100L143 50L191 0Z" fill="url(#rottaDocGrad)" opacity="0.96"/>
+    <path d="M62 145L112 195L62 245L12 195L62 145Z" fill="url(#rottaDocGrad)" opacity="0.96"/>
+    <path d="M191 145L242 195L191 245L143 195L191 145Z" fill="url(#rottaDocGrad)" opacity="0.96"/>
+    <path d="M108 58L176 58L176 96L145 96L145 125L108 125L108 58Z" fill="#0E1332" opacity="0.82"/>
+    <path d="M62 126L106 170L62 214L19 170L62 126Z" fill="#0E1332" opacity="0.82"/>
+    <path d="M191 126L235 170L191 214L147 170L191 126Z" fill="#0E1332" opacity="0.82"/>
+  </g>
+  <g transform="translate(340 78)">
+    <text x="0" y="200" fill="url(#rottaDocGrad)" font-family="'Segoe UI', Arial, sans-serif" font-size="270" font-weight="900" letter-spacing="-18">rotta</text>
+  </g>
+</svg>`
+
+export interface ContractValidationResult {
+  isComplete: boolean
+  criticalIssues: string[]
+  warnings: string[]
+}
+
+function cleanDocument(raw?: string | null): string {
+  const s = (raw || '').trim()
+  if (!s || /^SEM-DOC-/i.test(s)) return ''
+  return s.replace(/\s*\(#\d+\)\s*$/, '').trim()
+}
+
+function isCpfDocument(doc: string, isNaturalPerson?: boolean): boolean {
+  const digits = doc.replace(/\D/g, '')
+  if (digits.length === 11) return true
+  if (digits.length === 14) return false
+  return Boolean(isNaturalPerson)
+}
+
 function formatBRL(v: number): string {
   return (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
-function formatDateLong(dateStr?: string | null): string {
+function formatDateExactOrMonth(dateStr?: string | null): string {
   if (!dateStr) return '—'
   if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
     const [y, m, d] = dateStr.split('-')
@@ -33,7 +83,7 @@ function formatDateLong(dateStr?: string | null): string {
   }
   if (/^\d{4}-\d{2}$/.test(dateStr)) {
     const [y, m] = dateStr.split('-')
-    return `01/${m}/${y}`
+    return `${m}/${y} (dia a definir)`
   }
   return dateStr
 }
@@ -60,7 +110,82 @@ function getPenaltyDescription(contract: ClientContract): string {
     case 'sem_multa':
       return 'Sem multa contratual'
     default:
-      return '3 mensalidades'
+      return '[A DEFINIR NO CONTRATO]'
+  }
+}
+
+/**
+ * Valida todos os campos jurídicos e comerciais ANTES de emitir o PDF/Word.
+ * Garante transparência absoluta: nada é inventado silenciosamente.
+ */
+export function validateContractForDocument(
+  contract: ClientContract,
+  company: ClientCompany | undefined
+): ContractValidationResult {
+  const criticalIssues: string[] = []
+  const warnings: string[] = []
+
+  const doc = cleanDocument(company?.cnpj)
+  const docDigits = doc.replace(/\D/g, '')
+  if (!doc || (docDigits.length !== 11 && docDigits.length !== 14)) {
+    criticalIssues.push(
+      !doc
+        ? 'CNPJ/CPF da empresa contratante está vazio (sairá em branco __.___.___/____-__).'
+        : `CNPJ/CPF "${doc}" não possui 11 (CPF) ou 14 (CNPJ) dígitos válidos.`
+    )
+  }
+
+  if (!company?.address?.trim()) {
+    criticalIssues.push('Endereço completo da contratante não está cadastrado.')
+  } else if (!company?.neighborhood?.trim()) {
+    warnings.push('Bairro da contratante não informado no cadastro.')
+  }
+
+  if (!contract.contractNumber) {
+    warnings.push(
+      `Número oficial do contrato não definido (usando identificação "${contract.identification || 'Principal'}").`
+    )
+  }
+
+  if (!contract.startDate || !/^\d{4}-\d{2}-\d{2}$/.test(contract.startDate)) {
+    criticalIssues.push(
+      `Data exata de início não confirmada (PrintWayy só informou o mês "${contract.startMonth || '—'}").`
+    )
+  }
+
+  if (contract.endMonth && (!contract.endDate || !/^\d{4}-\d{2}-\d{2}$/.test(contract.endDate))) {
+    criticalIssues.push(
+      `Data exata de término não confirmada (PrintWayy só informou o mês "${contract.endMonth}").`
+    )
+  }
+
+  if (!contract.penaltyType) {
+    criticalIssues.push('Regra de multa rescisória não configurada (sairá como [A DEFINIR NO CONTRATO]).')
+  }
+
+  if (!contract.slaHours) {
+    warnings.push('Prazo de atendimento técnico (SLA) não configurado no contrato (sairá como [A DEFINIR]).')
+  }
+
+  if (!contract.adjustmentIndex) {
+    warnings.push('Índice de reajuste anual não configurado no contrato (sairá como [A DEFINIR]).')
+  }
+
+  const cleanContact =
+    company?.contactPerson && company.contactPerson.trim().toLowerCase() !== 'responsável'
+      ? company.contactPerson.trim()
+      : ''
+  if (!cleanContact) {
+    warnings.push('Nome do representante legal da Locatária não informado (sairá linha para preencher à mão).')
+  }
+  if (!company?.phone?.trim()) {
+    warnings.push('Telefone da Locatária não informado (sairá linha em branco).')
+  }
+
+  return {
+    isComplete: criticalIssues.length === 0 && warnings.length === 0,
+    criticalIssues,
+    warnings,
   }
 }
 
@@ -98,17 +223,21 @@ function resolveContractMetrics(contract: ClientContract, allEquipments: ClientE
     contract.surplusMono ??
     contract.costs.find((r) => r.costPerSurplusPage > 0)?.costPerSurplusPage ??
     contract.costs[0]?.costPerPage ??
-    0
+    null
 
   const surplusColor = contract.surplusColor ?? null
 
   const isShared =
     contract.franchiseModel === 'compartilhada' ||
-    contract.costs.some((c) => c.type.toLowerCase().includes('shared'))
+    (!contract.franchiseModel && contract.costs.some((c) => c.type.toLowerCase().includes('shared')))
 
   const contractNumber = contract.contractNumber || contract.identification || contract.id.slice(0, 8)
-  const startLabel = formatDateLong(contract.startDate || contract.startMonth)
-  const endLabel = contract.endDate || contract.endMonth ? formatDateLong(contract.endDate || contract.endMonth) : 'Indeterminado'
+  const startLabel = formatDateExactOrMonth(contract.startDate || contract.startMonth)
+  const endLabel =
+    contract.endDate || contract.endMonth
+      ? formatDateExactOrMonth(contract.endDate || contract.endMonth)
+      : 'Indeterminado'
+
   const durationLabel = contract.durationMonths
     ? `${contract.durationMonths} meses, de ${startLabel} a ${endLabel}`
     : endLabel === 'Indeterminado'
@@ -133,7 +262,7 @@ const BASE_DOC_STYLES = `
   body {
     font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
     color: #1e293b;
-    font-size: 11pt;
+    font-size: 10.5pt;
     line-height: 1.55;
     margin: 0;
     padding: 0;
@@ -144,32 +273,19 @@ const BASE_DOC_STYLES = `
     align-items: center;
     justify-content: space-between;
     border-bottom: 2px solid #25174E;
-    padding-bottom: 12px;
-    margin-bottom: 22px;
+    padding-bottom: 10px;
+    margin-bottom: 20px;
   }
   .brand-box {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
   }
-  .brand-badge {
-    width: 38px;
-    height: 38px;
-    border-radius: 8px;
-    background: linear-gradient(135deg, #25174E, #3568FD);
-    color: #fff;
-    font-weight: 900;
-    font-size: 18px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    letter-spacing: -1px;
-  }
-  .brand-name { font-size: 13pt; font-weight: 800; color: #25174E; margin: 0; }
-  .brand-sub { font-size: 9pt; color: #64748b; margin: 2px 0 0 0; }
+  .brand-name { font-size: 12pt; font-weight: 800; color: #25174E; margin: 0; }
+  .brand-sub { font-size: 8.5pt; color: #64748b; margin: 2px 0 0 0; }
   .doc-title {
     text-align: center;
-    font-size: 13pt;
+    font-size: 12.5pt;
     font-weight: 800;
     color: #0f172a;
     text-transform: uppercase;
@@ -180,14 +296,14 @@ const BASE_DOC_STYLES = `
     text-align: center;
     font-size: 10pt;
     color: #64748b;
-    margin: 0 0 22px 0;
+    margin: 0 0 20px 0;
   }
   h3 {
-    font-size: 10.5pt;
+    font-size: 10pt;
     font-weight: 800;
     color: #25174E;
     text-transform: uppercase;
-    margin: 18px 0 8px 0;
+    margin: 16px 0 8px 0;
   }
   p { margin: 0 0 8px 0; text-align: justify; }
   .indent { padding-left: 18px; }
@@ -240,6 +356,10 @@ const BASE_DOC_STYLES = `
     margin: 14px 0;
     border-radius: 0 8px 8px 0;
   }
+  .pending-tag {
+    color: #b45309;
+    font-weight: 700;
+  }
 `
 
 export function generateContractHTML(
@@ -249,19 +369,56 @@ export function generateContractHTML(
 ): string {
   const m = resolveContractMetrics(contract, allEquipments)
   const clientName = company?.name || contract.customerName || 'LOCATÁRIA'
-  const clientDoc = company?.cnpj || 'Não informado'
-  const clientAddress = [
-    company?.address,
-    company?.neighborhood ? `- ${company.neighborhood}` : '',
-    company?.city ? `, ${company.city}` : '',
-    company?.state ? `/${company.state}` : '',
-  ]
-    .filter(Boolean)
-    .join(' ') || 'Endereço cadastrado'
-  const clientContact = company?.contactPerson || '___________________________'
-  const clientPhone = company?.phone || '_________________'
-  const slaHours = contract.slaHours || company?.slaHours || 48
-  const adjustmentIndex = contract.adjustmentIndex || 'IGPM-FGV'
+  const rawDoc = cleanDocument(company?.cnpj)
+  const isPF = isCpfDocument(rawDoc, company?.isNaturalPerson)
+  const clientDocLabel = isPF ? 'CPF' : 'CNPJ'
+  const clientDoc = rawDoc || (isPF ? '___.___.___-__' : '__.___.___/____-__')
+  const personQualification = isPF
+    ? `pessoa física, inscrito(a) no CPF sob o nº ${clientDoc}`
+    : `pessoa jurídica de direito privado, inscrita no CNPJ sob o nº ${clientDoc}`
+
+  const addressParts = [
+    company?.address?.trim(),
+    company?.neighborhood?.trim() ? `- ${company.neighborhood.trim()}` : '',
+    company?.city?.trim() ? `, ${company.city.trim()}` : '',
+    company?.state?.trim() ? `/${company.state.trim()}` : '',
+    company?.zipCode?.trim() ? `, CEP ${company.zipCode.trim()}` : '',
+  ].filter(Boolean)
+  const clientAddress = addressParts.length > 0 ? addressParts.join(' ') : '___________________________'
+
+  const rawContact = (company?.contactPerson || '').trim()
+  const clientContact =
+    rawContact && rawContact.toLowerCase() !== 'responsável' ? rawContact : '___________________________'
+  const clientPhone = (company?.phone || '').trim() || '_________________'
+
+  const slaText = contract.slaHours
+    ? `Até ${contract.slaHours} horas úteis após abertura do chamado`
+    : '<span class="pending-tag">[A DEFINIR NO CONTRATO]</span>'
+
+  const adjustmentIndex = contract.adjustmentIndex || '[A DEFINIR]'
+  const adjustmentText =
+    contract.adjustmentIndex === 'Sem reajuste'
+      ? 'Sem reajuste anual contratado'
+      : contract.adjustmentIndex
+      ? `${contract.adjustmentIndex} acumulado dos 12 meses anteriores`
+      : '<span class="pending-tag">[A DEFINIR NO CONTRATO]</span>'
+
+  const penaltyDesc = getPenaltyDescription(contract)
+  const penaltyHtml = contract.penaltyType
+    ? penaltyDesc
+    : `<span class="pending-tag">${penaltyDesc}</span>`
+
+  const surplusMonoText =
+    m.surplusMono !== null
+      ? `R$ ${m.surplusMono.toFixed(4).replace('.', ',')}/página`
+      : 'Não aplicável / conforme tabela'
+
+  const surplusColorText =
+    m.surplusColor !== null
+      ? `R$ ${m.surplusColor.toFixed(4).replace('.', ',')}/página`
+      : m.surplusMono !== null
+      ? `R$ ${m.surplusMono.toFixed(4).replace('.', ',')}/página, igual ao da monocromática`
+      : 'Não aplicável / conforme tabela'
 
   const equipmentRows =
     m.linkedEquipments.length > 0
@@ -280,7 +437,7 @@ export function generateContractHTML(
                 ? `${eq.franchise.toLocaleString('pt-BR')} págs`
                 : m.totalFranchise > 0
                 ? `${m.totalFranchise.toLocaleString('pt-BR')} págs (${m.isShared ? 'compartilhada' : 'individual'})`
-                : 'Conforme tabela'
+                : 'Sem franquia (somente aluguel)'
             }</td>
           </tr>`
           )
@@ -297,7 +454,7 @@ export function generateContractHTML(
 <body>
   <div class="doc-header">
     <div class="brand-box">
-      <div class="brand-badge">R</div>
+      ${ROTTA_LOGO_SVG}
       <div>
         <p class="brand-name">${ROTTA_INFO.name}</p>
         <p class="brand-sub">CNPJ: ${ROTTA_INFO.cnpj}</p>
@@ -316,7 +473,7 @@ export function generateContractHTML(
 
   <p><strong>LOCADORA:</strong> ${ROTTA_INFO.name}, pessoa jurídica de direito privado, inscrita no CNPJ sob o nº ${ROTTA_INFO.cnpj}, com sede em ${ROTTA_INFO.address}, ${ROTTA_INFO.city}, ${ROTTA_INFO.state}, CEP ${ROTTA_INFO.cep}, doravante denominada simplesmente LOCADORA.</p>
 
-  <p><strong>LOCATÁRIA:</strong> ${clientName}, pessoa jurídica/física, inscrita no CNPJ/CPF sob o nº ${clientDoc}, com sede em ${clientAddress}, neste ato representada por ${clientContact}, telefone ${clientPhone}, doravante denominada simplesmente LOCATÁRIA.</p>
+  <p><strong>LOCATÁRIA:</strong> ${clientName}, ${personQualification}, com sede/endereço em ${clientAddress}, neste ato representada por ${clientContact}, telefone ${clientPhone}, doravante denominada simplesmente LOCATÁRIA.</p>
 
   <h3>CLÁUSULA 01 – OBJETO</h3>
   <p>O objeto do presente contrato é a locação de equipamento(s) da marca descrita e caracterizada no Anexo 01, que passa a ser parte integrante deste instrumento.</p>
@@ -383,7 +540,7 @@ export function generateContractHTML(
   <p class="indent">E – Acidentes de qualquer natureza, casos fortuitos ou de força maior (furto, incêndio, roubo, etc.) que causem danos ou perda total do(s) equipamento(s).</p>
 
   <h3>CLÁUSULA 07 – RESCISÃO</h3>
-  <p>Dentro do prazo estabelecido no Anexo 01, o presente contrato poderá ser rescindido, total ou parcialmente, por qualquer das partes, mediante comunicação escrita com aviso prévio de 90 (noventa) dias, observada a regra de multa rescisória estabelecida no Anexo 01 (${getPenaltyDescription(contract)}).</p>
+  <p>Dentro do prazo estabelecido no Anexo 01, o presente contrato poderá ser rescindido, total ou parcialmente, por qualquer das partes, mediante comunicação escrita com aviso prévio de 90 (noventa) dias, observada a regra de multa rescisória estabelecida no Anexo 01 (${penaltyHtml}).</p>
   <p>Findo ou rescindido este contrato, a Locatária cessará de imediato a utilização do(s) equipamento(s), colocando-o(s) à disposição da Locadora para a retirada no prazo de 05 (cinco) dias úteis.</p>
   <p>A retenção do(s) equipamento(s) após o prazo acima definido acarretará multa de 04% (quatro por cento) do montante do aluguel mensal, sem prejuízo da cobrança do aluguel e demais encargos até a efetiva entrega.</p>
   <p>A Locadora poderá rescindir o presente contrato sem incidência de multa e retirar o(s) equipamento(s) na hipótese de falência, recuperação judicial ou extrajudicial, insolvência ou protesto de algum título da Locatária.</p>
@@ -414,7 +571,7 @@ export function generateContractHTML(
       <div class="sig-box">
         <div class="sig-title">LOCATÁRIA</div>
         <div>${clientName}</div>
-        <div class="sig-meta">CNPJ/CPF: ${clientDoc}</div>
+        <div class="sig-meta">${clientDocLabel}: ${clientDoc}</div>
       </div>
       <div class="sig-box">
         <div class="sig-title">TESTEMUNHA 1</div>
@@ -432,7 +589,7 @@ export function generateContractHTML(
   <div class="page-break">
     <div class="doc-header">
       <div class="brand-box">
-        <div class="brand-badge">R</div>
+        ${ROTTA_LOGO_SVG}
         <div>
           <p class="brand-name">${ROTTA_INFO.name}</p>
           <p class="brand-sub">CNPJ: ${ROTTA_INFO.cnpj}</p>
@@ -470,14 +627,15 @@ export function generateContractHTML(
       <tbody>
         <tr><td><strong>Mensalidade contratada</strong></td><td><strong>${formatBRL(contract.monthlyValue)}</strong></td></tr>
         <tr><td><strong>Modelo de franquia</strong></td><td>${m.isShared ? 'Compartilhada: uma franquia única para o contrato inteiro' : 'Individual por equipamento'}</td></tr>
-        <tr><td><strong>Franquia mensal total</strong></td><td>${m.totalFranchise > 0 ? `${m.totalFranchise.toLocaleString('pt-BR')} páginas/mês` : 'Sob demanda / conforme tabela'}</td></tr>
-        <tr><td><strong>Preço por página excedente (monocromática)</strong></td><td>R$ ${m.surplusMono.toFixed(4).replace('.', ',')}/página</td></tr>
-        <tr><td><strong>Preço por página excedente (colorida)</strong></td><td>${m.surplusColor !== null ? `R$ ${m.surplusColor.toFixed(4).replace('.', ',')}/página` : `R$ ${m.surplusMono.toFixed(4).replace('.', ',')}/página, igual ao da monocromática`}</td></tr>
+        <tr><td><strong>Franquia mensal total</strong></td><td>${m.totalFranchise > 0 ? `${m.totalFranchise.toLocaleString('pt-BR')} páginas/mês` : 'Sem franquia (somente aluguel)'}</td></tr>
+        <tr><td><strong>Preço por página excedente (monocromática)</strong></td><td>${surplusMonoText}</td></tr>
+        <tr><td><strong>Preço por página excedente (colorida)</strong></td><td>${surplusColorText}</td></tr>
         <tr><td><strong>Documento de fechamento</strong></td><td>${contract.billingDocumentType === 'nfse' ? 'NFS-e de locação' : 'Fatura de locação'}</td></tr>
-        <tr><td><strong>Prazo de atendimento técnico</strong></td><td>Até ${slaHours} horas úteis após abertura do chamado</td></tr>
+        ${contract.dueDay ? `<tr><td><strong>Vencimento da fatura</strong></td><td>Dia ${contract.dueDay} de cada mês</td></tr>` : ''}
+        <tr><td><strong>Prazo de atendimento técnico</strong></td><td>${slaText}</td></tr>
         <tr><td><strong>Prazo do contrato</strong></td><td>${m.durationLabel}</td></tr>
-        <tr><td><strong>Multa por rescisão antecipada</strong></td><td>${getPenaltyDescription(contract)}</td></tr>
-        <tr><td><strong>Reajuste anual</strong></td><td>${adjustmentIndex} acumulado dos 12 meses anteriores</td></tr>
+        <tr><td><strong>Multa por rescisão antecipada</strong></td><td>${penaltyHtml}</td></tr>
+        <tr><td><strong>Reajuste anual</strong></td><td>${adjustmentText}</td></tr>
       </tbody>
     </table>
 
@@ -492,7 +650,7 @@ export function generateContractHTML(
       <div class="sig-box">
         <div class="sig-title">LOCATÁRIA</div>
         <div>${clientName}</div>
-        <div class="sig-meta">CNPJ/CPF: ${clientDoc}</div>
+        <div class="sig-meta">${clientDocLabel}: ${clientDoc}</div>
       </div>
     </div>
 
@@ -512,8 +670,8 @@ export function generateProposalHTML(
 ): string {
   const m = resolveContractMetrics(contract, allEquipments)
   const clientName = company?.name || contract.customerName || 'Cliente'
-  const clientDoc = company?.cnpj || '—'
-  const slaHours = contract.slaHours || company?.slaHours || 48
+  const clientDoc = cleanDocument(company?.cnpj) || 'Não informado'
+  const slaLabel = contract.slaHours ? `Até ${contract.slaHours} horas úteis` : '[A DEFINIR]'
 
   const equipmentRows =
     m.linkedEquipments.length > 0
@@ -542,7 +700,7 @@ export function generateProposalHTML(
     <h3>Condições Gerais da Proposta</h3>
     <p>• Validade desta proposta comercial: 15 (quinze) dias corridos a partir de ${getTodayPtBr()}.</p>
     <p>• Prazo contratual previsto: ${m.durationLabel}.</p>
-    <p>• Reajuste anual: ${contract.adjustmentIndex || 'IGPM-FGV'}.</p>
+    <p>• Reajuste anual: ${contract.adjustmentIndex || '[A DEFINIR]'}.</p>
     <p>• Rescisão antecipada: ${getPenaltyDescription(contract)}.</p>
   `
       : ''
@@ -557,7 +715,7 @@ export function generateProposalHTML(
 <body>
   <div class="doc-header">
     <div class="brand-box">
-      <div class="brand-badge">R</div>
+      ${ROTTA_LOGO_SVG}
       <div>
         <p class="brand-name">${ROTTA_INFO.name}</p>
         <p class="brand-sub">Outsourcing de Impressão & Soluções Corporativas • CNPJ: ${ROTTA_INFO.cnpj}</p>
@@ -585,10 +743,10 @@ export function generateProposalHTML(
     <thead><tr><th>Descrição</th><th>Condição</th></tr></thead>
     <tbody>
       <tr><td><strong>Mensalidade</strong></td><td><strong>${formatBRL(contract.monthlyValue)} / mês</strong></td></tr>
-      <tr><td><strong>Franquia Mensal</strong></td><td>${m.totalFranchise > 0 ? `${m.totalFranchise.toLocaleString('pt-BR')} páginas (${m.isShared ? 'compartilhada' : 'individual'})` : 'Sob consulta'}</td></tr>
-      <tr><td><strong>Página Excedente P&B</strong></td><td>R$ ${m.surplusMono.toFixed(4).replace('.', ',')}</td></tr>
-      <tr><td><strong>Página Excedente Cor</strong></td><td>${m.surplusColor !== null ? `R$ ${m.surplusColor.toFixed(4).replace('.', ',')}` : 'Mesmo valor da monocromática'}</td></tr>
-      <tr><td><strong>Atendimento Técnico (SLA)</strong></td><td>Até ${slaHours} horas úteis</td></tr>
+      <tr><td><strong>Franquia Mensal</strong></td><td>${m.totalFranchise > 0 ? `${m.totalFranchise.toLocaleString('pt-BR')} páginas (${m.isShared ? 'compartilhada' : 'individual'})` : 'Sem franquia (somente aluguel)'}</td></tr>
+      <tr><td><strong>Página Excedente P&B</strong></td><td>${m.surplusMono !== null ? `R$ ${m.surplusMono.toFixed(4).replace('.', ',')}` : 'Não aplicável'}</td></tr>
+      <tr><td><strong>Página Excedente Cor</strong></td><td>${m.surplusColor !== null ? `R$ ${m.surplusColor.toFixed(4).replace('.', ',')}` : m.surplusMono !== null ? 'Mesmo valor da monocromática' : 'Não aplicável'}</td></tr>
+      <tr><td><strong>Atendimento Técnico (SLA)</strong></td><td>${slaLabel}</td></tr>
     </tbody>
   </table>
 

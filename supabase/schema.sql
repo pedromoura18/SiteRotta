@@ -11,25 +11,37 @@ CREATE TABLE IF NOT EXISTS public.empresas (
     id TEXT PRIMARY KEY,
     razao_social TEXT NOT NULL,
     nome_fantasia TEXT,
-    cnpj_cpf TEXT UNIQUE NOT NULL,
+    cnpj_cpf TEXT,
     numero_contrato TEXT,
     plano TEXT DEFAULT 'Outsourcing Corporativo + Manutenção & Suprimentos',
     contato_responsavel TEXT,
     email TEXT,
     telefone TEXT,
     endereco TEXT,
+    bairro TEXT,
+    cep TEXT,
+    inscricao_estadual TEXT,
     cidade TEXT DEFAULT 'Francisco Beltrão',
     estado TEXT DEFAULT 'PR',
     gerente_conta TEXT DEFAULT 'Douglas Rotta',
-    sla_horas INTEGER DEFAULT 4,
+    sla_horas INTEGER DEFAULT 48,
     valor_mensal NUMERIC(12, 2) DEFAULT 0.00,
     origem_dados TEXT DEFAULT 'manual', -- 'printwayy' ou 'manual'
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Adiciona coluna origem_dados caso a tabela já existisse antes
+-- Migrações seguras caso a tabela empresas já existisse antes
 ALTER TABLE public.empresas ADD COLUMN IF NOT EXISTS origem_dados TEXT DEFAULT 'manual';
+ALTER TABLE public.empresas ADD COLUMN IF NOT EXISTS bairro TEXT;
+ALTER TABLE public.empresas ADD COLUMN IF NOT EXISTS cep TEXT;
+ALTER TABLE public.empresas ADD COLUMN IF NOT EXISTS inscricao_estadual TEXT;
+ALTER TABLE public.empresas ALTER COLUMN sla_horas SET DEFAULT 48;
+ALTER TABLE public.empresas ALTER COLUMN cnpj_cpf DROP NOT NULL;
+ALTER TABLE public.empresas DROP CONSTRAINT IF EXISTS empresas_cnpj_cpf_key;
+-- Limpa placeholders legados SEM-DOC-... gravados anteriormente
+UPDATE public.empresas SET cnpj_cpf = NULL WHERE cnpj_cpf LIKE 'SEM-DOC-%';
+UPDATE public.empresas SET sla_horas = 48 WHERE sla_horas = 4;
 
 -- 2. TABELA DE EQUIPAMENTOS / PARQUE DE IMPRESSORAS
 CREATE TABLE IF NOT EXISTS public.equipamentos (
@@ -157,6 +169,45 @@ CREATE TABLE IF NOT EXISTS public.alertas_telemetria (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- 9. TABELA OFICIAL DE CONTRATOS DE LOCAÇÃO (FONTE JURÍDICA & COMERCIAL)
+CREATE TABLE IF NOT EXISTS public.contratos (
+    id TEXT PRIMARY KEY,
+    empresa_id TEXT NOT NULL REFERENCES public.empresas(id) ON DELETE CASCADE,
+    cliente_nome TEXT NOT NULL,
+    numero_contrato TEXT, -- ex: '006/2026', '013/2026'
+    tipo_contrato TEXT DEFAULT 'impressoras', -- 'impressoras', 'equipamentos', 'servicos'
+    identificacao TEXT, -- identificação PrintWayy (ex: 'FRANCISCO BELTRAO', 'filial')
+    dia_faturamento INTEGER DEFAULT 1,
+    dia_leitura INTEGER,
+    dia_vencimento INTEGER,
+    prazo_meses INTEGER,
+    mes_inicio TEXT, -- 'YYYY-MM'
+    mes_termino TEXT, -- 'YYYY-MM' ou NULL
+    data_inicio TEXT, -- 'YYYY-MM-DD' exata
+    data_termino TEXT, -- 'YYYY-MM-DD' exata ou NULL
+    modelo_franquia TEXT, -- 'compartilhada' ou 'individual'
+    franquia_total INTEGER DEFAULT 0,
+    excedente_mono NUMERIC(10, 4),
+    excedente_cor NUMERIC(10, 4),
+    documento_fechamento TEXT DEFAULT 'fatura', -- 'fatura' ou 'nfse'
+    pedido_compra TEXT,
+    multa_tipo TEXT, -- 'multiplo', 'aviso_previo', 'valor_fixo', 'decrescente', 'sem_multa'
+    multa_valor NUMERIC(12, 2),
+    sla_horas INTEGER DEFAULT 48,
+    indice_reajuste TEXT DEFAULT 'IGPM-FGV',
+    status TEXT DEFAULT 'ativo', -- 'ativo', 'renovado', 'encerrado'
+    qtd_impressoras INTEGER DEFAULT 0,
+    valor_mensal NUMERIC(12, 2) DEFAULT 0.00,
+    regras_custo JSONB DEFAULT '[]'::jsonb,
+    impressoras JSONB DEFAULT '[]'::jsonb,
+    emails_relatorio JSONB DEFAULT '[]'::jsonb,
+    historico_alteracoes JSONB DEFAULT '[]'::jsonb,
+    editado_manualmente BOOLEAN DEFAULT FALSE,
+    origem_dados TEXT DEFAULT 'printwayy', -- 'printwayy', 'manual', 'imported'
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- =============================================================================
 -- PERMISSÕES EXPLÍCITAS (CORRIGE ERRO 42501: permission denied for table)
 -- =============================================================================
@@ -170,6 +221,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE O
 -- =============================================================================
 
 ALTER TABLE public.empresas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.contratos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.equipamentos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.chamados ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pedidos_suprimento ENABLE ROW LEVEL SECURITY;
@@ -180,6 +232,9 @@ ALTER TABLE public.alertas_telemetria ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Acesso público empresas" ON public.empresas;
 CREATE POLICY "Acesso público empresas" ON public.empresas FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Acesso público contratos" ON public.contratos;
+CREATE POLICY "Acesso público contratos" ON public.contratos FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Acesso público equipamentos" ON public.equipamentos;
 CREATE POLICY "Acesso público equipamentos" ON public.equipamentos FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);

@@ -45,6 +45,8 @@ import {
 import {
   getCompanies,
   saveAllCompanies,
+  getContracts,
+  saveAllContracts,
   getEquipments,
   saveAllEquipments,
   getTickets,
@@ -146,10 +148,12 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
   const isSyncingRef = useRef(false)
   const companiesRef = useRef(companies)
   const contractsRef = useRef(contracts)
+  const equipmentsRef = useRef(equipments)
   const lastSyncMsRef = useRef<number>(printwayyStats?.syncedAtMs || 0)
 
   companiesRef.current = companies
   contractsRef.current = contracts
+  equipmentsRef.current = equipments
 
   const handleToggleAutoSync = (enabled: boolean) => {
     setAutoSyncEnabled(enabled)
@@ -170,20 +174,33 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
     let isMounted = true
     async function loadCloudData() {
       try {
-        const [cloudComps, cloudEqs, cloudTkts, cloudSups, cloudInvs, cloudCnts, cloudAlerts] =
-          await Promise.all([
-            getCompanies(),
-            getEquipments(),
-            getTickets(),
-            getSupplies(),
-            getInvoices(),
-            getCounters(),
-            getTelemetryAlerts(),
-          ])
+        const [
+          cloudComps,
+          cloudContracts,
+          cloudEqs,
+          cloudTkts,
+          cloudSups,
+          cloudInvs,
+          cloudCnts,
+          cloudAlerts,
+        ] = await Promise.all([
+          getCompanies(),
+          getContracts(),
+          getEquipments(),
+          getTickets(),
+          getSupplies(),
+          getInvoices(),
+          getCounters(),
+          getTelemetryAlerts(),
+        ])
         if (isMounted) {
           if (cloudComps && cloudComps.length > 0) {
             setCompanies(cloudComps)
             saveAllClientCompanies(cloudComps)
+          }
+          if (cloudContracts && cloudContracts.length > 0) {
+            setContracts(cloudContracts)
+            saveClientContracts(cloudContracts)
           }
           if (cloudEqs && cloudEqs.length > 0) {
             setEquipments(cloudEqs)
@@ -234,18 +251,72 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
         if (!silent) setSyncProgress(progress)
       })
 
-      // Mantém clientes e contratos criados manualmente no portal que não existem no PrintWayy
+      // SMART MERGE DE CLIENTES: nunca apaga clientes manuais/importados nem sobrescreve dados enriquecidos (contato, tel, bairro, CEP, IE, CNPJ preenchido manualmente)
+      const existingCompMap = new Map(companiesRef.current.map((c) => [c.id, c]))
       const pwCompanyIds = new Set(result.companies.map((c) => c.id))
-      const manualCompanies = companiesRef.current.filter(
-        (c) => c.id.startsWith('cli-') && !pwCompanyIds.has(c.id)
-      )
-      const mergedCompanies = [...manualCompanies, ...result.companies]
+      const extraLocalCompanies = companiesRef.current.filter((c) => !pwCompanyIds.has(c.id))
+      const mergedPwCompanies = result.companies.map((pwComp) => {
+        const prev = existingCompMap.get(pwComp.id)
+        if (!prev) return pwComp
+        return {
+          ...pwComp,
+          cnpj: pwComp.cnpj || prev.cnpj || '',
+          contactPerson: prev.contactPerson || pwComp.contactPerson || '',
+          phone: prev.phone || pwComp.phone || '',
+          email: prev.email || pwComp.email || '',
+          address: prev.address || pwComp.address || '',
+          neighborhood: prev.neighborhood || pwComp.neighborhood || '',
+          zipCode: prev.zipCode || pwComp.zipCode || '',
+          stateRegistration: prev.stateRegistration || pwComp.stateRegistration || '',
+          slaHours: prev.slaHours && prev.slaHours !== 4 ? prev.slaHours : pwComp.slaHours,
+          contractNumber: prev.contractNumber && prev.contractNumber !== '—' ? prev.contractNumber : pwComp.contractNumber,
+        }
+      })
+      const mergedCompanies = [...extraLocalCompanies, ...mergedPwCompanies]
 
+      // SMART MERGE DE CONTRATOS: preserva 100% dos campos jurídicos/comerciais (número, datas exatas, multa, SLA, reajuste, histórico, pedido de compra) contra sobrescrita do PrintWayy
+      const existingContractMap = new Map(contractsRef.current.map((ct) => [ct.id, ct]))
       const pwContractIds = new Set(result.contracts.map((ct) => ct.id))
-      const manualContracts = contractsRef.current.filter(
-        (ct) => ct.id.startsWith('ctr-') && !pwContractIds.has(ct.id)
+      const extraLocalContracts = contractsRef.current.filter((ct) => !pwContractIds.has(ct.id))
+      const mergedPwContracts = result.contracts.map((pwCt) => {
+        const prev = existingContractMap.get(pwCt.id)
+        if (!prev) return pwCt
+        return {
+          ...pwCt,
+          contractNumber: prev.contractNumber || pwCt.contractNumber,
+          contractType: prev.contractType || pwCt.contractType,
+          readingDay: prev.readingDay ?? pwCt.readingDay,
+          dueDay: prev.dueDay ?? pwCt.dueDay,
+          durationMonths: prev.durationMonths ?? pwCt.durationMonths,
+          startDate: prev.startDate || pwCt.startDate,
+          endDate: prev.endDate !== undefined ? prev.endDate : pwCt.endDate,
+          startMonth: prev.manuallyEdited ? prev.startMonth : pwCt.startMonth || prev.startMonth,
+          endMonth: prev.manuallyEdited ? prev.endMonth : prev.endDate ? prev.endDate.slice(0, 7) : pwCt.endMonth,
+          franchiseModel: prev.franchiseModel || pwCt.franchiseModel,
+          franchiseTotal: prev.franchiseTotal ?? pwCt.franchiseTotal,
+          surplusMono: prev.surplusMono ?? pwCt.surplusMono,
+          surplusColor: prev.surplusColor !== undefined ? prev.surplusColor : pwCt.surplusColor,
+          billingDocumentType: prev.billingDocumentType || pwCt.billingDocumentType,
+          purchaseOrderNumber: prev.purchaseOrderNumber || pwCt.purchaseOrderNumber,
+          penaltyType: prev.penaltyType || pwCt.penaltyType,
+          penaltyValue: prev.penaltyValue ?? pwCt.penaltyValue,
+          slaHours: prev.slaHours ?? pwCt.slaHours,
+          adjustmentIndex: prev.adjustmentIndex || pwCt.adjustmentIndex,
+          status: prev.status || pwCt.status,
+          monthlyValue: prev.manuallyEdited ? prev.monthlyValue : pwCt.monthlyValue,
+          changeHistory: prev.changeHistory || pwCt.changeHistory,
+          manuallyEdited: prev.manuallyEdited,
+          sourceOrigin: prev.sourceOrigin || pwCt.sourceOrigin,
+        }
+      })
+      const mergedContracts = [...extraLocalContracts, ...mergedPwContracts]
+
+      // Preserva equipamentos adicionados manualmente fora do PrintWayy
+      const pwEqIds = new Set(result.equipments.map((e) => e.id))
+      const manualEquipments = equipmentsRef.current.filter(
+        (e) => (e.id.startsWith('eq-ctr-') || e.id.startsWith('eq-imp-')) && !pwEqIds.has(e.id)
       )
-      const mergedContracts = [...manualContracts, ...result.contracts]
+      const mergedEquipments = [...manualEquipments, ...result.equipments]
 
       setCompanies(mergedCompanies)
       saveAllClientCompanies(mergedCompanies)
@@ -253,8 +324,8 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
       setContracts(mergedContracts)
       saveClientContracts(mergedContracts)
 
-      setEquipments(result.equipments)
-      saveClientEquipments(result.equipments)
+      setEquipments(mergedEquipments)
+      saveClientEquipments(mergedEquipments)
 
       if (result.invoices.length > 0) {
         setInvoices(result.invoices)
@@ -276,6 +347,8 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
       const supaRes = await persistPrintWayySyncToSupabase({
         ...result,
         companies: mergedCompanies,
+        contracts: mergedContracts,
+        equipments: mergedEquipments,
       })
 
       if (!silent) {
@@ -571,6 +644,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
           onUpdateContracts={(newContracts: ClientContract[]) => {
             setContracts(newContracts)
             saveClientContracts(newContracts)
+            saveAllContracts(newContracts).catch((e) => console.warn(e))
           }}
           onUpdateEquipments={(newEqs: ClientEquipment[]) => {
             setEquipments(newEqs)

@@ -86,23 +86,27 @@ export default async function handler(req, res) {
 
     const nowIso = new Date().toISOString()
 
-    // 1. Empresas (deduplicando CNPJ para respeitar UNIQUE)
-    const seenDocs = new Set()
-    const companyRows = customers.map((c, idx) => {
+    // 1. Empresas: busca existentes no Supabase para NUNCA sobrescrever dados corrigidos manualmente
+    const existingRes = await fetch(`${SUPABASE_URL}/rest/v1/empresas?select=id`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+    })
+    const existingList = existingRes.ok ? await existingRes.json() : []
+    const existingIds = new Set(Array.isArray(existingList) ? existingList.map((e) => e.id) : [])
+
+    // Insere apenas clientes novos descobertos no PrintWayy (sem inventar SEM-DOC)
+    const newCustomers = customers.filter((c) => !existingIds.has(c.id))
+    const companyRows = newCustomers.map((c) => {
       const loc = c.locations?.[0]
-      let doc = (c.cnpj || loc?.cnpj || c.cpf || loc?.cpf || '').trim()
-      if (!doc || seenDocs.has(doc)) {
-        doc = doc ? `${doc} (#${idx + 1})` : `SEM-DOC-${c.id.slice(0, 8)}`
-      }
-      seenDocs.add(doc)
+      const doc = (c.cnpj || loc?.cnpj || c.cpf || loc?.cpf || '').trim() || null
       return {
         id: c.id,
         razao_social: (loc?.businessName || c.name || 'Cliente Rotta').trim(),
         nome_fantasia: (c.name || '').trim(),
         cnpj_cpf: doc,
-        cidade: loc?.address?.city || 'Francisco Beltrão',
-        estado: loc?.address?.state || 'PR',
+        cidade: loc?.address?.city || '',
+        estado: loc?.address?.state || '',
         gerente_conta: 'Douglas Rotta',
+        sla_horas: 48,
         origem_dados: 'printwayy',
         updated_at: nowIso,
       }
@@ -127,7 +131,7 @@ export default async function handler(req, res) {
         const blackSup = pSups.find((s) => (s.color || '').toLowerCase() === 'black')
         const tonerBlack = typeof blackSup?.level?.percentageValue === 'number' && blackSup.level.percentageValue >= 0
           ? blackSup.level.percentageValue
-          : 0
+          : -1
         return {
           id: p.id,
           empresa_id: p.customer.id,

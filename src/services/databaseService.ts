@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from './supabaseClient'
 import type {
   ClientCompany,
+  ClientContract,
   ClientEquipment,
   ClientTicket,
   SupplyOrder,
@@ -13,6 +14,7 @@ import type {
 } from '../types/clientPortal'
 import {
   getAllClientCompanies,
+  getClientContracts,
   getClientEquipments,
   getClientTickets,
   getClientSupplies,
@@ -68,35 +70,61 @@ export async function checkSupabaseHealth(): Promise<{
   }
 }
 
-// Garante unicidade do campo cnpj_cpf no batch upsert (caso duas filiais compartilhem CNPJ ou estejam sem doc)
-function normalizeCompaniesForUpsert(companies: ClientCompany[], origin: 'printwayy' | 'manual' = 'manual') {
+// Sanitiza qualquer placeholder legado (SEM-DOC-... ou (#N)) para nunca poluir UI ou contratos
+export function sanitizeDocument(raw?: string | null): string {
+  const s = (raw || '').trim()
+  if (!s || /^SEM-DOC-/i.test(s)) return ''
+  return s.replace(/\s*\(#\d+\)\s*$/, '').trim()
+}
+
+function buildCompanyRecordsForUpsert(
+  companies: ClientCompany[],
+  origin: 'printwayy' | 'manual' = 'manual',
+  options: { includeExtendedAddress?: boolean; legacyUniqueDocFallback?: boolean } = {
+    includeExtendedAddress: true,
+    legacyUniqueDocFallback: false,
+  }
+) {
   const seenDocs = new Set<string>()
   return companies.map((c, idx) => {
-    let doc = (c.cnpj || '').trim()
-    if (!doc || seenDocs.has(doc)) {
-      doc = doc ? `${doc} (#${idx + 1})` : `SEM-DOC-${c.id.slice(0, 8)}`
-    }
-    seenDocs.add(doc)
+    const cleanDoc = sanitizeDocument(c.cnpj)
+    let docValue: string | null = cleanDoc || null
 
-    return {
+    // Apenas se o banco legado ainda exigir NOT NULL / UNIQUE antes de rodar o SQL atualizado
+    if (options.legacyUniqueDocFallback) {
+      if (!docValue || seenDocs.has(docValue)) {
+        docValue = docValue ? `${docValue} (#${idx + 1})` : `SEM-DOC-${c.id.slice(0, 8)}`
+      }
+      seenDocs.add(docValue)
+    }
+
+    const base: Record<string, unknown> = {
       id: c.id,
       razao_social: c.name,
       nome_fantasia: c.tradeName,
-      cnpj_cpf: doc,
-      numero_contrato: c.contractNumber,
-      plano: c.plan,
-      contato_responsavel: c.contactPerson,
-      email: c.email || '',
-      telefone: c.phone || '',
-      endereco: c.address || '',
-      cidade: c.city || 'Francisco Beltrão',
-      estado: c.state || 'PR',
+      cnpj_cpf: docValue,
+      numero_contrato: c.contractNumber || null,
+      plano: c.plan || '',
+      contato_responsavel: (c.contactPerson || '').trim(),
+      email: (c.email || '').trim(),
+      telefone: (c.phone || '').trim(),
+      endereco: (c.address || '').trim(),
+      cidade: c.city || '',
+      estado: c.state || '',
       gerente_conta: c.accountManager || 'Douglas Rotta',
-      sla_horas: c.slaHours || 4,
+      sla_horas: c.slaHours && c.slaHours !== 4 ? c.slaHours : 48,
       valor_mensal: Number(c.monthlyContractValue) || 0,
       origem_dados: origin,
       updated_at: new Date().toISOString(),
     }
+
+    if (options.includeExtendedAddress) {
+      base.bairro = (c.neighborhood || '').trim() || null
+      base.cep = (c.zipCode || '').trim() || null
+      base.inscricao_estadual = (c.stateRegistration || '').trim() || null
+    }
+
+    return base
   })
 }
 
@@ -117,25 +145,33 @@ export async function getCompanies(): Promise<ClientCompany[]> {
       return getAllClientCompanies()
     }
 
-    return data.map((row) => ({
-      id: row.id,
-      name: row.razao_social,
-      tradeName: row.nome_fantasia || row.razao_social,
-      cnpj: row.cnpj_cpf,
-      contractNumber: row.numero_contrato || 'ROT-2026-0001',
-      plan: row.plano || 'Outsourcing Corporativo + Manutenção & Suprimentos',
-      contactPerson: row.contato_responsavel || 'Responsável',
-      email: row.email || '',
-      phone: row.telefone || '',
-      address: row.endereco || '',
-      city: row.cidade || 'Francisco Beltrão',
-      state: row.estado || 'PR',
-      accountManager: row.gerente_conta || 'Douglas Rotta',
-      managerPhone: '(46) 98803-7656',
-      slaHours: Number(row.sla_horas) || 4,
-      totalPrinters: 0,
-      monthlyContractValue: Number(row.valor_mensal) || 0,
-    }))
+    return data.map((row) => {
+      const rawContact = (row.contato_responsavel || '').trim()
+      const cleanContact = rawContact.toLowerCase() === 'responsável' ? '' : rawContact
+      const rawSla = Number(row.sla_horas)
+      return {
+        id: row.id,
+        name: row.razao_social,
+        tradeName: row.nome_fantasia || row.razao_social,
+        cnpj: sanitizeDocument(row.cnpj_cpf),
+        contractNumber: row.numero_contrato || '—',
+        plan: row.plano || '',
+        contactPerson: cleanContact,
+        email: row.email || '',
+        phone: row.telefone || '',
+        address: row.endereco || '',
+        neighborhood: row.bairro || '',
+        zipCode: row.cep || '',
+        stateRegistration: row.inscricao_estadual || '',
+        city: row.cidade || '',
+        state: row.estado || '',
+        accountManager: row.gerente_conta || 'Douglas Rotta',
+        managerPhone: '(46) 98803-7656',
+        slaHours: rawSla && rawSla !== 4 ? rawSla : 48,
+        totalPrinters: 0,
+        monthlyContractValue: Number(row.valor_mensal) || 0,
+      }
+    })
   } catch (err) {
     console.warn('Fallback para dados locais de empresas:', err)
     return getAllClientCompanies()
@@ -143,16 +179,8 @@ export async function getCompanies(): Promise<ClientCompany[]> {
 }
 
 export async function saveCompany(company: ClientCompany): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false
-
-  try {
-    const [record] = normalizeCompaniesForUpsert([company], 'manual')
-    const { error } = await supabase.from('empresas').upsert(record, { onConflict: 'id' })
-    return !error
-  } catch (err) {
-    console.warn('Erro ao salvar empresa no Supabase:', err)
-    return false
-  }
+  const res = await saveAllCompanies([company], 'manual')
+  return res.ok
 }
 
 export async function updateCompanyEmail(companyId: string, email: string): Promise<boolean> {
@@ -173,17 +201,168 @@ export async function saveAllCompanies(
   origin: 'printwayy' | 'manual' = 'manual'
 ): Promise<{ ok: boolean; error?: string }> {
   if (!isSupabaseConfigured()) return { ok: false, error: 'Supabase não configurado' }
+  if (companies.length === 0) return { ok: true }
 
   try {
-    const records = normalizeCompaniesForUpsert(companies, origin)
-    const { error } = await supabase.from('empresas').upsert(records, { onConflict: 'id' })
+    // Tentativa 1: schema completo atualizado (bairro, cep, inscricao_estadual e cnpj_cpf nullable)
+    const fullRecords = buildCompanyRecordsForUpsert(companies, origin, {
+      includeExtendedAddress: true,
+      legacyUniqueDocFallback: false,
+    })
+    const { error } = await supabase.from('empresas').upsert(fullRecords, { onConflict: 'id' })
+    if (!error) return { ok: true }
+
+    // Tentativa 2: fallback automático caso o SQL de migração ainda não tenha sido executado no Supabase
+    const isSchemaLag =
+      error.code === 'PGRST204' ||
+      error.code === '23502' ||
+      error.code === '23505' ||
+      /column|null value|unique constraint/i.test(error.message)
+
+    if (isSchemaLag) {
+      const legacyRecords = buildCompanyRecordsForUpsert(companies, origin, {
+        includeExtendedAddress: false,
+        legacyUniqueDocFallback: true,
+      })
+      const retry = await supabase.from('empresas').upsert(legacyRecords, { onConflict: 'id' })
+      if (!retry.error) return { ok: true }
+      return { ok: false, error: retry.error.message }
+    }
+
+    console.warn('Erro ao salvar lote de empresas no Supabase:', error)
+    return { ok: false, error: error.message }
+  } catch (err) {
+    console.warn('Erro ao salvar lote de empresas no Supabase:', err)
+    return { ok: false, error: err instanceof Error ? err.message : 'Erro desconhecido' }
+  }
+}
+
+// ─── CONTRATOS DE LOCAÇÃO (PERSISTÊNCIA OFICIAL EM NUVEM) ───
+
+function mapContractRowToClientContract(row: Record<string, any>): ClientContract {
+  return {
+    id: row.id,
+    customerId: row.empresa_id,
+    customerName: row.cliente_nome || '',
+    contractNumber: row.numero_contrato || undefined,
+    contractType: (row.tipo_contrato as ClientContract['contractType']) || 'impressoras',
+    identification: row.identificacao || row.numero_contrato || 'Principal',
+    billingStartDay: Number(row.dia_faturamento) || 1,
+    readingDay: row.dia_leitura !== null && row.dia_leitura !== undefined ? Number(row.dia_leitura) : undefined,
+    dueDay: row.dia_vencimento !== null && row.dia_vencimento !== undefined ? Number(row.dia_vencimento) : undefined,
+    durationMonths: row.prazo_meses !== null && row.prazo_meses !== undefined ? Number(row.prazo_meses) : undefined,
+    startMonth: row.mes_inicio || (row.data_inicio ? String(row.data_inicio).slice(0, 7) : ''),
+    endMonth: row.mes_termino ?? (row.data_termino ? String(row.data_termino).slice(0, 7) : null),
+    startDate: row.data_inicio || undefined,
+    endDate: row.data_termino ?? null,
+    franchiseModel: (row.modelo_franquia as ClientContract['franchiseModel']) || undefined,
+    franchiseTotal:
+      row.franquia_total !== null && row.franquia_total !== undefined ? Number(row.franquia_total) : undefined,
+    surplusMono:
+      row.excedente_mono !== null && row.excedente_mono !== undefined ? Number(row.excedente_mono) : undefined,
+    surplusColor:
+      row.excedente_cor !== null && row.excedente_cor !== undefined ? Number(row.excedente_cor) : null,
+    billingDocumentType: (row.documento_fechamento as ClientContract['billingDocumentType']) || 'fatura',
+    purchaseOrderNumber: row.pedido_compra || undefined,
+    penaltyType: (row.multa_tipo as ClientContract['penaltyType']) || undefined,
+    penaltyValue:
+      row.multa_valor !== null && row.multa_valor !== undefined ? Number(row.multa_valor) : undefined,
+    slaHours: row.sla_horas !== null && row.sla_horas !== undefined ? Number(row.sla_horas) : undefined,
+    adjustmentIndex: (row.indice_reajuste as ClientContract['adjustmentIndex']) || undefined,
+    status: (row.status as ClientContract['status']) || 'ativo',
+    numberOfPrinters: Number(row.qtd_impressoras) || 0,
+    monthlyValue: Number(row.valor_mensal) || 0,
+    costs: Array.isArray(row.regras_custo) ? row.regras_custo : [],
+    printers: Array.isArray(row.impressoras) ? row.impressoras : [],
+    reportEmails: Array.isArray(row.emails_relatorio) ? row.emails_relatorio : [],
+    changeHistory: Array.isArray(row.historico_alteracoes) ? row.historico_alteracoes : [],
+    manuallyEdited: Boolean(row.editado_manualmente),
+    sourceOrigin: (row.origem_dados as ClientContract['sourceOrigin']) || 'printwayy',
+  }
+}
+
+function mapClientContractToRow(ct: ClientContract) {
+  return {
+    id: ct.id,
+    empresa_id: ct.customerId,
+    cliente_nome: ct.customerName,
+    numero_contrato: ct.contractNumber || null,
+    tipo_contrato: ct.contractType || 'impressoras',
+    identificacao: ct.identification || null,
+    dia_faturamento: Number(ct.billingStartDay) || 1,
+    dia_leitura: ct.readingDay ?? null,
+    dia_vencimento: ct.dueDay ?? null,
+    prazo_meses: ct.durationMonths ?? null,
+    mes_inicio: ct.startMonth || (ct.startDate ? ct.startDate.slice(0, 7) : null),
+    mes_termino: ct.endMonth ?? (ct.endDate ? ct.endDate.slice(0, 7) : null),
+    data_inicio: ct.startDate || null,
+    data_termino: ct.endDate ?? null,
+    modelo_franquia: ct.franchiseModel || null,
+    franquia_total: ct.franchiseTotal ?? null,
+    excedente_mono: ct.surplusMono ?? null,
+    excedente_cor: ct.surplusColor ?? null,
+    documento_fechamento: ct.billingDocumentType || 'fatura',
+    pedido_compra: ct.purchaseOrderNumber || null,
+    multa_tipo: ct.penaltyType || null,
+    multa_valor: ct.penaltyValue ?? null,
+    sla_horas: ct.slaHours ?? null,
+    indice_reajuste: ct.adjustmentIndex || null,
+    status: ct.status || 'ativo',
+    qtd_impressoras: Number(ct.numberOfPrinters) || ct.printers.length || 0,
+    valor_mensal: Math.round((Number(ct.monthlyValue) || 0) * 100) / 100,
+    regras_custo: ct.costs || [],
+    impressoras: ct.printers || [],
+    emails_relatorio: ct.reportEmails || [],
+    historico_alteracoes: ct.changeHistory || [],
+    editado_manualmente: Boolean(ct.manuallyEdited),
+    origem_dados: ct.sourceOrigin || (ct.id.startsWith('ctr-') ? 'manual' : 'printwayy'),
+    updated_at: new Date().toISOString(),
+  }
+}
+
+export async function getContracts(): Promise<ClientContract[]> {
+  if (!isSupabaseConfigured()) {
+    return getClientContracts()
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('contratos')
+      .select('*')
+      .order('cliente_nome', { ascending: true })
+
+    if (error || !data || data.length === 0) {
+      return getClientContracts()
+    }
+
+    return data.map(mapContractRowToClientContract)
+  } catch (err) {
+    console.warn('Fallback para dados locais de contratos:', err)
+    return getClientContracts()
+  }
+}
+
+export async function saveContract(contract: ClientContract): Promise<{ ok: boolean; error?: string }> {
+  return saveAllContracts([contract])
+}
+
+export async function saveAllContracts(contracts: ClientContract[]): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured()) return { ok: false, error: 'Supabase não configurado' }
+  const validContracts = contracts.filter((c) => Boolean(c.customerId))
+  if (validContracts.length === 0) return { ok: true }
+
+  try {
+    const records = validContracts.map(mapClientContractToRow)
+    const { error } = await supabase.from('contratos').upsert(records, { onConflict: 'id' })
     if (error) {
-      console.warn('Erro ao salvar lote de empresas no Supabase:', error)
+      // Se tabela ainda não foi criada no Supabase, não quebra o fluxo local
+      if (error.code === 'PGRST205') {
+        return { ok: false, error: 'Tabela public.contratos ainda não criada no Supabase.' }
+      }
       return { ok: false, error: error.message }
     }
     return { ok: true }
   } catch (err) {
-    console.warn('Erro ao salvar lote de empresas no Supabase:', err)
     return { ok: false, error: err instanceof Error ? err.message : 'Erro desconhecido' }
   }
 }
@@ -214,16 +393,18 @@ export async function getEquipments(): Promise<ClientEquipment[]> {
       type: row.tipo || 'multifuncional',
       serialNumber: row.numero_serie,
       assetTag: row.patrimonio,
-      department: row.departamento || 'Operacional',
-      installationDate: row.data_instalacao || '01/01/2026',
+      department: row.departamento || '—',
+      installationDate: row.data_instalacao || '—',
       status: row.status as 'operacional' | 'alerta' | 'manutencao',
       currentCounterMono: Number(row.contador_mono) || 0,
       currentCounterColor: row.contador_color ? Number(row.contador_color) : undefined,
-      tonerBlack: Number(row.toner_preto) ?? 80,
+      tonerBlack:
+        row.toner_preto !== null && row.toner_preto !== undefined ? Number(row.toner_preto) : -1,
       tonerCyan: row.toner_cyan !== null && row.toner_cyan !== undefined ? Number(row.toner_cyan) : undefined,
       tonerMagenta: row.toner_magenta !== null && row.toner_magenta !== undefined ? Number(row.toner_magenta) : undefined,
       tonerYellow: row.toner_yellow !== null && row.toner_yellow !== undefined ? Number(row.toner_yellow) : undefined,
-      drumLife: Number(row.vida_cilindro) || 90,
+      drumLife:
+        row.vida_cilindro !== null && row.vida_cilindro !== undefined ? Number(row.vida_cilindro) : -1,
       ipAddress: row.ip_rede || undefined,
       macAddress: row.mac_address || undefined,
       snmpStatus: (row.status_snmp as 'online' | 'offline' | 'warning') || 'online',
@@ -762,6 +943,7 @@ export async function saveTelemetryAlerts(alerts: TelemetryAlert[]): Promise<boo
 
 export async function persistPrintWayySyncToSupabase(payload: {
   companies: ClientCompany[]
+  contracts?: ClientContract[]
   equipments: ClientEquipment[]
   invoices: ClientInvoice[]
   counters: CounterReading[]
@@ -778,6 +960,9 @@ export async function persistPrintWayySyncToSupabase(payload: {
   }
 
   await Promise.all([
+    payload.contracts && payload.contracts.length > 0
+      ? saveAllContracts(payload.contracts)
+      : Promise.resolve({ ok: true }),
     saveAllInvoices(payload.invoices),
     saveAllCounters(payload.counters),
     saveTelemetryAlerts(payload.alerts),

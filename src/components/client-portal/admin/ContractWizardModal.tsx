@@ -282,6 +282,8 @@ export function ContractWizardModal({
         },
       ],
       printers: contractPrinters,
+      manuallyEdited: true,
+      sourceOrigin: 'manual',
     }
 
     onSaveContract(newContract, newlyCreatedEquipments)

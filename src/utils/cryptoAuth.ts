@@ -87,7 +87,7 @@ export async function generateSessionToken(payload: {
   const fullPayload = {
     sub: payload.userId,
     role: payload.role,
-    companyId: payload.companyId || 'cli-001',
+    companyId: payload.companyId || 'rotta-admin-context',
     iat,
     exp,
     iss: 'rotta-tecnologia-auth',

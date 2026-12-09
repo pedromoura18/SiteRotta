@@ -22,6 +22,7 @@ const FAKE_IDS = new Set([
   'cli-001',
   'cli-002',
   'cli-003',
+  'rotta-estoque-interno',
   'eq-1',
   'eq-2',
   'eq-3',
