@@ -17,11 +17,14 @@ import {
   Sparkles,
 } from 'lucide-react'
 import type { ClientCompany, ClientContract, ClientEquipment } from '../../../types/clientPortal'
+import { buildRottaEquipmentCatalog, type CatalogModelEntry } from '../../../utils/equipmentCatalog'
 
 interface WizardEquipmentDraft {
   uid: string
-  mode: 'nova' | 'estoque'
+  mode: 'catalogo' | 'nova'
   stockEquipmentId: string
+  selectedCatalogKey: string
+  fromStockBadge?: boolean
   technology: 'Laser' | 'Jato de Tinta'
   colorMode: 'monochrome' | 'colorful'
   brand: string
@@ -36,6 +39,7 @@ interface ContractWizardModalProps {
   onClose: () => void
   companies: ClientCompany[]
   equipments: ClientEquipment[]
+  contracts?: ClientContract[]
   existingContractsCount: number
   onSaveContract: (contract: ClientContract, newlyCreatedEquipments: ClientEquipment[]) => void
 }
@@ -73,6 +77,7 @@ export function ContractWizardModal({
   onClose,
   companies,
   equipments,
+  contracts = [],
   existingContractsCount,
   onSaveContract,
 }: ContractWizardModalProps) {
@@ -90,20 +95,22 @@ export function ContractWizardModal({
   const [dueDay, setDueDay] = useState('10')
   const [franchiseModel, setFranchiseModel] = useState<'compartilhada' | 'individual'>('individual')
 
-  // Etapa 2: Equipamentos
-  const stockEquipments = useMemo(
-    () => equipments.filter((e) => e.printwayyStatus === 'inDealer' || !e.companyId),
-    [equipments]
+  // Etapa 2: Equipamentos (Catálogo completo do parque Rotta + Unidades em Estoque)
+  const { stockUnits, catalogModels } = useMemo(
+    () => buildRottaEquipmentCatalog(equipments, contracts),
+    [equipments, contracts]
   )
+  const [eqSearch, setEqSearch] = useState('')
 
   const [eqDrafts, setEqDrafts] = useState<WizardEquipmentDraft[]>([
     {
       uid: 'draft-1',
-      mode: 'nova',
+      mode: 'catalogo',
       stockEquipmentId: '',
+      selectedCatalogKey: '',
       technology: 'Laser',
       colorMode: 'monochrome',
-      brand: 'Brother',
+      brand: '',
       model: '',
       serialNumber: '',
       assetTag: '',
@@ -148,17 +155,52 @@ export function ContractWizardModal({
       ...prev,
       {
         uid: `draft-${Date.now()}`,
-        mode: stockEquipments.length > 0 ? 'estoque' : 'nova',
+        mode: 'catalogo',
         stockEquipmentId: '',
+        selectedCatalogKey: '',
         technology: 'Laser',
         colorMode: 'monochrome',
-        brand: 'Brother',
+        brand: '',
         model: '',
         serialNumber: '',
         assetTag: '',
         franchise: 2000,
       },
     ])
+  }
+
+  const handleSelectStockUnit = (uid: string, eq: ClientEquipment) => {
+    updateDraft(uid, {
+      mode: 'catalogo',
+      stockEquipmentId: eq.id,
+      selectedCatalogKey: '',
+      fromStockBadge: true,
+      brand: eq.brand,
+      model: eq.model,
+      serialNumber: eq.serialNumber,
+      assetTag: eq.assetTag,
+      colorMode: eq.colorMode === 'colorful' ? 'colorful' : 'monochrome',
+    })
+  }
+
+  const handleSelectCatalogModel = (uid: string, entry: CatalogModelEntry) => {
+    // Se tiver unidade disponível no estoque desse modelo, já sugere a primeira unidade em estoque;
+    // se não tiver em estoque, seleciona o modelo sob encomenda sem bloquear o contrato!
+    const availableUnit = entry.stockUnits.find(
+      (u) => !eqDrafts.some((d) => d.uid !== uid && d.stockEquipmentId === u.id)
+    )
+    updateDraft(uid, {
+      mode: 'catalogo',
+      stockEquipmentId: availableUnit ? availableUnit.id : '',
+      selectedCatalogKey: entry.key,
+      fromStockBadge: Boolean(availableUnit),
+      brand: entry.brand,
+      model: entry.model,
+      colorMode: entry.colorMode,
+      technology: entry.technology,
+      serialNumber: availableUnit ? availableUnit.serialNumber : '',
+      assetTag: availableUnit ? availableUnit.assetTag : '',
+    })
   }
 
   const updateDraft = (uid: string, patch: Partial<WizardEquipmentDraft>) => {
@@ -184,7 +226,7 @@ export function ContractWizardModal({
     const newlyCreatedEquipments: ClientEquipment[] = []
     const contractPrinters = eqDrafts
       .map((d, idx) => {
-        if (d.mode === 'estoque' && d.stockEquipmentId) {
+        if (d.stockEquipmentId) {
           const found = equipments.find((e) => e.id === d.stockEquipmentId)
           if (found) {
             return {
@@ -213,8 +255,8 @@ export function ContractWizardModal({
             connectionType: 'Rede',
             printwayyStatus: 'countManual',
             contractName: finalIdent,
-            serialNumber: d.serialNumber.trim() || `SN-${Date.now().toString().slice(-6)}`,
-            assetTag: d.assetTag.trim() || `PAT-${Math.floor(1000 + Math.random() * 9000)}`,
+            serialNumber: d.serialNumber.trim() || 'A definir',
+            assetTag: d.assetTag.trim() || '-',
             department: 'Unidade Principal',
             installationDate: formatDateBr(startDate),
             status: 'operacional',
@@ -225,7 +267,7 @@ export function ContractWizardModal({
           })
           return {
             id: newEqId,
-            serialNumber: d.serialNumber.trim() || '—',
+            serialNumber: d.serialNumber.trim() || 'A definir',
             modelName: d.model.trim() || 'Equipamento Locado',
             manufacturerName: d.brand.trim() || 'Brother',
             assetTag: d.assetTag.trim() || '-',
@@ -589,54 +631,230 @@ export function ContractWizardModal({
                     )}
                   </div>
 
-                  {/* Cadastrar nova vs Usar do estoque */}
+                  {/* Escolher do Parque / Estoque Rotta vs Digitar modelo manualmente */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <button
                       type="button"
-                      onClick={() => updateDraft(draft.uid, { mode: 'nova', stockEquipmentId: '' })}
+                      onClick={() => updateDraft(draft.uid, { mode: 'catalogo' })}
+                      className={`text-left p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
+                        draft.mode === 'catalogo'
+                          ? 'border-[#3568FD] bg-white shadow-2xs'
+                          : 'border-slate-200 bg-white/60'
+                      }`}
+                    >
+                      <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                        <Box size={13} className="text-[#3568FD]" />
+                        <span>Modelos & Estoque Rotta</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          {stockUnits.length} em estoque
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-[#25174E] border border-indigo-200">
+                          {catalogModels.length} modelos
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Escolha do estoque pronta entrega ou qualquer modelo já locado pela Rotta (sob encomenda).
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateDraft(draft.uid, {
+                          mode: 'nova',
+                          stockEquipmentId: '',
+                          selectedCatalogKey: '',
+                          fromStockBadge: false,
+                        })
+                      }
                       className={`text-left p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
                         draft.mode === 'nova'
                           ? 'border-[#3568FD] bg-white shadow-2xs'
                           : 'border-slate-200 bg-white/60'
                       }`}
                     >
-                      <div className="font-bold text-slate-900">Cadastrar nova</div>
-                      <p className="text-[11px] text-slate-500">Informe os dados da impressora para este contrato.</p>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => updateDraft(draft.uid, { mode: 'estoque' })}
-                      className={`text-left p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
-                        draft.mode === 'estoque'
-                          ? 'border-[#3568FD] bg-white shadow-2xs'
-                          : 'border-slate-200 bg-white/60'
-                      }`}
-                    >
-                      <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                        <Box size={13} className="text-[#3568FD]" />
-                        Usar do estoque ({stockEquipments.length} disponíveis)
-                      </div>
-                      <p className="text-[11px] text-slate-500">Escolha uma impressora já disponível no estoque Rotta.</p>
+                      <div className="font-bold text-slate-900">Digitar outro modelo manualmente</div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Use para um equipamento novo que ainda não existe no parque da Rotta.
+                      </p>
                     </button>
                   </div>
 
-                  {draft.mode === 'estoque' ? (
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">
-                        Selecionar impressora do estoque PrintWayy
-                      </label>
-                      <select
-                        value={draft.stockEquipmentId}
-                        onChange={(e) => updateDraft(draft.uid, { stockEquipmentId: e.target.value })}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-semibold text-slate-900"
-                      >
-                        <option value="">Escolha uma máquina disponível...</option>
-                        {stockEquipments.map((se) => (
-                          <option key={se.id} value={se.id}>
-                            {se.brand} {se.model} • S/N: {se.serialNumber} ({se.colorMode === 'colorful' ? 'Colorida' : 'Mono'})
-                          </option>
-                        ))}
-                      </select>
+                  {draft.mode === 'catalogo' ? (
+                    <div className="space-y-3">
+                      {/* Busca rápida de modelos e séries */}
+                      <div className="relative">
+                        <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={eqSearch}
+                          onChange={(e) => setEqSearch(e.target.value)}
+                          placeholder="Buscar por marca, modelo (ex: DCP-L5652DN, Epson L6190) ou série..."
+                          className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 py-2 text-xs focus:border-[#3568FD] focus:outline-none"
+                        />
+                      </div>
+
+                      {/* Lista unificada: Todos os modelos do parque + status de Estoque */}
+                      <div className="max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+                        {(() => {
+                          const q = eqSearch.trim().toLowerCase()
+                          const matchingModels = catalogModels.filter(
+                            (m) =>
+                              !q ||
+                              m.brand.toLowerCase().includes(q) ||
+                              m.model.toLowerCase().includes(q) ||
+                              m.stockUnits.some((u) => (u.serialNumber || '').toLowerCase().includes(q))
+                          )
+                          if (matchingModels.length === 0) {
+                            return (
+                              <div className="p-5 text-center text-slate-400 text-xs">
+                                Nenhum modelo encontrado para "{eqSearch}". Use "Digitar outro modelo manualmente" acima.
+                              </div>
+                            )
+                          }
+                          return matchingModels.map((entry) => {
+                            const isSelected =
+                              draft.selectedCatalogKey === entry.key ||
+                              (draft.brand === entry.brand && draft.model === entry.model)
+                            const hasStock = entry.inStockCount > 0
+
+                            return (
+                              <div key={entry.key} className="p-2.5 hover:bg-indigo-50/30 transition-colors">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectCatalogModel(draft.uid, entry)}
+                                  className={`w-full text-left flex items-center justify-between gap-2 p-2 rounded-lg cursor-pointer transition-all ${
+                                    isSelected
+                                      ? 'bg-blue-50 ring-2 ring-[#3568FD]'
+                                      : 'hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <div className="min-w-0">
+                                    <div className="font-extrabold text-slate-900 flex items-center gap-2 flex-wrap">
+                                      <span>
+                                        {entry.brand} {entry.model}
+                                      </span>
+                                      <span className="text-[10px] font-semibold text-slate-500">
+                                        ({entry.colorMode === 'colorful' ? 'Colorida' : 'Mono'} • {entry.technology})
+                                      </span>
+                                    </div>
+                                    <div className="text-[10px] text-slate-500 mt-0.5">
+                                      {entry.inUseCount > 0
+                                        ? `${entry.inUseCount} unidade(s) locada(s) em clientes`
+                                        : 'Disponível exclusivamente no estoque'}
+                                    </div>
+                                  </div>
+
+                                  <div className="shrink-0 flex items-center gap-1.5">
+                                    {hasStock ? (
+                                      <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                        ✓ EM ESTOQUE ({entry.inStockCount})
+                                      </span>
+                                    ) : (
+                                      <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                        Em uso • Sob encomenda
+                                      </span>
+                                    )}
+                                  </div>
+                                </button>
+
+                                {/* Se este modelo tiver unidades físicas em estoque e estiver selecionado, permite escolher o S/N exato */}
+                                {isSelected && entry.stockUnits.length > 0 && (
+                                  <div className="mt-2 ml-2 pl-3 border-l-2 border-emerald-300 space-y-1.5">
+                                    <span className="text-[10px] font-extrabold uppercase text-emerald-700 block">
+                                      Unidades em estoque disponíveis para alocar agora:
+                                    </span>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {entry.stockUnits.map((unit) => {
+                                        const unitSelected = draft.stockEquipmentId === unit.id
+                                        return (
+                                          <button
+                                            key={unit.id}
+                                            type="button"
+                                            onClick={() => handleSelectStockUnit(draft.uid, unit)}
+                                            className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border cursor-pointer ${
+                                              unitSelected
+                                                ? 'bg-emerald-600 text-white border-emerald-700'
+                                                : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                                            }`}
+                                          >
+                                            S/N: {unit.serialNumber || unit.assetTag}
+                                          </button>
+                                        )
+                                      })}
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateDraft(draft.uid, {
+                                            stockEquipmentId: '',
+                                            fromStockBadge: false,
+                                            serialNumber: '',
+                                            assetTag: '',
+                                          })
+                                        }
+                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                                          !draft.stockEquipmentId
+                                            ? 'bg-amber-600 text-white border-amber-700'
+                                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                                        }`}
+                                      >
+                                        Adquirir nova unidade deste modelo
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          })
+                        })()}
+                      </div>
+
+                      {/* Resumo do modelo escolhido + S/N opcional (quando sob encomenda) */}
+                      {draft.model && (
+                        <div className="rounded-xl bg-white border border-indigo-200 p-3.5 space-y-2.5">
+                          <div className="flex items-center justify-between flex-wrap gap-2">
+                            <span className="font-extrabold text-[#160D33]">
+                              Selecionado: {draft.brand} {draft.model}
+                            </span>
+                            {draft.stockEquipmentId ? (
+                              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800">
+                                ✓ Alocando do Estoque Rotta (S/N {draft.serialNumber})
+                              </span>
+                            ) : (
+                              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                Modelo sob encomenda — S/N pode ser preenchido depois na instalação
+                              </span>
+                            )}
+                          </div>
+                          {!draft.stockEquipmentId && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              <div>
+                                <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                                  Número de Série (opcional)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={draft.serialNumber}
+                                  onChange={(e) => updateDraft(draft.uid, { serialNumber: e.target.value })}
+                                  placeholder="Deixe vazio se ainda vai adquirir"
+                                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                                  Patrimônio (opcional)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={draft.assetTag}
+                                  onChange={(e) => updateDraft(draft.uid, { assetTag: e.target.value })}
+                                  placeholder="Ex: PAT-0120"
+                                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-xs"
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-3">

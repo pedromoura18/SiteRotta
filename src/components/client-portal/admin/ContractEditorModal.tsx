@@ -38,11 +38,13 @@ import type {
 } from '../../../types/clientPortal'
 import { openPrintAsPDF } from '../../../utils/contractDocumentGenerator'
 import { uploadContractPdfToStorage } from '../../../services/databaseService'
+import { buildRottaEquipmentCatalog } from '../../../utils/equipmentCatalog'
 
 interface ContractEditorModalProps {
   contract: ClientContract | null
   company: ClientCompany | undefined
   allCompanies: ClientCompany[]
+  allContracts?: ClientContract[]
   allEquipments: ClientEquipment[]
   allInvoices: ClientInvoice[]
   onClose: () => void
@@ -142,6 +144,7 @@ export function ContractEditorModal({
   contract,
   company,
   allCompanies,
+  allContracts = [],
   allEquipments,
   allInvoices,
   onClose,
@@ -207,10 +210,11 @@ export function ContractEditorModal({
   const [tmpNeighborhood, setTmpNeighborhood] = useState('')
   const [tmpZipCode, setTmpZipCode] = useState('')
 
-  const stockEquipments = useMemo(
-    () => allEquipments.filter((e) => e.printwayyStatus === 'inDealer' || !e.companyId),
-    [allEquipments]
+  const { stockUnits: stockEquipments, catalogModels } = useMemo(
+    () => buildRottaEquipmentCatalog(allEquipments, allContracts),
+    [allEquipments, allContracts]
   )
+  const [selectedCatalogModelKey, setSelectedCatalogModelKey] = useState('')
 
   const contractInvoices = useMemo(() => {
     if (!contract) return []
@@ -271,8 +275,9 @@ export function ContractEditorModal({
       setTmpFranchiseTotal(String(totalFranchise))
     }
     if (action === 'adicionar_item') {
-      setAddItemMode(stockEquipments.length > 0 ? 'estoque' : 'nova')
+      setAddItemMode('estoque')
       setSelectedStockId('')
+      setSelectedCatalogModelKey('')
       setNewPrBrand('Brother')
       setNewPrModel('')
       setNewPrSerial('')
@@ -660,6 +665,35 @@ export function ContractEditorModal({
             )
           )
         }
+      } else if (addItemMode === 'estoque' && selectedCatalogModelKey) {
+        const entry = catalogModels.find((m) => m.key === selectedCatalogModelKey)
+        if (!entry) return
+        const newId = `eq-ctr-${Date.now()}`
+        const nextPrinters = [
+          ...contract.printers,
+          {
+            id: newId,
+            serialNumber: newPrSerial.trim() || 'A definir',
+            modelName: entry.model,
+            manufacturerName: entry.brand,
+            assetTag: '-',
+            colorMode: entry.colorMode,
+            fixedCost: 0,
+          },
+        ]
+        onUpdateContract(
+          {
+            ...contract,
+            printers: nextPrinters,
+            numberOfPrinters: nextPrinters.length,
+            manuallyEdited: true,
+            changeHistory: appendHistory({
+              type: 'adicao_item',
+              summary: `Modelo do parque adicionado (sob encomenda): ${entry.brand} ${entry.model}`,
+            }),
+          },
+          `Modelo ${entry.brand} ${entry.model} adicionado ao contrato!`
+        )
       } else if (addItemMode === 'nova' && newPrModel.trim()) {
         const newId = `eq-ctr-${Date.now()}`
         const nextPrinters = [
@@ -1898,7 +1932,7 @@ export function ContractEditorModal({
                         addItemMode === 'estoque' ? 'border-[#3568FD] bg-blue-50 text-[#25174E]' : 'border-slate-200'
                       }`}
                     >
-                      <Box size={13} /> Do estoque ({stockEquipments.length})
+                      <Box size={13} /> Estoque & Parque ({catalogModels.length})
                     </button>
                     <button
                       type="button"
@@ -1907,23 +1941,62 @@ export function ContractEditorModal({
                         addItemMode === 'nova' ? 'border-[#3568FD] bg-blue-50 text-[#25174E]' : 'border-slate-200'
                       }`}
                     >
-                      <Package size={13} /> Cadastrar nova
+                      <Package size={13} /> Digitar outro
                     </button>
                   </div>
                   {addItemMode === 'estoque' ? (
-                    <select
-                      required
-                      value={selectedStockId}
-                      onChange={(e) => setSelectedStockId(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-semibold"
-                    >
-                      <option value="">Selecione uma máquina do estoque...</option>
-                      {stockEquipments.map((se) => (
-                        <option key={se.id} value={se.id}>
-                          {se.brand} {se.model} • S/N: {se.serialNumber}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="space-y-2.5">
+                      <select
+                        required
+                        value={selectedStockId ? `stock::${selectedStockId}` : selectedCatalogModelKey ? `model::${selectedCatalogModelKey}` : ''}
+                        onChange={(e) => {
+                          const v = e.target.value
+                          if (v.startsWith('stock::')) {
+                            setSelectedStockId(v.slice(7))
+                            setSelectedCatalogModelKey('')
+                          } else if (v.startsWith('model::')) {
+                            setSelectedStockId('')
+                            setSelectedCatalogModelKey(v.slice(7))
+                          } else {
+                            setSelectedStockId('')
+                            setSelectedCatalogModelKey('')
+                          }
+                        }}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-semibold"
+                      >
+                        <option value="">Escolha do estoque ou modelo do parque Rotta...</option>
+                        {stockEquipments.length > 0 && (
+                          <optgroup label={`✓ EM ESTOQUE ROTTA — Pronta entrega (${stockEquipments.length})`}>
+                            {stockEquipments.map((se) => (
+                              <option key={se.id} value={`stock::${se.id}`}>
+                                ✓ EM ESTOQUE • {se.brand} {se.model} • S/N: {se.serialNumber}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        <optgroup label={`Modelos locados pela Rotta (${catalogModels.length})`}>
+                          {catalogModels.map((m) => (
+                            <option key={m.key} value={`model::${m.key}`}>
+                              {m.brand} {m.model} ({m.inStockCount > 0 ? `${m.inStockCount} em estoque` : `Em uso: ${m.inUseCount} • Sob encomenda`})
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
+                      {selectedCatalogModelKey && !selectedStockId && (
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                            Número de Série (opcional — pode informar na instalação)
+                          </label>
+                          <input
+                            type="text"
+                            value={newPrSerial}
+                            onChange={(e) => setNewPrSerial(e.target.value)}
+                            placeholder="Deixe vazio se ainda vai adquirir"
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono"
+                          />
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <div className="space-y-2.5">
                       <div className="grid grid-cols-2 gap-2">

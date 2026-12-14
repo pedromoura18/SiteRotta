@@ -203,8 +203,14 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
             saveClientContracts(cloudContracts)
           }
           if (cloudEqs && cloudEqs.length > 0) {
-            setEquipments(cloudEqs)
-            saveClientEquipments(cloudEqs)
+            // Preserva impressoras em estoque (inDealer / sem empresa_id) vindas do PrintWayy que não existem na tabela equipamentos do Supabase
+            const cloudEqIds = new Set(cloudEqs.map((e) => e.id))
+            const localStockEqs = getClientEquipments().filter(
+              (e) => (e.printwayyStatus === 'inDealer' || !e.companyId) && !cloudEqIds.has(e.id)
+            )
+            const mergedInitialEqs = [...cloudEqs, ...localStockEqs]
+            setEquipments(mergedInitialEqs)
+            saveClientEquipments(mergedInitialEqs)
           }
           if (cloudTkts && cloudTkts.length > 0) {
             setTickets(cloudTkts)

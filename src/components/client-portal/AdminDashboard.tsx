@@ -2706,6 +2706,7 @@ export function AdminDashboard({
         onClose={() => setIsWizardContractOpen(false)}
         companies={companies}
         equipments={equipments}
+        contracts={contracts}
         existingContractsCount={contracts.length}
         onSaveContract={handleSaveWizardContract}
       />
@@ -2759,6 +2760,7 @@ export function AdminDashboard({
             : undefined
         }
         allCompanies={companies}
+        allContracts={contracts}
         allEquipments={equipments}
         allInvoices={invoices}
         onClose={() => setEditingContractId(null)}
