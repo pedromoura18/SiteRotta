@@ -19,9 +19,13 @@ import {
   Check,
   Edit2,
   Save,
+  Download,
+  ExternalLink,
+  SlidersHorizontal,
 } from 'lucide-react'
 import type {
   ClientCompany,
+  ClientContract,
   ClientEquipment,
   ClientTicket,
   SupplyOrder,
@@ -34,6 +38,7 @@ import { getEquipmentImage } from '../../data/mockClientData'
 
 interface AdminCustomerDetailModalProps {
   company: ClientCompany
+  contracts?: ClientContract[]
   equipments: ClientEquipment[]
   tickets: ClientTicket[]
   supplies: SupplyOrder[]
@@ -41,6 +46,7 @@ interface AdminCustomerDetailModalProps {
   invoices: ClientInvoice[]
   onClose: () => void
   onImpersonate: (company: ClientCompany) => void
+  onOpenContractEditor?: (contractId: string) => void
   onUpdateEquipments: (equipments: ClientEquipment[]) => void
   onUpdateCompany: (company: ClientCompany) => void
   onUpdateInvoices: (invoices: ClientInvoice[]) => void
@@ -54,6 +60,7 @@ type DetailTab = 'contrato' | 'equipamentos' | 'leituras' | 'chamados' | 'suprim
 
 export function AdminCustomerDetailModal({
   company,
+  contracts = [],
   equipments,
   tickets,
   supplies,
@@ -61,6 +68,7 @@ export function AdminCustomerDetailModal({
   invoices,
   onClose,
   onImpersonate,
+  onOpenContractEditor,
   onUpdateEquipments,
   onUpdateCompany,
   onUpdateInvoices,
@@ -72,6 +80,7 @@ export function AdminCustomerDetailModal({
   const [activeTab, setActiveTab] = useState<DetailTab>('contrato')
 
   // Filtragem dos dados desta empresa
+  const compContracts = contracts.filter((c) => c.customerId === company.id)
   const compEquipments = equipments.filter((e) => e.companyId === company.id)
   const compTickets = tickets.filter((t) => t.companyId === company.id)
   const compSupplies = supplies.filter((s) => s.companyId === company.id)
@@ -295,6 +304,88 @@ export function AdminCustomerDetailModal({
              ========================================================================= */}
           {activeTab === 'contrato' && (
             <div className="space-y-6">
+              {/* Contratos Oficiais & PDF Anexado deste Cliente */}
+              {compContracts.length > 0 && (
+                <div className="rounded-2xl bg-gradient-to-br from-indigo-50/80 via-white to-blue-50/50 border border-indigo-200/80 p-5 shadow-2xs space-y-3">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-indigo-100">
+                    <div className="flex items-center gap-2">
+                      <FileText size={16} className="text-[#3568FD]" />
+                      <h3 className="text-sm font-extrabold text-[#160D33]">
+                        Contrato(s) do Cliente & Arquivo PDF ({compContracts.length})
+                      </h3>
+                    </div>
+                  </div>
+                  <div className="space-y-2.5">
+                    {compContracts.map((ct) => (
+                      <div
+                        key={ct.id}
+                        className="rounded-xl bg-white border border-slate-200/90 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono font-black text-xs text-[#25174E]">
+                              Contrato {ct.contractNumber || ct.identification}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {ct.status === 'encerrado' ? 'Encerrado' : 'Ativo'}
+                            </span>
+                            {ct.attachedPdfUrl && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-[#3568FD] border border-blue-200">
+                                PDF Anexado
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500">
+                            Mensalidade:{' '}
+                            <strong className="text-slate-800">
+                              R$ {ct.monthlyValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </strong>{' '}
+                            • Vigência: {ct.startDate || ct.startMonth || '—'} a {ct.endDate || ct.endMonth || 'Indeterminado'}
+                          </p>
+                          {ct.attachedPdfName && (
+                            <p className="text-[10px] text-slate-400 font-mono truncate">{ct.attachedPdfName}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                          {ct.attachedPdfUrl && (
+                            <>
+                              <a
+                                href={ct.attachedPdfUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#25174E] hover:bg-[#3568FD] text-white font-bold transition-colors"
+                              >
+                                <ExternalLink size={12} /> Abrir PDF
+                              </a>
+                              <a
+                                href={ct.attachedPdfUrl}
+                                download={ct.attachedPdfName || `contrato-${company.tradeName}.pdf`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold"
+                                title="Baixar PDF original"
+                              >
+                                <Download size={12} />
+                              </a>
+                            </>
+                          )}
+                          {onOpenContractEditor && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose()
+                                onOpenContractEditor(ct.id)
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-[#25174E] font-bold cursor-pointer"
+                            >
+                              <SlidersHorizontal size={12} /> Gerenciar
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Card de Resumo do Contrato */}
               <div className="rounded-2xl bg-white border border-slate-200/90 p-5 shadow-2xs space-y-4">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">

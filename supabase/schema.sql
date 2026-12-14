@@ -202,6 +202,8 @@ CREATE TABLE IF NOT EXISTS public.contratos (
     impressoras JSONB DEFAULT '[]'::jsonb,
     emails_relatorio JSONB DEFAULT '[]'::jsonb,
     historico_alteracoes JSONB DEFAULT '[]'::jsonb,
+    pdf_anexo_url TEXT,
+    pdf_anexo_nome TEXT,
     editado_manualmente BOOLEAN DEFAULT FALSE,
     origem_dados TEXT DEFAULT 'printwayy', -- 'printwayy', 'manual', 'imported'
     created_at TIMESTAMPTZ DEFAULT NOW(),

@@ -105,6 +105,8 @@ export interface ClientContract {
   }[]
   reportEmails?: string[]
   changeHistory?: ContractChangeEntry[]
+  attachedPdfUrl?: string // URL do PDF original/assinado anexado no Supabase Storage
+  attachedPdfName?: string // Nome original do arquivo PDF anexado
   manuallyEdited?: boolean // Protege campos jurídicos contra sobrescrita do auto-sync PrintWayy
   sourceOrigin?: 'printwayy' | 'manual' | 'imported'
 }

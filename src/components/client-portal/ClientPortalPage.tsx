@@ -305,6 +305,8 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
           status: prev.status || pwCt.status,
           monthlyValue: prev.manuallyEdited ? prev.monthlyValue : pwCt.monthlyValue,
           changeHistory: prev.changeHistory || pwCt.changeHistory,
+          attachedPdfUrl: prev.attachedPdfUrl || pwCt.attachedPdfUrl,
+          attachedPdfName: prev.attachedPdfName || pwCt.attachedPdfName,
           manuallyEdited: prev.manuallyEdited,
           sourceOrigin: prev.sourceOrigin || pwCt.sourceOrigin,
         }

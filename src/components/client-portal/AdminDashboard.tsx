@@ -1479,8 +1479,20 @@ export function AdminDashboard({
                             className="min-w-0 cursor-pointer"
                             onClick={() => setEditingContractId(ct.id)}
                           >
-                            <h4 className="text-sm font-extrabold text-[#160D33] hover:text-[#3568FD] transition-colors truncate">
-                              {ct.customerName}
+                            <h4 className="text-sm font-extrabold text-[#160D33] hover:text-[#3568FD] transition-colors truncate flex items-center gap-2">
+                              <span className="truncate">{ct.customerName}</span>
+                              {ct.attachedPdfUrl && (
+                                <a
+                                  href={ct.attachedPdfUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
+                                  title={ct.attachedPdfName || 'Abrir PDF original anexado'}
+                                >
+                                  PDF Anexado
+                                </a>
+                              )}
                             </h4>
                             <p className="text-[11px] text-slate-500 mt-0.5 flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
                               <span className="font-mono font-bold text-[#3568FD]">
@@ -1561,6 +1573,18 @@ export function AdminDashboard({
 
                             {menuOpen && (
                               <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-white border border-slate-200 shadow-2xl py-1.5 z-40 text-xs">
+                                {ct.attachedPdfUrl && (
+                                  <a
+                                    href={ct.attachedPdfUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={() => setOpenContractMenuId(null)}
+                                    className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-emerald-700 hover:bg-emerald-50 font-extrabold"
+                                  >
+                                    <Download size={14} className="text-emerald-600" />
+                                    Abrir PDF Anexado
+                                  </a>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -2833,6 +2857,7 @@ export function AdminDashboard({
       {selectedCompanyForDetail && (
         <AdminCustomerDetailModal
           company={selectedCompanyForDetail}
+          contracts={contracts}
           equipments={equipments}
           tickets={tickets}
           supplies={supplies}
@@ -2843,6 +2868,7 @@ export function AdminDashboard({
             setSelectedCompanyForDetail(null)
             onImpersonateCompany(comp)
           }}
+          onOpenContractEditor={(contractId) => setEditingContractId(contractId)}
           onUpdateEquipments={(newEqs) => onUpdateEquipments?.(newEqs)}
           onUpdateCompany={(updatedComp) => {
             onUpdateCompanies?.(companies.map((c) => (c.id === updatedComp.id ? updatedComp : c)))

@@ -276,13 +276,15 @@ function mapContractRowToClientContract(row: Record<string, any>): ClientContrac
     printers: Array.isArray(row.impressoras) ? row.impressoras : [],
     reportEmails: Array.isArray(row.emails_relatorio) ? row.emails_relatorio : [],
     changeHistory: Array.isArray(row.historico_alteracoes) ? row.historico_alteracoes : [],
+    attachedPdfUrl: row.pdf_anexo_url || undefined,
+    attachedPdfName: row.pdf_anexo_nome || undefined,
     manuallyEdited: Boolean(row.editado_manualmente),
     sourceOrigin: (row.origem_dados as ClientContract['sourceOrigin']) || 'printwayy',
   }
 }
 
-function mapClientContractToRow(ct: ClientContract) {
-  return {
+function mapClientContractToRow(ct: ClientContract, includePdfCols = true) {
+  const base: Record<string, unknown> = {
     id: ct.id,
     empresa_id: ct.customerId,
     cliente_nome: ct.customerName,
@@ -318,6 +320,11 @@ function mapClientContractToRow(ct: ClientContract) {
     origem_dados: ct.sourceOrigin || (ct.id.startsWith('ctr-') ? 'manual' : 'printwayy'),
     updated_at: new Date().toISOString(),
   }
+  if (includePdfCols) {
+    base.pdf_anexo_url = ct.attachedPdfUrl || null
+    base.pdf_anexo_nome = ct.attachedPdfName || null
+  }
+  return base
 }
 
 export async function getContracts(): Promise<ClientContract[]> {
@@ -352,10 +359,15 @@ export async function saveAllContracts(contracts: ClientContract[]): Promise<{ o
   if (validContracts.length === 0) return { ok: true }
 
   try {
-    const records = validContracts.map(mapClientContractToRow)
+    const records = validContracts.map((c) => mapClientContractToRow(c, true))
     const { error } = await supabase.from('contratos').upsert(records, { onConflict: 'id' })
     if (error) {
-      // Se tabela ainda não foi criada no Supabase, não quebra o fluxo local
+      if (error.code === 'PGRST204' && /pdf_anexo/i.test(error.message)) {
+        // Fallback automático antes da migração v3
+        const legacyRecords = validContracts.map((c) => mapClientContractToRow(c, false))
+        const retry = await supabase.from('contratos').upsert(legacyRecords, { onConflict: 'id' })
+        return retry.error ? { ok: false, error: retry.error.message } : { ok: true }
+      }
       if (error.code === 'PGRST205') {
         return { ok: false, error: 'Tabela public.contratos ainda não criada no Supabase.' }
       }
@@ -364,6 +376,32 @@ export async function saveAllContracts(contracts: ClientContract[]): Promise<{ o
     return { ok: true }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Erro desconhecido' }
+  }
+}
+
+export async function uploadContractPdfToStorage(
+  contractId: string,
+  file: File
+): Promise<{ ok: boolean; url?: string; fileName?: string; error?: string }> {
+  if (!isSupabaseConfigured()) return { ok: false, error: 'Supabase não configurado.' }
+  try {
+    const safeName = file.name
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    const storagePath = `${contractId}/${safeName}`
+    const { error } = await supabase.storage
+      .from('contratos-pdfs')
+      .upload(storagePath, file, { contentType: 'application/pdf', upsert: true })
+
+    if (error) {
+      return { ok: false, error: error.message }
+    }
+
+    const { data } = supabase.storage.from('contratos-pdfs').getPublicUrl(storagePath)
+    return { ok: true, url: data.publicUrl, fileName: file.name }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Erro ao enviar PDF.' }
   }
 }
 

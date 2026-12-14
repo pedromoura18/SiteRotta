@@ -24,6 +24,10 @@ import {
   Building2,
   CheckCircle2,
   Box,
+  ExternalLink,
+  Download,
+  Upload,
+  Paperclip,
 } from 'lucide-react'
 import type {
   ClientCompany,
@@ -33,6 +37,7 @@ import type {
   ContractChangeEntry,
 } from '../../../types/clientPortal'
 import { openPrintAsPDF } from '../../../utils/contractDocumentGenerator'
+import { uploadContractPdfToStorage } from '../../../services/databaseService'
 
 interface ContractEditorModalProps {
   contract: ClientContract | null
@@ -185,6 +190,7 @@ export function ContractEditorModal({
   // Pedido de compra
   const [poNumber, setPoNumber] = useState(contract?.purchaseOrderNumber || '')
   const [poDirty, setPoDirty] = useState(false)
+  const [isUploadingPdf, setIsUploadingPdf] = useState(false)
 
   // Leitura inicial / valor mensal de uma impressora específica
   const [editingPrinterId, setEditingPrinterId] = useState<string | null>(null)
@@ -340,6 +346,38 @@ export function ContractEditorModal({
       'Pedido de compra salvo no contrato!'
     )
     setPoDirty(false)
+  }
+
+  const handleUploadAttachedPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      alert('Selecione um arquivo PDF (.pdf).')
+      return
+    }
+    setIsUploadingPdf(true)
+    const res = await uploadContractPdfToStorage(contract.id, file)
+    setIsUploadingPdf(false)
+    if (!res.ok || !res.url) {
+      alert(`Não foi possível enviar o PDF: ${res.error || 'verifique se o bucket contratos-pdfs foi criado no Supabase'}`)
+      return
+    }
+    onUpdateContract(
+      {
+        ...contract,
+        attachedPdfUrl: res.url,
+        attachedPdfName: res.fileName || file.name,
+        manuallyEdited: true,
+        changeHistory: appendHistory({
+          type: 'edicao_dados',
+          summary: `Arquivo PDF anexado ao contrato: ${res.fileName || file.name}`,
+          previousValue: contract.attachedPdfName || 'Nenhum',
+          newValue: res.fileName || file.name,
+        }),
+      },
+      'PDF anexado ao contrato e salvo no Supabase!'
+    )
   }
 
   const handleToggleDocumentType = (docType: 'fatura' | 'nfse') => {
@@ -861,13 +899,24 @@ export function ContractEditorModal({
 
           {/* Botões rápidos de geração de documento oficial */}
           <div className="flex items-center gap-2 flex-wrap">
+            {contract.attachedPdfUrl && (
+              <a
+                href={contract.attachedPdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold shadow-xs"
+              >
+                <ExternalLink size={14} />
+                PDF Anexado
+              </a>
+            )}
             <button
               type="button"
               onClick={() => onGenerateDoc(contract, 'contrato_pdf')}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white text-[#25174E] hover:bg-blue-50 text-xs font-extrabold shadow-xs cursor-pointer"
             >
               <FileSpreadsheet size={14} className="text-rose-600" />
-              Contrato PDF
+              Gerar Novo PDF
             </button>
             <button
               type="button"
@@ -890,6 +939,67 @@ export function ContractEditorModal({
         {/* ── CORPO DO EDITOR ── */}
         <div className="p-5 sm:p-7 space-y-5 max-h-[80vh] overflow-y-auto text-xs">
           {/* 1. QUATRO CARDS EDITÁVEIS NO TOPO (igual ao print 1) */}
+          {/* Card do Arquivo PDF Original / Assinado Anexado */}
+          <div className="rounded-2xl bg-white border border-indigo-200/80 p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                  contract.attachedPdfUrl ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-400'
+                }`}
+              >
+                <Paperclip size={18} />
+              </div>
+              <div className="min-w-0">
+                <div className="font-extrabold text-[#160D33] flex items-center gap-2 flex-wrap">
+                  <span>Contrato Original / Assinado (PDF Anexado)</span>
+                  {contract.attachedPdfUrl && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Hospedado na Nuvem
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                  {contract.attachedPdfUrl
+                    ? contract.attachedPdfName || 'Contrato PDF anexado ao cliente'
+                    : 'Nenhum arquivo PDF anexado ainda — envie o PDF assinado ou gere um novo com layout Rotta.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
+              {contract.attachedPdfUrl && (
+                <>
+                  <a
+                    href={contract.attachedPdfUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25174E] hover:bg-[#3568FD] text-white font-bold transition-colors"
+                  >
+                    <ExternalLink size={13} /> Abrir PDF
+                  </a>
+                  <a
+                    href={contract.attachedPdfUrl}
+                    download={contract.attachedPdfName || `contrato-${contract.customerName}.pdf`}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold"
+                  >
+                    <Download size={13} /> Baixar
+                  </a>
+                </>
+              )}
+              <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-[#25174E] font-bold cursor-pointer">
+                <Upload size={13} />
+                <span>{isUploadingPdf ? 'Enviando...' : contract.attachedPdfUrl ? 'Substituir PDF' : 'Anexar PDF'}</span>
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  onChange={handleUploadAttachedPdf}
+                  disabled={isUploadingPdf}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div className="rounded-2xl bg-white border border-slate-200 p-4 flex flex-col justify-between gap-3 shadow-2xs">
               <div>
