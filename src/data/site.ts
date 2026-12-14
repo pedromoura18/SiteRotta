@@ -358,6 +358,651 @@ export const productsData: ProductItem[] = [
   },
 
   // ==========================================
+  // MODELOS REAIS DO PARQUE DE LOCAÇÃO ROTTA (PRINTWAYY)
+  // ==========================================
+  {
+    id: 'brother-dcp-l5512dn',
+    name: 'Multifuncional Laser Monocromática Brother DCP-L5512DN',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Brother',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Campeã do parque corporativo Rotta: laser monocromática de alta velocidade (até 50 ppm), duplex automático e rede Ethernet para uso intenso.',
+    longDescription:
+      'A Brother DCP-L5512DN é o modelo mais utilizado no parque de Outsourcing da Rotta Tecnologia. Combinando velocidade de até 50 páginas por minuto, robustez para grandes volumes mensais e toner de ultra rendimento, atende com perfeição escritórios, autoelétricas, clínicas, contabilidades e redes de filiais.',
+    features: [
+      'Velocidade corporativa de até 50 páginas por minuto (A4)',
+      'Impressão frente e verso (duplex) automática integrada',
+      'Alimentador automático de documentos (ADF) para digitalização ágil',
+      'Conexão de rede Ethernet Gigabit para compartilhamento em equipe',
+      'Suprimentos, manutenção preventiva e monitoramento remoto inclusos na locação',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Laser Monocromático' },
+      { label: 'Velocidade', value: 'Até 50 ppm' },
+      { label: 'Formato', value: 'A4 / Ofício' },
+      { label: 'Conectividade', value: 'Ethernet Gigabit, USB 2.0' },
+      { label: 'Disponibilidade', value: 'Locação (Outsourcing) & Venda' },
+    ],
+    badge: 'Líder do Parque Rotta',
+  },
+  {
+    id: 'brother-dcp-l5512dw',
+    name: 'Multifuncional Laser Monocromática Brother DCP-L5512DW',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Brother',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Versão com Wi-Fi integrado da consagrada linha L5512: até 50 ppm, duplex automático e alta durabilidade para empresas modernas.',
+    longDescription:
+      'Com a mesma robustez e velocidade de 50 ppm da DCP-L5512DN, a Brother DCP-L5512DW acrescenta conectividade Wi-Fi Dual Band para instalação flexível sem cabos de rede, mantendo baixo custo operacional e suporte total Rotta Tecnologia.',
+    features: [
+      'Velocidade de até 50 ppm com duplex automático',
+      'Wi-Fi integrado + Ethernet + USB de alta velocidade',
+      'Tela touchscreen intuitiva com atalhos de digitalização',
+      'Ideal para escritórios que precisam de mobilidade e alta produtividade',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Laser Monocromático' },
+      { label: 'Velocidade', value: 'Até 50 ppm' },
+      { label: 'Conectividade', value: 'Wi-Fi, Ethernet, USB 2.0' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+    badge: 'Laser 50 ppm + Wi-Fi',
+  },
+  {
+    id: 'brother-dcp-l5662dn',
+    name: 'Multifuncional Laser Monocromática Brother DCP-L5662DN',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Brother',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Nova geração departamental Brother de até 50 ppm com digitalização duplex rápida e recursos avançados de segurança em rede.',
+    longDescription:
+      'Evolução direta da linha 5652, a Brother DCP-L5662DN entrega maior velocidade de impressão e digitalização frente e verso em passagem única, perfeita para empresas com alto fluxo diário de documentos.',
+    features: [
+      'Impressão laser monocromática de até 50 ppm',
+      'Digitalização duplex rápida pelo alimentador ADF',
+      'Visor touchscreen colorido para fluxos de digitalização',
+      'Rede Gigabit Ethernet e controles de segurança corporativa',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Laser Monocromático' },
+      { label: 'Velocidade', value: 'Até 50 ppm' },
+      { label: 'Duplex', value: 'Impressão e Digitalização' },
+      { label: 'Conectividade', value: 'Gigabit Ethernet, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+    badge: 'Nova Geração',
+  },
+  {
+    id: 'brother-hl-l6402dw',
+    name: 'Impressora Laser Monocromática Brother HL-L6402DW',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Brother',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Impressora laser pura de alta performance (52 ppm), bandeja para 520 folhas, Wi-Fi e NFC para ambientes de impressão intensiva.',
+    longDescription:
+      'Projetada exclusivamente para imprimir grandes volumes sem paradas, a Brother HL-L6402DW combina velocidade de até 52 ppm, grande capacidade de papel e toners de ultra rendimento com gerenciamento preventivo Rotta.',
+    features: [
+      'Até 52 páginas por minuto com saída rápida da primeira página',
+      'Bandeja principal para 520 folhas + multiuso de 50 folhas',
+      'Impressão duplex automática e conectividade Wi-Fi / Gigabit / NFC',
+      'Ciclo mensal elevado para expedição, logística e faturamento',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Laser Monocromático (Impressora)' },
+      { label: 'Velocidade', value: 'Até 52 ppm' },
+      { label: 'Bandeja Padrão', value: '520 + 50 folhas' },
+      { label: 'Conectividade', value: 'Wi-Fi, Gigabit Ethernet, NFC, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+    badge: 'Alta Velocidade 52 ppm',
+  },
+  {
+    id: 'brother-hl-l5212dw',
+    name: 'Impressora Laser Monocromática Brother HL-L5212DW',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Brother',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Impressora laser compacta e veloz (até 50 ppm) com duplex automático e Wi-Fi Dual Band para balcões e departamentos ágeis.',
+    longDescription:
+      'A Brother HL-L5212DW oferece performance de linha corporativa em um chassi compacto, com impressão frente e verso automática e conexão sem fio para estações de atendimento e emissão de notas/relatórios.',
+    features: [
+      'Velocidade de até 50 ppm em formato compacto',
+      'Impressão duplex automática padrão',
+      'Wi-Fi Dual Band, Ethernet e USB',
+      'Baixo custo por página no plano de Outsourcing Rotta',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Laser Monocromático (Impressora)' },
+      { label: 'Velocidade', value: 'Até 50 ppm' },
+      { label: 'Conectividade', value: 'Wi-Fi Dual Band, Ethernet, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+  },
+  {
+    id: 'brother-dcp-l3551cdw',
+    name: 'Multifuncional LED Colorida Brother DCP-L3551CDW',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Brother',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Multifuncional colorida compacta com tecnologia LED, duplex automático, alimentador ADF para 50 folhas e Wi-Fi.',
+    longDescription:
+      'Ideal para escritórios que precisam de documentos coloridos com qualidade profissional em espaço reduzido, a Brother DCP-L3551CDW entrega cores nítidas, operação silenciosa e conectividade completa.',
+    features: [
+      'Impressão colorida e monocromática com tecnologia LED digital',
+      'Duplex automático e alimentador ADF para 50 folhas',
+      'Tela touchscreen colorida e impressão direta via Wi-Fi / mobile',
+      'Suprimentos originais monitorados remotamente pela Rotta',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'LED Colorido' },
+      { label: 'Velocidade', value: 'Até 19 ppm (Cor / Preto)' },
+      { label: 'Conectividade', value: 'Wi-Fi, Ethernet, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+    badge: 'Colorida Compacta',
+  },
+  {
+    id: 'brother-mfc-t4500dw',
+    name: 'Multifuncional Tanque de Tinta A3 Brother MFC-T4500DW',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Brother',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Multifuncional colorida formato A3 com tanque de tinta de altíssimo rendimento, duplex automático, ADF e Wi-Fi para projetos e engenharia.',
+    longDescription:
+      'A Brother MFC-T4500DW imprime, copia e digitaliza até o formato A3 com custo por página extremamente econômico graças ao sistema InkBenefit Tank. Perfeita para escritórios de engenharia, arquitetura, escolas e departamentos que trabalham com planilhas e plantas grandes.',
+    features: [
+      'Impressão, cópia e digitalização em formato até A3 (297 x 420 mm)',
+      'Tanque de tinta colorido de alto rendimento com recarga limpa',
+      'Duplex automático e bandeja frontal para 250 folhas',
+      'Tela touchscreen de 2,7", Wi-Fi e rede Ethernet',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Jato de Tinta Colorido (Tanque)' },
+      { label: 'Formato Máximo', value: 'A3 e A4' },
+      { label: 'Conectividade', value: 'Wi-Fi, Ethernet, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+    badge: 'Formato A3 Colorida',
+  },
+  {
+    id: 'brother-dcp-t830dw',
+    name: 'Multifuncional Tanque de Tinta Brother DCP-T830DW',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Brother',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Multifuncional tanque de tinta colorida de nova geração com duplex automático, ADF, rede Ethernet e Wi-Fi Dual Band.',
+    longDescription:
+      'A Brother DCP-T830DW une a economia do tanque de tinta colorido com recursos corporativos essenciais como impressão frente e verso automática, alimentador de documentos e conexão cabeada ou sem fio.',
+    features: [
+      'Impressão colorida econômica em sistema InkBenefit Tank',
+      'Impressão duplex automática e alimentador ADF',
+      'Conexão Wi-Fi Dual Band, Ethernet e USB',
+      'Bandeja fechada frontal que protege o papel contra poeira',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Tanque de Tinta Colorido' },
+      { label: 'Duplex', value: 'Automático na impressão' },
+      { label: 'Conectividade', value: 'Wi-Fi, Ethernet, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+  },
+  {
+    id: 'brother-dcp-t820dw',
+    name: 'Multifuncional Tanque de Tinta Brother DCP-T820DW',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Brother',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Tanque de tinta corporativa colorida com rede Ethernet, Wi-Fi, duplex automático e alimentador de folhas para alto custo-benefício.',
+    longDescription:
+      'Muito procurada por escritórios, clínicas e comércios, a Brother DCP-T820DW oferece bandeja fechada de 150 folhas, ADF para 20 folhas, impressão frente e verso automática e altíssimo rendimento de garrafas de tinta.',
+    features: [
+      'Tanque de tinta colorido de baixo custo operacional',
+      'Impressão duplex automática e ADF para 20 folhas',
+      'Rede Ethernet cabeada + Wi-Fi + impressão móvel',
+      'Bandeja de papel fechada + slot de alimentação manual',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Tanque de Tinta Colorido' },
+      { label: 'Conectividade', value: 'Ethernet, Wi-Fi, USB' },
+      { label: 'Bandeja', value: '150 folhas + ADF 20 folhas' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+  },
+  {
+    id: 'brother-dcp-t730dw',
+    name: 'Multifuncional Tanque de Tinta Brother DCP-T730DW',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Brother',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Multifuncional colorida InkBenefit Tank com duplex automático, ADF e Wi-Fi para pequenas e médias equipes.',
+    longDescription:
+      'A Brother DCP-T730DW combina design compacto, velocidade ágil no dia a dia e impressão frente e verso automática com tintas de alto rendimento, ideal para consultórios, escolas e escritórios administrativos.',
+    features: [
+      'Impressão frente e verso (duplex) automática',
+      'Alimentador automático de documentos (ADF)',
+      'Conectividade Wi-Fi Dual Band e USB',
+      'Abastecimento rápido e sem respingos',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Tanque de Tinta Colorido' },
+      { label: 'Duplex', value: 'Automático' },
+      { label: 'Conectividade', value: 'Wi-Fi, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+  },
+  {
+    id: 'brother-dcp-t720dw',
+    name: 'Multifuncional Tanque de Tinta Brother DCP-T720DW',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Brother',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Versátil e econômica: tanque de tinta colorida com Wi-Fi, duplex automático e ADF para digitalização contínua.',
+    longDescription:
+      'A Brother DCP-T720DW entrega excelente qualidade de cor para documentos e gráficos, contando com bandeja fechada de 150 folhas, ADF de 20 folhas e impressão duplex para economia real de papel.',
+    features: [
+      'Impressão colorida com sistema tanque de tinta',
+      'Duplex automático e ADF para 20 folhas',
+      'Wi-Fi integrado e aplicativo de impressão mobile',
+      'Manutenção e suprimentos gerenciados pela Rotta',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Tanque de Tinta Colorido' },
+      { label: 'Conectividade', value: 'Wi-Fi, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+  },
+  {
+    id: 'brother-dcp-t530dw',
+    name: 'Multifuncional Tanque de Tinta Brother DCP-T530DW',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Brother',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Multifuncional colorida compacta com tanque de tinta, Wi-Fi e impressão frente e verso automática para rotinas comerciais.',
+    longDescription:
+      'A Brother DCP-T530DW é uma solução enxuta e confiável para pequenos escritórios e comércios que desejam impressão colorida com baixo custo por página e conectividade sem fio.',
+    features: [
+      'Impressão, cópia e digitalização em cores',
+      'Duplex automático e Wi-Fi integrado',
+      'Bandeja fechada de 150 folhas',
+      'Ótimo custo-benefício em locação corporativa',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Tanque de Tinta Colorido' },
+      { label: 'Conectividade', value: 'Wi-Fi, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+  },
+  {
+    id: 'brother-dcp-t420w',
+    name: 'Multifuncional Tanque de Tinta Brother DCP-T420W',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Brother',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Multifuncional tanque de tinta colorida de entrada com Wi-Fi e bandeja fechada de 150 folhas para demandas leves.',
+    longDescription:
+      'Compacta e simples de operar, a Brother DCP-T420W atende escritórios e balcões com baixo volume mensal que buscam economia de tinta e praticidade via Wi-Fi.',
+    features: [
+      'Sistema tanque de tinta colorido fácil de recarregar',
+      'Conectividade Wi-Fi e USB 2.0',
+      'Bandeja coberta para 150 folhas',
+      'Suporte técnico qualificado Rotta Tecnologia',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Tanque de Tinta Colorido' },
+      { label: 'Conectividade', value: 'Wi-Fi, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+  },
+  {
+    id: 'epson-ecotank-l6490',
+    name: 'Multifuncional Tanque de Tinta Epson EcoTank L6490',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Epson',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'EcoTank corporativa com tecnologia PrecisionCore, tintas pigmentadas resistentes à água, duplex automático, ADF e rede Ethernet/Wi-Fi.',
+    longDescription:
+      'A Epson EcoTank L6490 foi criada para produtividade empresarial com tintas pigmentadas de secagem instantânea e alta nitidez, cabeça de impressão PrecisionCore sem aquecimento (baixo consumo de energia), duplex automático e conexão de rede completa.',
+    features: [
+      'Cabeça de impressão PrecisionCore Heat-Free (menor consumo de energia)',
+      'Tintas pigmentadas em todas as cores para documentos nítidos',
+      'Duplex automático, ADF e bandeja frontal para 250 folhas',
+      'Ethernet, Wi-Fi Direct e visor touchscreen colorido',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'EcoTank Colorido PrecisionCore' },
+      { label: 'Bandeja', value: '250 folhas + ADF 35 folhas' },
+      { label: 'Conectividade', value: 'Ethernet, Wi-Fi, Wi-Fi Direct, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+    badge: 'PrecisionCore Corporativa',
+  },
+  {
+    id: 'epson-ecotank-l6190',
+    name: 'Multifuncional Tanque de Tinta Epson EcoTank L6190',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Epson',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Multifuncional colorida EcoTank com duplex automático, ADF, Ethernet e Wi-Fi Direct para escritórios ágeis.',
+    longDescription:
+      'Equipada com cabeça PrecisionCore e sistema EcoFit sem sujeira, a Epson EcoTank L6190 entrega impressões coloridas rápidas, frente e verso automático e excelente economia para pequenas e médias empresas.',
+    features: [
+      'Impressão duplex automática e alimentador ADF',
+      'Rede Ethernet cabeada + Wi-Fi Direct',
+      'Sistema de tanque frontal com monitoramento fácil',
+      'Baixo custo por página em preto e colorido',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'EcoTank Colorido' },
+      { label: 'Conectividade', value: 'Ethernet, Wi-Fi, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+  },
+  {
+    id: 'epson-ecotank-l1300',
+    name: 'Impressora Tanque de Tinta A3+ Epson EcoTank L1300',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Epson',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Impressora colorida formato A3+ com tanque de tinta de alta capacidade (duplo tanque preto) para plantas, projetos e artes.',
+    longDescription:
+      'A Epson EcoTank L1300 é referência em impressão formato A3+ com ultrabaixo custo por página. Possui cinco tanques de tinta (incluindo dois de preto) para máxima autonomia em escritórios técnicos, arquitetura e gráficas rápidas.',
+    features: [
+      'Impressão em grandes formatos até A3+ (329 x 483 mm)',
+      'Duplo tanque de tinta preta para maior rendimento em desenhos e textos',
+      'Alta resolução para gráficos, plantas CAD e apresentações',
+      'Disponível em planos personalizados de locação Rotta',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'EcoTank Colorido (Impressora)' },
+      { label: 'Formato Máximo', value: 'A3+' },
+      { label: 'Conectividade', value: 'USB 2.0' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+    badge: 'Formato A3+',
+  },
+  {
+    id: 'epson-ecotank-m3180',
+    name: 'Multifuncional Tanque Monocromática Epson EcoTank M3180',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Epson',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Multifuncional monocromática tanque de tinta corporativa com tinta preta pigmentada, duplex automático, ADF e rede Ethernet/Wi-Fi.',
+    longDescription:
+      'Alternativa super econômica e de baixíssimo consumo elétrico frente a impressoras laser, a Epson EcoTank M3180 utiliza tinta preta pigmentada de alta durabilidade, entrega velocidade ágil com cabeça PrecisionCore e bandeja para 250 folhas.',
+    features: [
+      'Tanque de tinta monocromático de altíssimo rendimento',
+      'Tecnologia Heat-Free com economia significativa de energia elétrica',
+      'Duplex automático, ADF para 35 folhas e bandeja frontal para 250 folhas',
+      'Ethernet, Wi-Fi Direct e visor touchscreen',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'EcoTank Monocromático PrecisionCore' },
+      { label: 'Duplex', value: 'Automático' },
+      { label: 'Conectividade', value: 'Ethernet, Wi-Fi, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+    badge: 'EcoTank Mono',
+  },
+  {
+    id: 'epson-workforce-wf-m5799',
+    name: 'Multifuncional Corporativa Epson WorkForce Pro WF-M5799',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Epson',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Multifuncional monocromática de alta produção com bolsas de tinta de ultra rendimento (até 40.000 págs) e baixíssimo consumo elétrico.',
+    longDescription:
+      'A Epson WorkForce Pro WF-M5799 combina produtividade departamental com o sistema de bolsas de tinta substituíveis (RIPS), oferecendo altíssima autonomia sem interrupções, digitalização duplex e compatibilidade corporativa completa.',
+    features: [
+      'Sistema de bolsas de tinta de altíssimo rendimento (até 40.000 páginas)',
+      'Cabeça PrecisionCore Heat-Free com saída rápida da primeira página',
+      'Digitalização duplex e conectividade Ethernet Gigabit / Wi-Fi',
+      'Ideal para empresas com grande demanda de impressão P&B',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'WorkForce Pro Monocromática (Bolsas RIPS)' },
+      { label: 'Duplex', value: 'Impressão e Digitalização' },
+      { label: 'Conectividade', value: 'Ethernet, Wi-Fi, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+    badge: 'Alta Autonomia',
+  },
+  {
+    id: 'konica-minolta-bizhub-c300i',
+    name: 'Multifuncional A3 Colorida Konica Minolta bizhub C300i',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Konica Minolta',
+    modelType: 'Locação',
+    images: [],
+    description:
+      'Equipamento departamental A3 colorido de nova geração (30 ppm), painel touchscreen de 10,1" estilo tablet e acabamento profissional.',
+    longDescription:
+      'A Konica Minolta bizhub C300i é uma estação completa de impressão e digitalização corporativa A3/A4 em cores. Com tela sensível ao toque de 10,1 polegadas, alta capacidade de papel e qualidade gráfica superior, atende empresas exigentes, clínicas, escritórios e gráficas internas.',
+    features: [
+      'Impressão e cópia colorida e P&B até formato A3/SRA3 (30 ppm)',
+      'Painel touchscreen colorido de 10,1 polegadas estilo tablet',
+      'Digitalização duplex de alta velocidade com envio para rede e e-mail',
+      'Qualidade gráfica superior para relatórios, folders e apresentações',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Laser Colorido Departamental' },
+      { label: 'Velocidade', value: '30 ppm (Cor / Preto)' },
+      { label: 'Formato', value: 'A3 / A4 / SRA3' },
+      { label: 'Conectividade', value: 'Gigabit Ethernet, USB' },
+      { label: 'Disponibilidade', value: 'Locação (Outsourcing Rotta)' },
+    ],
+    badge: 'Departamental A3 Cor',
+  },
+  {
+    id: 'konica-minolta-bizhub-c308',
+    name: 'Multifuncional A3 Colorida Konica Minolta bizhub C308',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Konica Minolta',
+    modelType: 'Locação',
+    images: [],
+    description:
+      'Multifuncional A3 colorida robusta (30 ppm) com tela touch de 9", digitalização rápida e alto volume mensal.',
+    longDescription:
+      'Consagrada em ambientes corporativos de alto fluxo, a Konica Minolta bizhub C308 oferece excelência em impressão colorida e monocromática A3/A4, múltiplas bandejas de papel e gestão completa pela equipe técnica Rotta Tecnologia.',
+    features: [
+      'Velocidade de 30 ppm em cores e preto no formato A4/A3',
+      'Painel touchscreen de 9 polegadas com navegação intuitiva',
+      'Alta capacidade de papel com múltiplas gavetas',
+      'Suporte técnico preventivo e toners originais inclusos na locação',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Laser Colorido Departamental' },
+      { label: 'Velocidade', value: '30 ppm (Cor / Preto)' },
+      { label: 'Formato', value: 'A3 / A4' },
+      { label: 'Disponibilidade', value: 'Locação (Outsourcing Rotta)' },
+    ],
+    badge: 'A3 Profissional',
+  },
+  {
+    id: 'canon-imagerunner-1643i-ii',
+    name: 'Multifuncional Laser Monocromática Canon imageRUNNER 1643i II',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Canon',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Multifuncional corporativa Canon de 45 ppm com tela touch de 5", digitalização duplex em passagem única e máxima confiabilidade.',
+    longDescription:
+      'A Canon imageRUNNER 1643i II entrega desempenho departamental em tamanho compacto, com velocidade de até 45 ppm, scanner duplex de passagem única e segurança empresarial integrada para escritórios de médio e grande porte.',
+    features: [
+      'Velocidade de até 45 páginas por minuto (A4)',
+      'Digitalização frente e verso de passagem única',
+      'Tela touchscreen colorida de 5 polegadas customizável',
+      'Conectividade Ethernet, Wi-Fi e integração com nuvem',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Laser Monocromático' },
+      { label: 'Velocidade', value: 'Até 45 ppm' },
+      { label: 'Conectividade', value: 'Ethernet, Wi-Fi, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+    badge: 'Canon 45 ppm',
+  },
+  {
+    id: 'lexmark-mx711',
+    name: 'Multifuncional Laser Alta Produção Lexmark MX711',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Lexmark',
+    modelType: 'Locação',
+    images: [],
+    description:
+      'Multifuncional laser pesada de altíssima velocidade (até 66 ppm), tela touch de 7" e estrutura reforçada para grandes volumes.',
+    longDescription:
+      'A Lexmark MX711 foi construída para operações industriais, logísticas e corporativas de altíssima demanda, combinando velocidade impressionante de até 66 ppm, duplex ultrarrápido e enorme capacidade de papel e toner.',
+    features: [
+      'Velocidade extrema de até 66 páginas por minuto',
+      'Tela touchscreen colorida e-Task de 7 polegadas',
+      'Estrutura de aço reforçada para grandes tiragens mensais',
+      'Digitalização duplex de alta velocidade',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Laser Monocromático Industrial' },
+      { label: 'Velocidade', value: 'Até 66 ppm' },
+      { label: 'Conectividade', value: 'Gigabit Ethernet, USB' },
+      { label: 'Disponibilidade', value: 'Locação (Outsourcing Rotta)' },
+    ],
+    badge: 'Ultra Produção 66 ppm',
+  },
+  {
+    id: 'lexmark-ms826de',
+    name: 'Impressora Laser Alta Produção Lexmark MS826de',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Lexmark',
+    modelType: 'Locação',
+    images: [],
+    description:
+      'Impressora laser monocromática de altíssima velocidade (até 66 ppm) com duplex integrado e tela touch colorida para operações pesadas.',
+    longDescription:
+      'Projetada para centros de distribuição, hospitais e grandes faturamentos, a Lexmark MS826de imprime até 66 ppm com primeira página em cerca de 4 segundos e componentes de longa vida útil.',
+    features: [
+      'Velocidade corporativa de até 66 ppm com duplex integrado',
+      'Primeira página pronta em cerca de 4 segundos',
+      'Tela touchscreen colorida de 4,3" e segurança avançada',
+      'Ideal para impressão contínua de notas, romaneios e relatórios',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Laser Monocromático (Impressora)' },
+      { label: 'Velocidade', value: 'Até 66 ppm' },
+      { label: 'Conectividade', value: 'Gigabit Ethernet, USB' },
+      { label: 'Disponibilidade', value: 'Locação (Outsourcing Rotta)' },
+    ],
+    badge: 'Laser 66 ppm',
+  },
+  {
+    id: 'lexmark-x656de',
+    name: 'Multifuncional Laser Corporativa Lexmark X656de',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Lexmark',
+    modelType: 'Locação',
+    images: [],
+    description:
+      'Multifuncional departamental robusta (53 ppm) com duplex automático, tela touch de 9" e alta durabilidade.',
+    longDescription:
+      'A Lexmark X656de oferece produtividade confiável de 53 páginas por minuto, digitalização duplex e chassi resistente para ambientes de alto volume com manutenção preventiva garantida pela Rotta Tecnologia.',
+    features: [
+      'Impressão e cópia de até 53 páginas por minuto',
+      'Painel touchscreen amplo para operação simplificada',
+      'Duplex automático na impressão e digitalização',
+      'Ciclo mensal elevado para departamentos intensivos',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Laser Monocromático' },
+      { label: 'Velocidade', value: 'Até 53 ppm' },
+      { label: 'Conectividade', value: 'Ethernet, USB' },
+      { label: 'Disponibilidade', value: 'Locação (Outsourcing Rotta)' },
+    ],
+  },
+  {
+    id: 'pantum-m7100dw',
+    name: 'Multifuncional Laser Monocromática Pantum M7100DW',
+    category: 'impressoras',
+    categoryLabel: 'Impressoras & Multifuncionais',
+    brand: 'Pantum',
+    modelType: 'Locação & Venda',
+    images: [],
+    description:
+      'Multifuncional laser monocromática compacta (33 ppm) com duplex automático, ADF, Wi-Fi e NFC para escritórios enxutos.',
+    longDescription:
+      'A Pantum M7100DW entrega excelente custo-benefício em um equipamento compacto com velocidade de 33 ppm, impressão frente e verso automática, alimentador ADF e conectividade Wi-Fi e Ethernet.',
+    features: [
+      'Velocidade de 33 ppm com estrutura interna metálica',
+      'Duplex automático e alimentador ADF para 50 folhas',
+      'Conectividade Wi-Fi, Ethernet, NFC e USB',
+      'Ideal para escritórios e comércios de pequeno e médio porte',
+    ],
+    specs: [
+      { label: 'Tecnologia', value: 'Laser Monocromático' },
+      { label: 'Velocidade', value: 'Até 33 ppm' },
+      { label: 'Conectividade', value: 'Wi-Fi, Ethernet, NFC, USB' },
+      { label: 'Disponibilidade', value: 'Locação & Venda' },
+    ],
+  },
+
+  // ==========================================
   // SCANNERS CORPORATIVOS (Brother)
   // ==========================================
   {

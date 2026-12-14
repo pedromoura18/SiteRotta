@@ -68,7 +68,7 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
 
       return matchesCategory && matchesSearch
     })
-  }, [selectedCategory, searchQuery])
+  }, [productsData, selectedCategory, searchQuery])
 
   const getProductWhatsappUrl = (product: ProductItem) => {
     const text = encodeURIComponent(
@@ -95,7 +95,7 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
               Produtos & <span className="text-gradient-brand">Soluções Corporativas</span>
             </h1>
             <p className="mt-3 text-base sm:text-lg text-slate-600">
-              Hardwares das marcas líderes mundiais Brother, Epson, Dell, Zebra, Honeywell e Elgin. Disponíveis para <strong>Locação (Outsourcing com tudo incluso)</strong> ou <strong>Venda direta</strong>.
+              Hardwares das marcas líderes mundiais Brother, Epson, Konica Minolta, Canon, Lexmark, Pantum, Dell, Zebra, Honeywell e Elgin. Disponíveis para <strong>Locação (Outsourcing com tudo incluso)</strong> ou <strong>Venda direta</strong>.
             </p>
           </div>
 
@@ -208,18 +208,33 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
                   onClick={() => onSelectProduct(product.id)}
                   className="relative h-60 w-full cursor-pointer overflow-hidden bg-white flex items-center justify-center p-4 border-b border-slate-100 group-hover:bg-slate-50/60 transition-colors"
                 >
-                  <img
-                    src={product.images && product.images.length > 0 ? product.images[0] : '/placeholder.svg'}
-                    alt={product.name}
-                    loading="lazy"
-                    onError={(e) => {
-                      const target = e.target as HTMLImageElement
-                      if (!target.src.includes('placeholder.svg')) {
-                        target.src = '/placeholder.svg'
-                      }
-                    }}
-                    className="max-h-full max-w-full h-auto w-auto object-contain transition-transform duration-500 group-hover:scale-105 select-none"
-                  />
+                  {product.images && product.images.length > 0 ? (
+                    <img
+                      src={product.images[0]}
+                      alt={product.name}
+                      loading="lazy"
+                      onError={(e) => {
+                        const target = e.target as HTMLImageElement
+                        if (!target.src.includes('placeholder.svg')) {
+                          target.src = '/placeholder.svg'
+                        }
+                      }}
+                      className="max-h-full max-w-full h-auto w-auto object-contain transition-transform duration-500 group-hover:scale-105 select-none"
+                    />
+                  ) : (
+                    <div className="w-full h-full rounded-xl bg-gradient-to-br from-slate-50 via-blue-50/40 to-indigo-50/50 border border-dashed border-slate-200 flex flex-col items-center justify-center text-center px-4">
+                      <div className="w-12 h-12 rounded-2xl bg-white shadow-2xs border border-slate-200/80 flex items-center justify-center text-rotta-blue mb-2.5 group-hover:scale-105 transition-transform">
+                        <Printer size={24} />
+                      </div>
+                      <span className="text-xs font-extrabold text-slate-800">{product.brand}</span>
+                      <span className="text-[11px] font-semibold text-slate-500 mt-0.5 line-clamp-1">
+                        {product.name.replace(/^(Multifuncional|Impressora)\s+(Laser|LED|Tanque de Tinta|Corporativa)?\s*(Monocromática|Colorida|A3|Alta Produção|Tanque Monocromática)?\s*/i, '')}
+                      </span>
+                      <span className="mt-2 text-[10px] font-medium text-slate-400">
+                        Disponível sob consulta / Sanity CMS
+                      </span>
+                    </div>
+                  )}
 
                   {/* Badges */}
                   <div className="absolute top-2.5 left-2.5 flex flex-col gap-1.5 pointer-events-none">
@@ -238,9 +253,11 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
                     <span className="rounded bg-white/90 px-2 py-0.5 text-[11px] font-bold text-slate-800 shadow-2xs border border-slate-200/60">
                       {product.brand}
                     </span>
-                    <span className="text-[11px] font-bold text-rotta-blue bg-white/90 px-2 py-0.5 rounded shadow-2xs border border-slate-200/60">
-                      {product.images.length} fotos
-                    </span>
+                    {product.images && product.images.length > 0 && (
+                      <span className="text-[11px] font-bold text-rotta-blue bg-white/90 px-2 py-0.5 rounded shadow-2xs border border-slate-200/60">
+                        {product.images.length} {product.images.length === 1 ? 'foto' : 'fotos'}
+                      </span>
+                    )}
                   </div>
                 </div>
 

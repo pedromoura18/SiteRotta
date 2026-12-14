@@ -8,6 +8,7 @@ import {
   MessageCircle,
   Package,
   PhoneCall,
+  Printer,
   RefreshCw,
   Share2,
   ShieldCheck,
@@ -37,7 +38,8 @@ export function ProductDetailPage({
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [productId])
 
-  const images = product.images && product.images.length > 0 ? product.images : ['/placeholder.svg']
+  const hasRealImages = Boolean(product.images && product.images.length > 0)
+  const images = hasRealImages ? product.images : []
 
   const nextImage = () => {
     setCurrentImageIndex((prev) => (prev + 1) % images.length)
@@ -108,19 +110,31 @@ export function ProductDetailPage({
           {/* ── Coluna Esquerda: Galeria de Fotos Passando (Slider / Carrossel) ── */}
           <div className="lg:col-span-6 space-y-4 lg:sticky lg:top-28">
             <div className="relative h-72 sm:h-96 w-full overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm flex items-center justify-center p-4 sm:p-6 group">
-              {/* Imagem Principal em Alta Definição */}
-              <img
-                key={currentImageIndex}
-                src={images[currentImageIndex]}
-                alt={`${product.name} - Foto ${currentImageIndex + 1}`}
-                onError={(e) => {
-                  const target = e.target as HTMLImageElement
-                  if (!target.src.includes('placeholder.svg')) {
-                    target.src = '/placeholder.svg'
-                  }
-                }}
-                className="max-h-full max-w-full h-auto w-auto object-contain transition-all duration-300 animate-fadeIn select-none"
-              />
+              {hasRealImages ? (
+                <img
+                  key={currentImageIndex}
+                  src={images[currentImageIndex]}
+                  alt={`${product.name} - Foto ${currentImageIndex + 1}`}
+                  onError={(e) => {
+                    const target = e.target as HTMLImageElement
+                    if (!target.src.includes('placeholder.svg')) {
+                      target.src = '/placeholder.svg'
+                    }
+                  }}
+                  className="max-h-full max-w-full h-auto w-auto object-contain transition-all duration-300 animate-fadeIn select-none"
+                />
+              ) : (
+                <div className="w-full h-full rounded-2xl bg-gradient-to-br from-slate-50 via-blue-50/40 to-indigo-50/50 border border-dashed border-slate-200 flex flex-col items-center justify-center text-center px-6">
+                  <div className="w-16 h-16 rounded-2xl bg-white shadow-sm border border-slate-200/80 flex items-center justify-center text-rotta-blue mb-3">
+                    <Printer size={32} />
+                  </div>
+                  <span className="text-sm font-black text-slate-900">{product.brand}</span>
+                  <span className="text-xs font-semibold text-slate-600 mt-1 max-w-sm">{product.name}</span>
+                  <span className="mt-2.5 text-[11px] text-slate-400">
+                    Equipamento disponível no parque Rotta • Foto pode ser enviada pelo Sanity CMS
+                  </span>
+                </div>
+              )}
 
               {/* Badges Flutuantes */}
               <div className="absolute top-4 left-4 flex flex-wrap gap-2 pointer-events-none">
@@ -135,9 +149,11 @@ export function ProductDetailPage({
               </div>
 
               {/* Contador de Fotos */}
-              <div className="absolute bottom-4 right-4 rounded-full bg-slate-900/70 backdrop-blur-sm px-3 py-1 text-xs font-semibold text-white">
-                Foto {currentImageIndex + 1} de {images.length}
-              </div>
+              {hasRealImages && (
+                <div className="absolute bottom-4 right-4 rounded-full bg-slate-900/70 backdrop-blur-sm px-3 py-1 text-xs font-semibold text-white">
+                  Foto {currentImageIndex + 1} de {images.length}
+                </div>
+              )}
 
               {/* Botões de Navegação do Carrossel (Anterior / Próximo) */}
               {images.length > 1 && (
