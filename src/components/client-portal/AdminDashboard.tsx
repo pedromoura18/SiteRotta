@@ -37,7 +37,6 @@ import {
   FileSpreadsheet,
   Sparkles,
   DollarSign,
-  ShieldCheck,
 } from 'lucide-react'
 import type {
   ClientCompany,
@@ -56,7 +55,6 @@ import { AdminCustomerDetailModal } from './AdminCustomerDetailModal'
 import { AdminInvoice2aViaModal } from './AdminInvoice2aViaModal'
 import { MonthlyRevenueChart, FleetHealthDonut, TopClientsRevenue } from './admin/AdminCharts'
 import { FleetLiveGrid } from './admin/FleetLiveGrid'
-import { AdminSecurityPanel } from './admin/AdminSecurityPanel'
 import { AdminCommandPalette } from './admin/AdminCommandPalette'
 import {
   PrinterDetailDrawer,
@@ -74,7 +72,7 @@ import {
   downloadAsWordDoc,
   type ContractValidationResult,
 } from '../../utils/contractDocumentGenerator'
-import { checkSupabaseHealth } from '../../services/databaseService'
+import { checkSupabaseHealth, openProtectedContractPdf } from '../../services/databaseService'
 import {
   testPrintWayyConnection,
   type PrintWayySyncProgress,
@@ -92,7 +90,6 @@ type AdminSection =
   | 'suprimentos'
   | 'alertas'
   | 'telemetria'
-  | 'seguranca'
 
 interface AdminDashboardProps {
   companies: ClientCompany[]
@@ -803,10 +800,7 @@ export function AdminDashboard({
     },
     {
       label: 'Sistema',
-      items: [
-        { id: 'telemetria', label: 'Integrações & Nuvem', icon: Radio },
-        { id: 'seguranca', label: 'Segurança & Senha', icon: ShieldCheck },
-      ],
+      items: [{ id: 'telemetria', label: 'Integrações & Nuvem', icon: Radio }],
     },
   ]
 
@@ -982,7 +976,6 @@ export function AdminDashboard({
                 {section === 'suprimentos' && 'Suprimentos & Toners'}
                 {section === 'alertas' && 'Alertas PrintWayy'}
                 {section === 'telemetria' && 'Integrações & Nuvem'}
-                {section === 'seguranca' && 'Segurança & Senha Master'}
               </span>
             </div>
           </div>
@@ -1511,16 +1504,18 @@ export function AdminDashboard({
                             <h4 className="text-sm font-extrabold text-[#160D33] hover:text-[#3568FD] transition-colors truncate flex items-center gap-2">
                               <span className="truncate">{ct.customerName}</span>
                               {ct.attachedPdfUrl && (
-                                <a
-                                  href={ct.attachedPdfUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
+                                <button
+                                  type="button"
+                                  onClick={async (e) => {
+                                    e.stopPropagation()
+                                    const res = await openProtectedContractPdf(ct.id)
+                                    if (!res.ok) onShowToast(res.error || 'Não foi possível abrir o PDF.')
+                                  }}
+                                  className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 cursor-pointer"
                                   title={ct.attachedPdfName || 'Abrir PDF original anexado'}
                                 >
                                   PDF Anexado
-                                </a>
+                                </button>
                               )}
                             </h4>
                             <p className="text-[11px] text-slate-500 mt-0.5 flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
@@ -1603,16 +1598,18 @@ export function AdminDashboard({
                             {menuOpen && (
                               <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-white border border-slate-200 shadow-2xl py-1.5 z-40 text-xs">
                                 {ct.attachedPdfUrl && (
-                                  <a
-                                    href={ct.attachedPdfUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    onClick={() => setOpenContractMenuId(null)}
-                                    className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-emerald-700 hover:bg-emerald-50 font-extrabold"
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      setOpenContractMenuId(null)
+                                      const res = await openProtectedContractPdf(ct.id)
+                                      if (!res.ok) onShowToast(res.error || 'Não foi possível abrir o PDF.')
+                                    }}
+                                    className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-emerald-700 hover:bg-emerald-50 font-extrabold cursor-pointer"
                                   >
                                     <Download size={14} className="text-emerald-600" />
                                     Abrir PDF Anexado
-                                  </a>
+                                  </button>
                                 )}
                                 <button
                                   type="button"
@@ -2712,13 +2709,6 @@ export function AdminDashboard({
                 )}
               </div>
             </div>
-          )}
-
-          {/* ════════════════════════════════════════════════════════════════ */}
-          {/* 11. SEGURANÇA & SENHA MASTER                                     */}
-          {/* ════════════════════════════════════════════════════════════════ */}
-          {section === 'seguranca' && (
-            <AdminSecurityPanel onShowToast={onShowToast} />
           )}
         </main>
       </div>

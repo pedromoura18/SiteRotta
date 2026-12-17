@@ -9,7 +9,6 @@
 
 import type { ClientCompany } from '../types/clientPortal'
 import { getAllClientCompanies, saveAllClientCompanies } from '../data/mockClientData'
-import { getCompanies, updateCompanyEmail } from '../services/databaseService'
 
 // Limpeza única de caches legados antigos que armazenavam hashes no navegador
 const LEGACY_USERS_STORAGE_KEY = 'rotta_registered_users_v2'
@@ -232,18 +231,10 @@ export function resetFailedLoginAttempts(): void {
 }
 
 /**
- * Sincroniza apenas a lista de empresas para o cache local (NUNCA busca credenciais de usuários).
+ * Retorna o cache local de empresas (a consulta real de Primeiro Acesso ocorre no servidor /api/auth).
  */
 export async function syncCloudCompaniesForAuth(): Promise<ClientCompany[]> {
-  try {
-    const cloudCompanies = await getCompanies()
-    if (cloudCompanies && cloudCompanies.length > 0) {
-      saveAllClientCompanies(cloudCompanies)
-    }
-    return cloudCompanies
-  } catch {
-    return getAllClientCompanies()
-  }
+  return getAllClientCompanies()
 }
 
 /**
@@ -256,6 +247,7 @@ export async function saveNewRegisteredUser(userData: {
   companyId: string
   rawPassword: string
   email?: string
+  company?: ClientCompany
 }): Promise<{ user: RegisteredUser; token: string }> {
   const res = await callAuthApi<{
     success?: boolean
@@ -270,6 +262,7 @@ export async function saveNewRegisteredUser(userData: {
     name: userData.name,
     password: userData.rawPassword,
     email: userData.email,
+    company: userData.company,
   })
 
   if (!res.ok || !res.data?.success || !res.data.user || !res.data.token) {
@@ -629,7 +622,7 @@ export function requestFirstAccessCode(
   if (targetEmail && targetEmail !== company.email) {
     company.email = targetEmail
     saveAllClientCompanies(allCompanies)
-    updateCompanyEmail(company.id, targetEmail).catch(() => {})
+    // O e-mail será gravado com segurança no Supabase pelo servidor (/api/auth) ao concluir o Primeiro Acesso
   }
 
   const code = Math.floor(100000 + Math.random() * 900000).toString()
@@ -784,86 +777,111 @@ export async function completeFirstAccessSetup(
 }
 
 /**
- * Consulta o status atual das credenciais Master (exige JWT de Diretoria)
+ * Solicita o envio de código de 6 dígitos para o e-mail Master do diretor (100% no servidor).
+ * O código nunca é retornado ao navegador — é enviado diretamente para douglas@rottatecnologia.com.br.
  */
-export async function getAdminSecurityStatus(token: string): Promise<{
+export async function requestAdminEmailReset(email?: string): Promise<{
   success: boolean
-  email?: string
-  source?: 'database' | 'env'
-  updatedAt?: string | null
-  error?: string
-}> {
-  try {
-    const res = await callAuthApi<{
-      success?: boolean
-      email?: string
-      source?: 'database' | 'env'
-      updatedAt?: string | null
-      error?: string
-    }>({ action: 'get_admin_security_status' }, token)
-
-    if (!res.ok || !res.data?.success) {
-      return { success: false, error: res.data?.error || 'Não foi possível consultar status de segurança.' }
-    }
-    return {
-      success: true,
-      email: res.data.email,
-      source: res.data.source,
-      updatedAt: res.data.updatedAt || null,
-    }
-  } catch {
-    return { success: false, error: 'Erro de conexão com o servidor de segurança.' }
-  }
-}
-
-/**
- * Permite que o Administrador Master altere sua própria senha e/ou PIN 2FA
- * a qualquer momento pelo Painel Master, com validação scrypt no servidor.
- */
-export async function changeAdminCredentials(
-  token: string,
-  params: {
-    currentPassword: string
-    currentPin: string
-    newPassword?: string
-    newPin?: string
-  }
-): Promise<{
-  success: boolean
-  token?: string
-  updatedAt?: string
+  maskedEmail?: string
+  challengeToken?: string
   message?: string
   error?: string
 }> {
   try {
     const res = await callAuthApi<{
       success?: boolean
-      token?: string
-      updatedAt?: string
+      maskedEmail?: string
+      challengeToken?: string
       message?: string
       error?: string
-    }>(
-      {
-        action: 'change_admin_credentials',
-        currentPassword: params.currentPassword,
-        currentPin: params.currentPin,
-        newPassword: params.newPassword || '',
-        newPin: params.newPin || '',
-      },
-      token
-    )
+    }>({
+      action: 'request_admin_reset',
+      email: email?.trim() || undefined,
+    })
 
     if (!res.ok || !res.data?.success) {
-      return { success: false, error: res.data?.error || 'Não foi possível atualizar as credenciais.' }
+      return { success: false, error: res.data?.error || 'Não foi possível enviar o código de verificação.' }
     }
 
     return {
       success: true,
-      token: res.data.token,
-      updatedAt: res.data.updatedAt,
+      maskedEmail: res.data.maskedEmail,
+      challengeToken: res.data.challengeToken,
       message: res.data.message,
     }
   } catch {
-    return { success: false, error: 'Erro de conexão ao atualizar credenciais no servidor.' }
+    return { success: false, error: 'Erro de conexão com o servidor seguro.' }
+  }
+}
+
+/**
+ * Valida o código de 6 dígitos recebido no e-mail do diretor
+ */
+export async function verifyAdminEmailResetCode(
+  challengeToken: string,
+  code: string
+): Promise<{
+  success: boolean
+  verifiedToken?: string
+  error?: string
+}> {
+  try {
+    const res = await callAuthApi<{
+      success?: boolean
+      verifiedToken?: string
+      error?: string
+    }>({
+      action: 'verify_admin_reset_code',
+      challengeToken,
+      code: code.trim(),
+    })
+
+    if (!res.ok || !res.data?.success) {
+      return { success: false, error: res.data?.error || 'Código incorreto ou expirado.' }
+    }
+
+    return {
+      success: true,
+      verifiedToken: res.data.verifiedToken,
+    }
+  } catch {
+    return { success: false, error: 'Erro de conexão ao validar código.' }
+  }
+}
+
+/**
+ * Salva a nova senha Master e/ou novo PIN 2FA com scrypt no servidor após validação por e-mail
+ */
+export async function completeAdminEmailReset(
+  verifiedToken: string,
+  params: { newPassword?: string; newPin?: string }
+): Promise<{
+  success: boolean
+  message?: string
+  error?: string
+}> {
+  try {
+    const res = await callAuthApi<{
+      success?: boolean
+      message?: string
+      error?: string
+    }>({
+      action: 'complete_admin_reset',
+      verifiedToken,
+      newPassword: params.newPassword || '',
+      newPin: params.newPin || '',
+    })
+
+    if (!res.ok || !res.data?.success) {
+      return { success: false, error: res.data?.error || 'Falha ao salvar novas credenciais.' }
+    }
+
+    resetFailedLoginAttempts()
+    return {
+      success: true,
+      message: res.data.message,
+    }
+  } catch {
+    return { success: false, error: 'Erro de conexão ao salvar novas credenciais.' }
   }
 }

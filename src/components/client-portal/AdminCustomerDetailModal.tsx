@@ -35,6 +35,7 @@ import type {
   SupplyOrderStatus,
 } from '../../types/clientPortal'
 import { getEquipmentImage } from '../../data/mockClientData'
+import { openProtectedContractPdf } from '../../services/databaseService'
 
 interface AdminCustomerDetailModalProps {
   company: ClientCompany
@@ -349,22 +350,30 @@ export function AdminCustomerDetailModal({
                         <div className="flex items-center gap-1.5 flex-wrap shrink-0">
                           {ct.attachedPdfUrl && (
                             <>
-                              <a
-                                href={ct.attachedPdfUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#25174E] hover:bg-[#3568FD] text-white font-bold transition-colors"
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await openProtectedContractPdf(ct.id)
+                                  if (!res.ok) onShowToast(res.error || 'Não foi possível abrir o PDF.')
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#25174E] hover:bg-[#3568FD] text-white font-bold transition-colors cursor-pointer"
                               >
                                 <ExternalLink size={12} /> Abrir PDF
-                              </a>
-                              <a
-                                href={ct.attachedPdfUrl}
-                                download={ct.attachedPdfName || `contrato-${company.tradeName}.pdf`}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold"
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await openProtectedContractPdf(ct.id, {
+                                    download: true,
+                                    fallbackFileName: ct.attachedPdfName || `contrato-${company.tradeName}.pdf`,
+                                  })
+                                  if (!res.ok) onShowToast(res.error || 'Não foi possível baixar o PDF.')
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold cursor-pointer"
                                 title="Baixar PDF original"
                               >
                                 <Download size={12} />
-                              </a>
+                              </button>
                             </>
                           )}
                           {onOpenContractEditor && (

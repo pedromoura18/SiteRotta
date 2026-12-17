@@ -37,7 +37,10 @@ import type {
   ContractChangeEntry,
 } from '../../../types/clientPortal'
 import { openPrintAsPDF } from '../../../utils/contractDocumentGenerator'
-import { uploadContractPdfToStorage } from '../../../services/databaseService'
+import {
+  uploadContractPdfToStorage,
+  openProtectedContractPdf,
+} from '../../../services/databaseService'
 import { buildRottaEquipmentCatalog } from '../../../utils/equipmentCatalog'
 
 interface ContractEditorModalProps {
@@ -934,15 +937,17 @@ export function ContractEditorModal({
           {/* Botões rápidos de geração de documento oficial */}
           <div className="flex items-center gap-2 flex-wrap">
             {contract.attachedPdfUrl && (
-              <a
-                href={contract.attachedPdfUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold shadow-xs"
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await openProtectedContractPdf(contract.id)
+                  if (!res.ok) alert(res.error || 'Não foi possível abrir o PDF.')
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold shadow-xs cursor-pointer"
               >
                 <ExternalLink size={14} />
                 PDF Anexado
-              </a>
+              </button>
             )}
             <button
               type="button"
@@ -1003,21 +1008,29 @@ export function ContractEditorModal({
             <div className="flex items-center gap-2 flex-wrap shrink-0">
               {contract.attachedPdfUrl && (
                 <>
-                  <a
-                    href={contract.attachedPdfUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25174E] hover:bg-[#3568FD] text-white font-bold transition-colors"
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await openProtectedContractPdf(contract.id)
+                      if (!res.ok) alert(res.error || 'Não foi possível abrir o PDF.')
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25174E] hover:bg-[#3568FD] text-white font-bold transition-colors cursor-pointer"
                   >
                     <ExternalLink size={13} /> Abrir PDF
-                  </a>
-                  <a
-                    href={contract.attachedPdfUrl}
-                    download={contract.attachedPdfName || `contrato-${contract.customerName}.pdf`}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold"
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await openProtectedContractPdf(contract.id, {
+                        download: true,
+                        fallbackFileName: contract.attachedPdfName || `contrato-${contract.customerName}.pdf`,
+                      })
+                      if (!res.ok) alert(res.error || 'Não foi possível baixar o PDF.')
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold cursor-pointer"
                   >
                     <Download size={13} /> Baixar
-                  </a>
+                  </button>
                 </>
               )}
               <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-[#25174E] font-bold cursor-pointer">

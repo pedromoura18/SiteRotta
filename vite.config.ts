@@ -15,6 +15,10 @@ function rottaLocalApiPlugin(env: Record<string, string>): Plugin {
     'ADMIN_PIN_HASH',
     'VITE_SUPABASE_URL',
     'VITE_SUPABASE_ANON_KEY',
+    'VITE_EMAILJS_SERVICE_ID',
+    'VITE_EMAILJS_TEMPLATE_ID',
+    'VITE_EMAILJS_PUBLIC_KEY',
+    'EMAILJS_PRIVATE_KEY',
   ]
   for (const k of serverKeys) {
     if (env[k]) {
@@ -33,6 +37,11 @@ function rottaLocalApiPlugin(env: Record<string, string>): Plugin {
       server.middlewares.use('/api/printwayy', async (req, res) => {
         // @ts-expect-error ESM serverless handler without .d.ts
         const mod = await import('./api/printwayy.js')
+        await mod.default(req, res)
+      })
+      server.middlewares.use('/api/portal-data', async (req, res) => {
+        // @ts-expect-error ESM serverless handler without .d.ts
+        const mod = await import('./api/portal-data.js')
         await mod.default(req, res)
       })
     },

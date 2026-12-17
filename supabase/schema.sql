@@ -211,17 +211,17 @@ CREATE TABLE IF NOT EXISTS public.contratos (
 );
 
 -- =============================================================================
--- PERMISSÕES EXPLÍCITAS (CORRIGE ERRO 42501: permission denied for table)
+-- PERMISSÕES E SEGURANÇA (ZERO ACESSO ANÔNIMO — ACESSO EXCLUSIVO VIA SERVIDOR)
 -- =============================================================================
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO anon, authenticated, service_role;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO service_role;
 
--- =============================================================================
--- POLÍTICAS DE SEGURANÇA ROW LEVEL SECURITY (RLS)
--- =============================================================================
-
+-- Row Level Security (RLS) ativado em todas as tabelas sem políticas públicas
 ALTER TABLE public.empresas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.contratos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.equipamentos ENABLE ROW LEVEL SECURITY;
@@ -231,32 +231,6 @@ ALTER TABLE public.faturas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.leituras_contadores ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.usuarios_portal ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.alertas_telemetria ENABLE ROW LEVEL SECURITY;
-
-DROP POLICY IF EXISTS "Acesso público empresas" ON public.empresas;
-CREATE POLICY "Acesso público empresas" ON public.empresas FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Acesso público contratos" ON public.contratos;
-CREATE POLICY "Acesso público contratos" ON public.contratos FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Acesso público equipamentos" ON public.equipamentos;
-CREATE POLICY "Acesso público equipamentos" ON public.equipamentos FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Acesso público chamados" ON public.chamados;
-CREATE POLICY "Acesso público chamados" ON public.chamados FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Acesso público suprimentos" ON public.pedidos_suprimento;
-CREATE POLICY "Acesso público suprimentos" ON public.pedidos_suprimento FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Acesso público faturas" ON public.faturas;
-CREATE POLICY "Acesso público faturas" ON public.faturas FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Acesso público leituras" ON public.leituras_contadores;
-CREATE POLICY "Acesso público leituras" ON public.leituras_contadores FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
-
--- Tabela de credenciais trancada: acesso exclusivo via servidor (/api/auth com service_role)
-DROP POLICY IF EXISTS "Acesso público usuarios" ON public.usuarios_portal;
-REVOKE ALL ON TABLE public.usuarios_portal FROM anon, authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.usuarios_portal TO service_role;
 
 -- 10. TABELA TRANCADA DE CREDENCIAIS MASTER (AUTO-TROCA DE SENHA/PIN DO DIRETOR)
 CREATE TABLE IF NOT EXISTS public.admin_credenciais (
@@ -270,6 +244,3 @@ CREATE TABLE IF NOT EXISTS public.admin_credenciais (
 ALTER TABLE public.admin_credenciais ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.admin_credenciais FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.admin_credenciais TO service_role;
-
-DROP POLICY IF EXISTS "Acesso público alertas" ON public.alertas_telemetria;
-CREATE POLICY "Acesso público alertas" ON public.alertas_telemetria FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);

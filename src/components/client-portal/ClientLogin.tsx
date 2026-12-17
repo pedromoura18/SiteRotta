@@ -348,7 +348,7 @@ export function ClientLogin({
         address: regAddress.trim(),
       })
 
-      // 2. Salva o usuário no servidor com hash scrypt e recebe JWT assinado
+      // 2. Salva o usuário e a nova empresa no servidor com hash scrypt e recebe JWT assinado
       const cleanRegDoc = regCnpjCpf.replace(/\D/g, '')
       const { token } = await saveNewRegisteredUser({
         identifier: regEmail.trim().toLowerCase(),
@@ -357,6 +357,7 @@ export function ClientLogin({
         companyId: setupResult.company.id,
         rawPassword: regPassword,
         email: regEmail.trim().toLowerCase(),
+        company: setupResult.company,
       })
 
       setSuccessMessage('Empresa cadastrada com sucesso! Inicializando portal...')

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import {
   hashSecretScrypt,
   verifySecretScrypt,
@@ -27,7 +28,22 @@ function getServerEnv() {
   const adminEmail = (process.env.ADMIN_EMAIL || 'douglas@rottatecnologia.com.br').trim().toLowerCase()
   const adminPasswordHash = process.env.ADMIN_PASSWORD_HASH || ''
   const adminPinHash = process.env.ADMIN_PIN_HASH || ''
-  return { supabaseUrl, serviceKey, jwtSecret, adminEmail, adminPasswordHash, adminPinHash }
+  const emailjsServiceId = process.env.EMAILJS_SERVICE_ID || process.env.VITE_EMAILJS_SERVICE_ID || ''
+  const emailjsTemplateId = process.env.EMAILJS_TEMPLATE_ID || process.env.VITE_EMAILJS_TEMPLATE_ID || ''
+  const emailjsPublicKey = process.env.EMAILJS_PUBLIC_KEY || process.env.VITE_EMAILJS_PUBLIC_KEY || ''
+  const emailjsPrivateKey = process.env.EMAILJS_PRIVATE_KEY || ''
+  return {
+    supabaseUrl,
+    serviceKey,
+    jwtSecret,
+    adminEmail,
+    adminPasswordHash,
+    adminPinHash,
+    emailjsServiceId,
+    emailjsTemplateId,
+    emailjsPublicKey,
+    emailjsPrivateKey,
+  }
 }
 
 async function readJsonBody(req) {
@@ -507,6 +523,34 @@ export default async function handler(req, res) {
       const baseTs = Date.now()
       const userId = `user-${baseTs}`
 
+      // Se for auto-cadastro de nova empresa pelo portal, persiste a empresa no Supabase via service_role antes do usuário (FK)
+      if (action === 'register_client' && body.company && typeof body.company === 'object') {
+        const c = body.company
+        await supaFetch(env, 'empresas?on_conflict=id', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: {
+            id: companyId,
+            razao_social: String(c.name || name).trim(),
+            nome_fantasia: String(c.tradeName || c.name || name).trim(),
+            cnpj_cpf: sanitizeDoc(c.cnpj) || null,
+            numero_contrato: c.contractNumber || null,
+            plano: c.plan || '',
+            contato_responsavel: String(c.contactPerson || name).trim(),
+            email: emailToSave || String(c.email || '').trim().toLowerCase(),
+            telefone: String(c.phone || '').trim(),
+            endereco: String(c.address || '').trim(),
+            cidade: String(c.city || '').trim(),
+            estado: String(c.state || '').trim(),
+            gerente_conta: 'Douglas Rotta',
+            sla_horas: 48,
+            valor_mensal: 0,
+            origem_dados: 'manual',
+            updated_at: nowIso,
+          },
+        }).catch(() => {})
+      }
+
       const rowsToUpsert = [
         {
           id: userId,
@@ -613,59 +657,171 @@ export default async function handler(req, res) {
       return sendJson(res, 200, { success: true })
     }
 
-    // ── 6. STATUS DE SEGURANÇA DO ADMIN (EXIGE JWT DE ADMIN) ──
-    if (action === 'get_admin_security_status') {
-      const token = extractBearerToken(req) || body.token
-      const verified = verifyJwt(token, env.jwtSecret)
-      if (!verified.valid || verified.payload?.role !== 'admin') {
-        return sendJson(res, 401, { success: false, error: 'Sessão de Diretoria obrigatória.' })
-      }
-
-      const adminCreds = await loadActiveAdminCredentials(env)
-      return sendJson(res, 200, {
-        success: true,
-        email: adminCreds.email,
-        source: adminCreds.source,
-        updatedAt: adminCreds.updatedAt,
-      })
-    }
-
-    // ── 7. ALTERAR SENHA E/OU PIN MASTER A QUALQUER HORA (EXIGE JWT + SENHA/PIN ATUAIS) ──
-    if (action === 'change_admin_credentials') {
-      const token = extractBearerToken(req) || body.token
-      const verified = verifyJwt(token, env.jwtSecret)
-      if (!verified.valid || verified.payload?.role !== 'admin') {
-        return sendJson(res, 401, {
-          success: false,
-          error: 'Sessão de Diretoria inválida ou expirada. Faça login novamente.',
-        })
-      }
-
-      const rateKey = `${clientIp}:admin-change-creds`
+    // ── 6. SOLICITAR REDEFINIÇÃO DE SENHA / PIN MASTER POR E-MAIL (100% SERVER-SIDE) ──
+    // O código de 6 dígitos é gerado no servidor e enviado diretamente para o e-mail
+    // do administrador via EmailJS — NUNCA é devolvido na resposta HTTP para o navegador.
+    if (action === 'request_admin_reset') {
+      const rateKey = `${clientIp}:admin-reset-send`
       const rateCheck = checkServerRateLimit(rateKey)
       if (rateCheck.locked) {
         return sendJson(res, 429, {
           success: false,
-          error: `Muitas tentativas incorretas. Aguarde ${rateCheck.remainingSeconds} segundos.`,
+          error: `Muitas solicitações seguidas. Aguarde ${rateCheck.remainingSeconds} segundos.`,
         })
       }
 
-      const currentPassword = String(body.currentPassword || '')
-      const currentPin = String(body.currentPin || '').trim()
+      const adminCreds = await loadActiveAdminCredentials(env)
+      const targetEmail = adminCreds.email
+
+      // Validação opcional se o usuário digitou o e-mail na tela
+      const typedEmail = String(body.email || '').trim().toLowerCase()
+      if (typedEmail && typedEmail !== targetEmail) {
+        recordServerLoginFailure(rateKey)
+        return sendJson(res, 401, {
+          success: false,
+          error: 'O e-mail informado não corresponde ao e-mail Master cadastrado.',
+        })
+      }
+
+      if (!env.emailjsServiceId || !env.emailjsTemplateId || !env.emailjsPublicKey) {
+        return sendJson(res, 500, {
+          success: false,
+          error: 'Serviço EmailJS não configurado nas variáveis de ambiente do servidor.',
+        })
+      }
+
+      // Código criptograficamente aleatório de 6 dígitos (nunca exposto ao navegador)
+      const code = String(crypto.randomInt(100000, 1000000))
+      const codeHash = hashSecretScrypt(code)
+
+      const emailPayload = {
+        service_id: env.emailjsServiceId,
+        template_id: env.emailjsTemplateId,
+        user_id: env.emailjsPublicKey,
+        ...(env.emailjsPrivateKey ? { accessToken: env.emailjsPrivateKey } : {}),
+        template_params: {
+          to_email: targetEmail,
+          to_name: `${adminCreds.name} (Acesso Master)`,
+          verification_code: code,
+          expires_minutes: 10,
+          company_name: 'Rotta Tecnologia',
+          support_phone: '(46) 98803-7656',
+          portal_url: 'https://rottatecnologia.com.br/#/diretoria',
+        },
+      }
+
+      const emailRes = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(emailPayload),
+      })
+
+      if (!emailRes.ok) {
+        const errText = await emailRes.text().catch(() => '')
+        const isNonBrowserBlocked =
+          emailRes.status === 403 || errText.toLowerCase().includes('non-browser')
+        return sendJson(res, 502, {
+          success: false,
+          error: isNonBrowserBlocked
+            ? 'Por segurança, o código Master só é enviado pelo servidor. No painel do EmailJS (Account → Security), ative "Allow EmailJS API for non-browser applications" e adicione a Private Key em EMAILJS_PRIVATE_KEY na Vercel.'
+            : `Não foi possível enviar o e-mail de verificação (${emailRes.status}). Tente novamente em instantes.`,
+        })
+      }
+
+      // Token assinado de desafio (expira em 10 min; contém apenas o hash scrypt do código)
+      const challengeToken = signJwt(
+        {
+          purpose: 'admin_reset_challenge',
+          email: targetEmail,
+          codeHash,
+        },
+        env.jwtSecret,
+        10 * 60
+      )
+
+      return sendJson(res, 200, {
+        success: true,
+        maskedEmail: maskEmail(targetEmail),
+        challengeToken,
+        message: `Código de 6 dígitos enviado para ${maskEmail(targetEmail)}. Válido por 10 minutos.`,
+      })
+    }
+
+    // ── 7. VALIDAR CÓDIGO DE 6 DÍGITOS RECEBIDO NO E-MAIL DO ADMIN ──
+    if (action === 'verify_admin_reset_code') {
+      const rateKey = `${clientIp}:admin-reset-verify`
+      const rateCheck = checkServerRateLimit(rateKey)
+      if (rateCheck.locked) {
+        return sendJson(res, 429, {
+          success: false,
+          error: `Muitas tentativas incorretas. Aguarde ${rateCheck.remainingSeconds} segundos e solicite um novo código.`,
+        })
+      }
+
+      const challengeToken = String(body.challengeToken || '')
+      const codeInput = String(body.code || '').trim()
+
+      const verified = verifyJwt(challengeToken, env.jwtSecret)
+      if (!verified.valid || verified.payload?.purpose !== 'admin_reset_challenge') {
+        return sendJson(res, 401, {
+          success: false,
+          error: 'Sessão de recuperação expirada (validade de 10 min). Solicite um novo código.',
+        })
+      }
+
+      if (!/^\d{6}$/.test(codeInput)) {
+        return sendJson(res, 400, {
+          success: false,
+          error: 'Digite os 6 dígitos numéricos enviados para o e-mail Master.',
+        })
+      }
+
+      const codeOk = verifySecretScrypt(codeInput, verified.payload.codeHash)
+      if (!codeOk) {
+        const fail = recordServerLoginFailure(rateKey)
+        return sendJson(res, 401, {
+          success: false,
+          error: fail.locked
+            ? 'Número máximo de tentativas excedido. Solicite um novo código.'
+            : `Código de verificação incorreto. Restam ${fail.remainingAttempts} tentativa(s).`,
+        })
+      }
+
+      clearServerLoginFailures(rateKey)
+
+      const verifiedToken = signJwt(
+        {
+          purpose: 'admin_reset_verified',
+          email: verified.payload.email,
+        },
+        env.jwtSecret,
+        10 * 60
+      )
+
+      return sendJson(res, 200, {
+        success: true,
+        verifiedToken,
+      })
+    }
+
+    // ── 8. CONCLUIR REDEFINIÇÃO DE SENHA E/OU PIN MASTER APÓS CÓDIGO VALIDADO ──
+    if (action === 'complete_admin_reset') {
+      const verifiedToken = String(body.verifiedToken || '')
       const newPassword = String(body.newPassword || '')
       const newPin = String(body.newPin || '').trim()
 
-      if (!currentPassword || !currentPin) {
-        return sendJson(res, 400, {
+      const verified = verifyJwt(verifiedToken, env.jwtSecret)
+      if (!verified.valid || verified.payload?.purpose !== 'admin_reset_verified') {
+        return sendJson(res, 401, {
           success: false,
-          error: 'Informe sua senha atual e seu PIN atual para confirmar a alteração.',
+          error: 'Autorização expirada. Valide um novo código enviado por e-mail.',
         })
       }
 
       if (!newPassword && !newPin) {
         return sendJson(res, 400, {
           success: false,
-          error: 'Preencha uma nova senha e/ou um novo PIN para atualizar.',
+          error: 'Informe uma nova senha e/ou um novo PIN para atualizar.',
         })
       }
 
@@ -684,21 +840,6 @@ export default async function handler(req, res) {
       }
 
       const adminCreds = await loadActiveAdminCredentials(env)
-      const currentPassOk = verifySecretScrypt(currentPassword, adminCreds.passwordHash)
-      const currentPinOk = verifySecretScrypt(currentPin, adminCreds.pinHash)
-
-      if (!currentPassOk || !currentPinOk) {
-        const fail = recordServerLoginFailure(rateKey)
-        return sendJson(res, 401, {
-          success: false,
-          error: fail.locked
-            ? 'Muitas tentativas incorretas. Aguarde 2 minutos para tentar novamente.'
-            : `Senha atual ou PIN atual incorreto. Restam ${fail.remainingAttempts} tentativa(s).`,
-        })
-      }
-
-      clearServerLoginFailures(rateKey)
-
       const nextPasswordHash = newPassword ? hashSecretScrypt(newPassword) : adminCreds.passwordHash
       const nextPinHash = newPin ? hashSecretScrypt(newPin) : adminCreds.pinHash
       const nowIso = new Date().toISOString()
@@ -717,40 +858,20 @@ export default async function handler(req, res) {
       })
 
       if (!upsertRes.ok) {
-        const detail = typeof upsertRes.data === 'object' ? JSON.stringify(upsertRes.data) : String(upsertRes.data || '')
-        const missingTable = upsertRes.status === 404 || detail.includes('admin_credenciais')
         return sendJson(res, 500, {
           success: false,
-          error: missingTable
-            ? 'Tabela admin_credenciais ainda não criada no Supabase. Rode o script supabase/migration_admin_credentials.sql no SQL Editor.'
-            : 'Falha ao salvar novas credenciais no banco de dados.',
+          error: 'Falha ao salvar novas credenciais na tabela admin_credenciais do Supabase.',
         })
       }
 
-      // Emite um novo token JWT fresco após a troca de credenciais
-      const freshToken = signJwt(
-        {
-          sub: 'user-douglas',
-          role: 'admin',
-          companyId: 'rotta-admin-context',
-          name: adminCreds.name,
-        },
-        env.jwtSecret,
-        24 * 3600
-      )
-
       return sendJson(res, 200, {
         success: true,
-        token: freshToken,
-        updatedAt: nowIso,
-        changedPassword: Boolean(newPassword),
-        changedPin: Boolean(newPin),
         message:
           newPassword && newPin
-            ? 'Senha Master e PIN 2FA atualizados com sucesso! Já estão valendo imediatamente.'
+            ? 'Senha Master e PIN 2FA redefinidos com sucesso!'
             : newPassword
-              ? 'Senha Master atualizada com sucesso! Já está valendo imediatamente.'
-              : 'PIN de Segurança 2FA atualizado com sucesso! Já está valendo imediatamente.',
+              ? 'Nova Senha Master salva com sucesso!'
+              : 'Novo PIN de Segurança 2FA salvo com sucesso!',
       })
     }
 

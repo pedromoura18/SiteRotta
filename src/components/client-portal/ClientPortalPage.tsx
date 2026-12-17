@@ -43,23 +43,16 @@ import {
   purgeLegacyFakeStorage,
 } from '../../data/mockClientData'
 import {
-  getCompanies,
+  loadAllPortalData,
   saveAllCompanies,
-  getContracts,
   saveAllContracts,
-  getEquipments,
   saveAllEquipments,
-  getTickets,
   saveTicket,
   updateTicketStatus,
   addTicketUpdate,
-  getSupplies,
   saveSupplyOrder,
   updateSupplyStatus,
-  getInvoices,
   saveInvoice,
-  getCounters,
-  getTelemetryAlerts,
   persistPrintWayySyncToSupabase,
 } from '../../services/databaseService'
 import {
@@ -175,74 +168,62 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
     )
   }
 
-  // Sincronização em tempo real com a nuvem do Supabase da Rotta
+  // Sincronização autenticada em tempo real com o servidor (/api/portal-data)
+  // Executa SOMENTE após o JWT da sessão ser validado — garantindo isolamento total por cliente!
   useEffect(() => {
+    if (!sessionVerified || !session?.token) {
+      setCloudReady(false)
+      return
+    }
     let isMounted = true
     async function loadCloudData() {
       try {
-        const [
-          cloudComps,
-          cloudContracts,
-          cloudEqs,
-          cloudTkts,
-          cloudSups,
-          cloudInvs,
-          cloudCnts,
-          cloudAlerts,
-        ] = await Promise.all([
-          getCompanies(),
-          getContracts(),
-          getEquipments(),
-          getTickets(),
-          getSupplies(),
-          getInvoices(),
-          getCounters(),
-          getTelemetryAlerts(),
-        ])
-        if (isMounted && !hasLiveSyncedInSessionRef.current) {
-          if (cloudComps && cloudComps.length > 0) {
-            setCompanies(cloudComps)
-            companiesRef.current = cloudComps
-            saveAllClientCompanies(cloudComps)
+        const cloud = await loadAllPortalData()
+        if (isMounted && cloud.ok && !hasLiveSyncedInSessionRef.current) {
+          if (cloud.companies.length > 0 || session?.role === 'client') {
+            setCompanies(cloud.companies)
+            companiesRef.current = cloud.companies
+            saveAllClientCompanies(cloud.companies)
           }
-          if (cloudContracts && cloudContracts.length > 0) {
-            setContracts(cloudContracts)
-            contractsRef.current = cloudContracts
-            saveClientContracts(cloudContracts)
+          if (cloud.contracts.length > 0 || session?.role === 'client') {
+            setContracts(cloud.contracts)
+            contractsRef.current = cloud.contracts
+            saveClientContracts(cloud.contracts)
           }
-          if (cloudEqs && cloudEqs.length > 0) {
-            // Preserva impressoras em estoque (inDealer / sem empresa_id) vindas do PrintWayy que não existem na tabela equipamentos do Supabase
-            const cloudEqIds = new Set(cloudEqs.map((e) => e.id))
-            const localStockEqs = getClientEquipments().filter(
-              (e) => (e.printwayyStatus === 'inDealer' || !e.companyId) && !cloudEqIds.has(e.id)
-            )
-            const mergedInitialEqs = [...cloudEqs, ...localStockEqs]
+          if (cloud.equipments.length > 0 || session?.role === 'client') {
+            // Para Diretoria, preserva impressoras em estoque (inDealer) vindas do PrintWayy
+            const cloudEqIds = new Set(cloud.equipments.map((e) => e.id))
+            const localStockEqs =
+              session?.role === 'admin'
+                ? getClientEquipments().filter(
+                    (e) => (e.printwayyStatus === 'inDealer' || !e.companyId) && !cloudEqIds.has(e.id)
+                  )
+                : []
+            const mergedInitialEqs = [...cloud.equipments, ...localStockEqs]
             setEquipments(mergedInitialEqs)
             equipmentsRef.current = mergedInitialEqs
             saveClientEquipments(mergedInitialEqs)
           }
-          if (cloudTkts && cloudTkts.length > 0) {
-            setTickets(cloudTkts)
-            saveClientTickets(cloudTkts)
+          if (cloud.tickets.length > 0 || session?.role === 'client') {
+            setTickets(cloud.tickets)
+            saveClientTickets(cloud.tickets)
           }
-          if (cloudSups && cloudSups.length > 0) {
-            setSupplies(cloudSups)
-            saveClientSupplies(cloudSups)
+          if (cloud.supplies.length > 0 || session?.role === 'client') {
+            setSupplies(cloud.supplies)
+            saveClientSupplies(cloud.supplies)
           }
-          if (cloudInvs && cloudInvs.length > 0) {
-            setInvoices(cloudInvs)
-            saveClientInvoices(cloudInvs)
+          if (cloud.invoices.length > 0 || session?.role === 'client') {
+            setInvoices(cloud.invoices)
+            saveClientInvoices(cloud.invoices)
           }
-          if (cloudCnts && cloudCnts.length > 0) {
-            setCounters(cloudCnts)
-            saveClientCounters(cloudCnts)
+          if (cloud.counters.length > 0 || session?.role === 'client') {
+            setCounters(cloud.counters)
+            saveClientCounters(cloud.counters)
           }
-          if (cloudAlerts && cloudAlerts.length > 0) {
-            setTelemetryAlerts(cloudAlerts)
-          }
+          setTelemetryAlerts(cloud.alerts)
         }
       } catch (err) {
-        console.warn('Conexão inicial com Supabase em fallback local:', err)
+        console.warn('Conexão inicial com gateway autenticado em fallback local:', err)
       } finally {
         if (isMounted) setCloudReady(true)
       }
@@ -251,7 +232,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [sessionVerified, session?.token, session?.role])
 
   // Sincronização ULTRA-RÁPIDA (~1s) em 2 estágios com PrintWayy Dragon:
   // Estágio 1 (~1s): 8 listagens em paralelo atualizam parque, status online/offline, toners, alertas e fechamentos na hora!
@@ -569,7 +550,26 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
 
   const handleLogout = () => {
     setSession(null)
+    setSessionVerified(false)
+    setCloudReady(false)
+    hasLiveSyncedInSessionRef.current = false
     savePortalSession(null)
+    // Limpa caches locais ao sair para garantir isolamento entre usuários no mesmo computador
+    setCompanies([])
+    setContracts([])
+    setEquipments([])
+    setTickets([])
+    setSupplies([])
+    setCounters([])
+    setInvoices([])
+    setTelemetryAlerts([])
+    saveAllClientCompanies([])
+    saveClientContracts([])
+    saveClientEquipments([])
+    saveClientTickets([])
+    saveClientSupplies([])
+    saveClientCounters([])
+    saveClientInvoices([])
   }
 
   // Handler de atualização de chamado pelo Douglas Rotta (Admin)
