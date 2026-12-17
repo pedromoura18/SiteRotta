@@ -1,16 +1,13 @@
 import { useState, useEffect } from 'react'
 import {
   Lock,
-  ArrowRight,
   ShieldCheck,
-  Sparkles,
   ArrowLeft,
-  Crown,
   Eye,
   EyeOff,
   AlertTriangle,
   RefreshCw,
-  Building,
+  Mail,
 } from 'lucide-react'
 import { BrandMark } from '../BrandMark'
 import {
@@ -33,7 +30,6 @@ export function DirectorLogin({
   const [password, setPassword] = useState('')
   const [adminPin, setAdminPin] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [rememberMe, setRememberMe] = useState(true)
 
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -110,227 +106,207 @@ export function DirectorLogin({
     }
   }
 
-  // Preenchimento rápido para demonstração oficial
-  const handleQuickMasterFill = () => {
-    setError(null)
-    setIdentifier('douglas@rottatecnologia.com.br')
-    setPassword('rotta2026')
-    setAdminPin('7656')
-  }
-
   return (
-    <div className="min-h-screen bg-white text-slate-800 flex flex-col justify-between selection:bg-amber-500 selection:text-slate-950 relative">
-      {/* ── Barra Superior ── */}
-      <header className="w-full max-w-5xl mx-auto px-4 sm:px-6 pt-6 pb-2 flex items-center justify-between">
-        <button
-          type="button"
-          onClick={onBackToSite}
-          className="inline-flex items-center gap-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-3.5 py-2 text-xs font-semibold transition-all shadow-xs"
-        >
-          <ArrowLeft size={15} />
-          <span>Voltar ao Site</span>
-        </button>
+    <div className="min-h-screen grid lg:grid-cols-2 bg-white text-slate-800 selection:bg-[#3568FD] selection:text-white">
+      {/* ════════════════════════════════════════════════════════════════
+          PAINEL ESQUERDO — IDENTIDADE INSTITUCIONAL ROTTA (NAVY + CYAN)
+         ════════════════════════════════════════════════════════════════ */}
+      <aside
+        className="hidden lg:flex flex-col justify-between p-12 xl:p-16 bg-[#18154B] text-white relative overflow-hidden"
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(-45deg, rgba(255,255,255,0.032) 0px, rgba(255,255,255,0.032) 1px, transparent 1px, transparent 28px)',
+        }}
+      >
+        <div className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[#1F4B8E]/35" />
+        <div className="pointer-events-none absolute -bottom-28 -left-24 w-80 h-80 rounded-full bg-[#243B8A]/30" />
 
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-amber-800 font-semibold text-[11px] shadow-xs">
-          <ShieldCheck size={13} className="text-amber-600" />
-          <span>Painel Master • Duplo Fator</span>
+        {/* Marca Rotta */}
+        <div className="relative z-10 flex items-center gap-3">
+          <BrandMark className="h-8 w-8" variant="symbol" theme="white" />
+          <span className="text-lg font-extrabold tracking-tight text-white">
+            Rotta tecnologia<span className="text-[#00B4F0]">.</span>
+          </span>
         </div>
-      </header>
 
-      {/* ── Conteúdo Centralizado no Meio da Página ── */}
-      <main className="flex-1 flex items-center justify-center px-4 py-8 sm:py-10 w-full">
-        <div className="w-full max-w-md mx-auto">
-          {/* Logo e Nome da Empresa no Topo */}
-          <div className="text-center mb-6">
-            <div className="inline-flex items-center justify-center gap-3.5 mb-2">
-              <BrandMark className="h-11 sm:h-12 w-auto" variant="symbol" theme="dark" />
-              <div className="text-left">
-                <div className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 flex items-center gap-1.5 leading-none">
-                  <span>ROTTA</span>
-                  <span className="text-rotta-blue font-bold text-sm sm:text-base">TECNOLOGIA</span>
-                </div>
-                <span className="text-[11px] uppercase tracking-wider text-amber-700 font-bold block mt-1">
-                  Diretoria Executiva & Gestão Master
-                </span>
-              </div>
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200/80 px-3 py-0.5 text-xs font-bold text-amber-900 mt-1 shadow-2xs">
-              <Crown size={12} className="text-amber-600" />
-              <span>Acesso Exclusivo • Douglas Rotta</span>
-            </div>
+        {/* Headline */}
+        <div className="relative z-10 max-w-md space-y-5 my-auto py-10">
+          <div className="font-mono text-[11px] font-bold tracking-[0.2em] uppercase text-[#00B4F0]">
+            /PAINEL MASTER
           </div>
 
-          {/* Card de Autenticação da Diretoria */}
-          <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xl shadow-slate-200/50 p-6 sm:p-8 relative overflow-hidden">
-            <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600" />
+          <h1 className="text-4xl xl:text-[44px] font-extrabold leading-[1.12] tracking-tight text-white">
+            Controle total
+            <br />
+            do seu parque,
+            <br />
+            <span className="text-[#00B4F0]">em tempo real.</span>
+          </h1>
 
-            <div className="mb-5 rounded-2xl bg-amber-50/80 border border-amber-200 p-3.5 text-xs text-amber-900 space-y-1">
-              <div className="flex items-center gap-1.5 font-black text-amber-950 uppercase tracking-wider text-[11px]">
-                <Crown size={14} className="text-amber-600" />
-                <span>Ambiente Administrativo Privado</span>
-              </div>
-              <p className="text-[11px] text-amber-800 leading-relaxed">
-                Gestão central de contratos, chamados, telemetria SNMP e sincronização ao vivo com o <strong>Máquina Pro</strong>.
-              </p>
+          <p className="text-sm leading-relaxed text-indigo-100/70 max-w-sm">
+            Gestão central de contratos, fechamentos mensais, telemetria PrintWayy Dragon e banco em nuvem Supabase.
+          </p>
+        </div>
+
+        {/* Métricas */}
+        <div className="relative z-10 flex items-center gap-10 pt-6">
+          <div>
+            <div className="text-xl font-extrabold text-[#00B4F0] leading-none">99.9%</div>
+            <div className="text-xs text-indigo-200/60 mt-1.5 font-medium">Uptime SLA</div>
+          </div>
+          <div>
+            <div className="text-xl font-extrabold text-[#00B4F0] leading-none">2FA</div>
+            <div className="text-xs text-indigo-200/60 mt-1.5 font-medium">Duplo Fator</div>
+          </div>
+          <div>
+            <div className="text-xl font-extrabold text-[#00B4F0] leading-none">100%</div>
+            <div className="text-xs text-indigo-200/60 mt-1.5 font-medium">Seguro</div>
+          </div>
+        </div>
+      </aside>
+
+      {/* ════════════════════════════════════════════════════════════════
+          PAINEL DIREITO — AUTENTICAÇÃO MASTER LIMPA
+         ════════════════════════════════════════════════════════════════ */}
+      <main className="flex flex-col justify-center items-center px-6 sm:px-10 py-10 bg-white min-h-screen">
+        <div className="w-full max-w-[385px] mx-auto">
+          <div className="flex lg:hidden items-center gap-2.5 mb-8">
+            <BrandMark className="h-7 w-7" variant="symbol" theme="dark" />
+            <span className="text-base font-extrabold tracking-tight text-[#18154B]">
+              Rotta tecnologia<span className="text-[#00B4F0]">.</span>
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onBackToSite}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-[#18154B] transition-colors mb-8 cursor-pointer"
+          >
+            <ArrowLeft size={14} />
+            <span>Voltar ao site</span>
+          </button>
+
+          <div className="mb-7">
+            <div className="text-[11px] font-bold tracking-[0.14em] uppercase text-[#00A8E8] mb-2">
+              GESTÃO MASTER • DIRETORIA
             </div>
+            <h2 className="text-[28px] font-extrabold tracking-tight text-[#161242] leading-tight">
+              Acesso Administrativo
+            </h2>
+            <p className="text-sm text-slate-500 mt-1.5">
+              Entre com suas credenciais e PIN de segurança
+            </p>
+          </div>
 
-            {error && (
-              <div className="mb-4 rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs font-semibold text-rose-700 flex items-start gap-2 animate-fadeIn">
-                <AlertTriangle size={16} className="text-rose-500 shrink-0 mt-0.5" />
-                <div className="flex-1">
-                  <p>{error}</p>
-                  {lockoutRemaining > 0 && (
-                    <p className="font-mono text-rose-800 font-bold mt-1">
-                      Tempo restante de espera: {lockoutRemaining}s
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {/* E-mail Master */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  E-mail do Proprietário / Diretor
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-amber-600">
-                    <Crown size={16} />
-                  </div>
-                  <input
-                    type="email"
-                    required
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="douglas@rottatecnologia.com.br"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 focus:bg-white pl-10 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-4 focus:ring-amber-500/10 transition-all font-mono"
-                  />
-                </div>
-              </div>
-
-              {/* Senha Master */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Senha Master
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                    <Lock size={16} />
-                  </div>
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••••••"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 focus:bg-white pl-10 pr-10 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-4 focus:ring-amber-500/10 transition-all"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600"
-                  >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-              </div>
-
-              {/* PIN de Segurança Master (4 dígitos) */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-bold text-slate-700">
-                    PIN de Segurança Master (4 Dígitos)
-                  </label>
-                  <span className="text-[11px] text-amber-700 font-mono font-semibold">Dica: 7656</span>
-                </div>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                    <ShieldCheck size={16} />
-                  </div>
-                  <input
-                    type="password"
-                    required
-                    maxLength={4}
-                    value={adminPin}
-                    onChange={(e) => setAdminPin(e.target.value.replace(/\D/g, ''))}
-                    placeholder="••••"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 focus:bg-white pl-10 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-4 focus:ring-amber-500/10 transition-all font-mono tracking-widest text-center"
-                  />
-                </div>
-              </div>
-
-              {/* Lembrar sessão */}
-              <div className="flex items-center justify-between text-xs pt-0.5">
-                <label className="flex items-center gap-2 cursor-pointer text-slate-600 select-none">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500/20"
-                  />
-                  <span>Lembrar sessão segura da diretoria</span>
-                </label>
-              </div>
-
-              {/* Botão de Entrar */}
-              <button
-                type="submit"
-                disabled={isLoading || lockoutRemaining > 0}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 via-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 py-3 text-sm font-black text-slate-950 shadow-md shadow-amber-500/20 transition-all hover:brightness-105 active:scale-[0.99] disabled:opacity-50 cursor-pointer"
-              >
-                {isLoading ? (
-                  <>
-                    <RefreshCw size={16} className="animate-spin text-slate-950" />
-                    <span>Autenticando Diretor...</span>
-                  </>
-                ) : (
-                  <>
-                    <Crown size={16} />
-                    <span>Acessar Painel Master</span>
-                    <ArrowRight size={15} />
-                  </>
+          {error && (
+            <div className="mb-5 rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-xs font-semibold text-rose-700 flex items-start gap-2.5 animate-fadeIn">
+              <AlertTriangle size={16} className="text-rose-500 shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p>{error}</p>
+                {lockoutRemaining > 0 && (
+                  <p className="font-mono text-rose-800 font-bold mt-1">
+                    Tempo restante de espera: {lockoutRemaining}s
+                  </p>
                 )}
-              </button>
-            </form>
+              </div>
+            </div>
+          )}
 
-            {/* Chip de teste rápido da diretoria */}
-            <div className="mt-4 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={handleQuickMasterFill}
-                className="w-full py-1.5 px-3 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Sparkles size={12} className="text-amber-600" />
-                <span>Preencher credenciais de teste do Douglas</span>
-              </button>
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-2">E-mail Master</label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                  <Mail size={16} />
+                </div>
+                <input
+                  type="email"
+                  required
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="douglas@rottatecnologia.com.br"
+                  className="w-full rounded-xl border border-slate-300/90 bg-white pl-10 pr-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#00A8E8] focus:outline-none focus:ring-2 focus:ring-[#00A8E8]/20 transition-all"
+                />
+              </div>
             </div>
 
-            {/* Alternância discreta para o Login do Cliente */}
-            <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-              <button
-                type="button"
-                onClick={onBackToClientLogin}
-                className="inline-flex items-center gap-1.5 font-semibold text-rotta-blue hover:underline"
-              >
-                <Building size={13} />
-                <span>Ir para Login de Clientes</span>
-              </button>
-
-              <span className="text-[11px] text-slate-400 font-medium">
-                Rotta Gestão Pro • v2.5
-              </span>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-2">Senha</label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                  <Lock size={16} />
+                </div>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-slate-300/90 bg-white pl-10 pr-10 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#00A8E8] focus:outline-none focus:ring-2 focus:ring-[#00A8E8]/20 transition-all"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
             </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-2">
+                PIN de Segurança (4 dígitos)
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                  <ShieldCheck size={16} />
+                </div>
+                <input
+                  type="password"
+                  required
+                  maxLength={4}
+                  value={adminPin}
+                  onChange={(e) => setAdminPin(e.target.value.replace(/\D/g, ''))}
+                  placeholder="••••"
+                  className="w-full rounded-xl border border-slate-300/90 bg-white pl-10 pr-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#00A8E8] focus:outline-none focus:ring-2 focus:ring-[#00A8E8]/20 transition-all font-mono tracking-[0.35em]"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isLoading || lockoutRemaining > 0}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#3568FD] hover:bg-[#2754d8] py-3.5 text-sm font-bold text-white shadow-sm shadow-blue-600/20 transition-all active:scale-[0.99] disabled:opacity-50 cursor-pointer"
+            >
+              {isLoading ? (
+                <>
+                  <RefreshCw size={16} className="animate-spin" />
+                  <span>Autenticando...</span>
+                </>
+              ) : (
+                <span>Acessar Painel Master</span>
+              )}
+            </button>
+          </form>
+
+          <div className="pt-5 mt-5 border-t border-slate-100 text-center text-xs text-slate-500">
+            É cliente Rotta?{' '}
+            <button
+              type="button"
+              onClick={onBackToClientLogin}
+              className="font-semibold text-[#00A8E8] hover:text-[#3568FD] hover:underline cursor-pointer"
+            >
+              Ir para a Área do Cliente
+            </button>
+          </div>
+
+          <div className="mt-8 flex items-center justify-center gap-2 text-[10px] font-bold tracking-[0.16em] uppercase text-slate-400">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span>SISTEMA OPERACIONAL</span>
           </div>
         </div>
       </main>
-
-      {/* ── Rodapé ── */}
-      <footer className="w-full max-w-5xl mx-auto px-4 py-4 text-center text-xs text-slate-400">
-        © 2016-{new Date().getFullYear()} Rotta Tecnologia • Gestão Master & Diretoria
-      </footer>
     </div>
   )
 }
-

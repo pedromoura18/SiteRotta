@@ -54,6 +54,7 @@ import { BrandMark } from '../BrandMark'
 import { AdminCustomerDetailModal } from './AdminCustomerDetailModal'
 import { AdminInvoice2aViaModal } from './AdminInvoice2aViaModal'
 import { MonthlyRevenueChart, FleetHealthDonut, TopClientsRevenue } from './admin/AdminCharts'
+import { FleetLiveGrid } from './admin/FleetLiveGrid'
 import { AdminCommandPalette } from './admin/AdminCommandPalette'
 import {
   PrinterDetailDrawer,
@@ -1221,6 +1222,27 @@ export function AdminDashboard({
                   </span>
                 </button>
               </div>
+
+              {/* Mapa Visual Interativo: "Seu parque agora" + Faturamento Previsto */}
+              <FleetLiveGrid
+                equipments={equipments}
+                activeCustomersCount={activeCompanies.length}
+                activeContractsCount={contracts.filter((c) => c.status !== 'encerrado').length}
+                projectedMonthlyRevenue={Math.round(
+                  contracts
+                    .filter((c) => c.status !== 'encerrado')
+                    .reduce((sum, c) => sum + (Number(c.monthlyValue) || 0), 0) * 100
+                ) / 100}
+                currentMonthLabel={
+                  MONTHS_SHORT[Math.max(0, Number(defaultMonthKey.slice(5, 7)) - 1)] || 'Mês'
+                }
+                closedInvoicesCount={
+                  currentMonthInvoices.filter((i) => i.status === 'pago' && i.rawStatus !== 'processing').length
+                }
+                totalMonthInvoicesCount={currentMonthInvoices.length}
+                onSelectPrinter={(eq) => setSelectedPrinterDrawer(eq)}
+                onOpenFechamentos={() => navigateTo('fechamentos')}
+              />
 
               {/* Bloco "Pra resolver hoje" com acabamento Rotta */}
               <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card overflow-hidden">
