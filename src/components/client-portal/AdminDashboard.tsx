@@ -37,6 +37,7 @@ import {
   FileSpreadsheet,
   Sparkles,
   DollarSign,
+  ShieldCheck,
 } from 'lucide-react'
 import type {
   ClientCompany,
@@ -55,6 +56,7 @@ import { AdminCustomerDetailModal } from './AdminCustomerDetailModal'
 import { AdminInvoice2aViaModal } from './AdminInvoice2aViaModal'
 import { MonthlyRevenueChart, FleetHealthDonut, TopClientsRevenue } from './admin/AdminCharts'
 import { FleetLiveGrid } from './admin/FleetLiveGrid'
+import { AdminSecurityPanel } from './admin/AdminSecurityPanel'
 import { AdminCommandPalette } from './admin/AdminCommandPalette'
 import {
   PrinterDetailDrawer,
@@ -90,6 +92,7 @@ type AdminSection =
   | 'suprimentos'
   | 'alertas'
   | 'telemetria'
+  | 'seguranca'
 
 interface AdminDashboardProps {
   companies: ClientCompany[]
@@ -800,7 +803,10 @@ export function AdminDashboard({
     },
     {
       label: 'Sistema',
-      items: [{ id: 'telemetria', label: 'Integrações & Nuvem', icon: Radio }],
+      items: [
+        { id: 'telemetria', label: 'Integrações & Nuvem', icon: Radio },
+        { id: 'seguranca', label: 'Segurança & Senha', icon: ShieldCheck },
+      ],
     },
   ]
 
@@ -976,6 +982,7 @@ export function AdminDashboard({
                 {section === 'suprimentos' && 'Suprimentos & Toners'}
                 {section === 'alertas' && 'Alertas PrintWayy'}
                 {section === 'telemetria' && 'Integrações & Nuvem'}
+                {section === 'seguranca' && 'Segurança & Senha Master'}
               </span>
             </div>
           </div>
@@ -2705,6 +2712,13 @@ export function AdminDashboard({
                 )}
               </div>
             </div>
+          )}
+
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {/* 11. SEGURANÇA & SENHA MASTER                                     */}
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {section === 'seguranca' && (
+            <AdminSecurityPanel onShowToast={onShowToast} />
           )}
         </main>
       </div>

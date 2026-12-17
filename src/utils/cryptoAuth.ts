@@ -32,14 +32,21 @@ export interface RegisteredUser {
   securityPin?: string
 }
 
-async function callAuthApi<T = any>(payload: Record<string, unknown>): Promise<{
+async function callAuthApi<T = any>(
+  payload: Record<string, unknown>,
+  bearerToken?: string
+): Promise<{
   ok: boolean
   status: number
   data: T
 }> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (bearerToken) {
+    headers.Authorization = `Bearer ${bearerToken}`
+  }
   const response = await fetch('/api/auth', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(payload),
   })
   const data = (await response.json().catch(() => ({}))) as T
@@ -773,5 +780,90 @@ export async function completeFirstAccessSetup(
     }
   } catch (err: any) {
     return { success: false, error: `Falha ao ativar conta: ${err?.message || 'Erro inesperado'}` }
+  }
+}
+
+/**
+ * Consulta o status atual das credenciais Master (exige JWT de Diretoria)
+ */
+export async function getAdminSecurityStatus(token: string): Promise<{
+  success: boolean
+  email?: string
+  source?: 'database' | 'env'
+  updatedAt?: string | null
+  error?: string
+}> {
+  try {
+    const res = await callAuthApi<{
+      success?: boolean
+      email?: string
+      source?: 'database' | 'env'
+      updatedAt?: string | null
+      error?: string
+    }>({ action: 'get_admin_security_status' }, token)
+
+    if (!res.ok || !res.data?.success) {
+      return { success: false, error: res.data?.error || 'Não foi possível consultar status de segurança.' }
+    }
+    return {
+      success: true,
+      email: res.data.email,
+      source: res.data.source,
+      updatedAt: res.data.updatedAt || null,
+    }
+  } catch {
+    return { success: false, error: 'Erro de conexão com o servidor de segurança.' }
+  }
+}
+
+/**
+ * Permite que o Administrador Master altere sua própria senha e/ou PIN 2FA
+ * a qualquer momento pelo Painel Master, com validação scrypt no servidor.
+ */
+export async function changeAdminCredentials(
+  token: string,
+  params: {
+    currentPassword: string
+    currentPin: string
+    newPassword?: string
+    newPin?: string
+  }
+): Promise<{
+  success: boolean
+  token?: string
+  updatedAt?: string
+  message?: string
+  error?: string
+}> {
+  try {
+    const res = await callAuthApi<{
+      success?: boolean
+      token?: string
+      updatedAt?: string
+      message?: string
+      error?: string
+    }>(
+      {
+        action: 'change_admin_credentials',
+        currentPassword: params.currentPassword,
+        currentPin: params.currentPin,
+        newPassword: params.newPassword || '',
+        newPin: params.newPin || '',
+      },
+      token
+    )
+
+    if (!res.ok || !res.data?.success) {
+      return { success: false, error: res.data?.error || 'Não foi possível atualizar as credenciais.' }
+    }
+
+    return {
+      success: true,
+      token: res.data.token,
+      updatedAt: res.data.updatedAt,
+      message: res.data.message,
+    }
+  } catch {
+    return { success: false, error: 'Erro de conexão ao atualizar credenciais no servidor.' }
   }
 }

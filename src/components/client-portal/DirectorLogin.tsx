@@ -256,7 +256,7 @@ export function DirectorLogin({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-2">
-                PIN de Segurança (4 dígitos)
+                PIN de Segurança (4 a 6 dígitos)
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -265,7 +265,7 @@ export function DirectorLogin({
                 <input
                   type="password"
                   required
-                  maxLength={4}
+                  maxLength={6}
                   value={adminPin}
                   onChange={(e) => setAdminPin(e.target.value.replace(/\D/g, ''))}
                   placeholder="••••"

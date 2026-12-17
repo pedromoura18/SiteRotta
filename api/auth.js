@@ -115,6 +115,41 @@ function maskEmail(email) {
   return `${user.slice(0, Math.min(2, user.length))}***@${domain}`
 }
 
+/**
+ * Carrega as credenciais ativas do Administrador Master.
+ * Prioriza a tabela trancada `admin_credenciais` no Supabase (atualizada pelo próprio diretor);
+ * se ainda não houver alteração personalizada, usa o fallback seguro das variáveis de ambiente.
+ */
+async function loadActiveAdminCredentials(env) {
+  try {
+    const res = await supaFetch(env, 'admin_credenciais?id=eq.master-admin&select=email,name,password_hash,pin_hash,updated_at')
+    if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
+      const row = res.data[0]
+      if (row.password_hash && row.pin_hash) {
+        return {
+          source: 'database',
+          email: String(row.email || env.adminEmail).trim().toLowerCase(),
+          name: String(row.name || 'Douglas Rotta').trim(),
+          passwordHash: String(row.password_hash),
+          pinHash: String(row.pin_hash),
+          updatedAt: row.updated_at || null,
+        }
+      }
+    }
+  } catch {
+    // Fallback automático para env vars se a tabela ainda não foi criada
+  }
+
+  return {
+    source: 'env',
+    email: env.adminEmail,
+    name: 'Douglas Rotta',
+    passwordHash: env.adminPasswordHash,
+    pinHash: env.adminPinHash,
+    updatedAt: null,
+  }
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
@@ -177,14 +212,16 @@ export default async function handler(req, res) {
 
       // 2A. Autenticação Master (Diretoria — exige senha scrypt + PIN 2FA)
       if (targetRole === 'admin' || isAdminEmail) {
-        if (!env.adminPasswordHash || !env.adminPinHash) {
+        const adminCreds = await loadActiveAdminCredentials(env)
+
+        if (!adminCreds.passwordHash || !adminCreds.pinHash) {
           return sendJson(res, 500, {
             success: false,
             error: 'Credenciais de administrador (ADMIN_PASSWORD_HASH / ADMIN_PIN_HASH) não configuradas no servidor.',
           })
         }
 
-        if (cleanId !== env.adminEmail && cleanId !== 'douglas') {
+        if (cleanId !== adminCreds.email && cleanId !== env.adminEmail && cleanId !== 'douglas') {
           recordServerLoginFailure(rateKey)
           return sendJson(res, 401, {
             success: false,
@@ -200,8 +237,8 @@ export default async function handler(req, res) {
           })
         }
 
-        const pinOk = verifySecretScrypt(securityPin, env.adminPinHash)
-        const passOk = verifySecretScrypt(rawPassword, env.adminPasswordHash)
+        const pinOk = verifySecretScrypt(securityPin, adminCreds.pinHash)
+        const passOk = verifySecretScrypt(rawPassword, adminCreds.passwordHash)
 
         if (!pinOk || !passOk) {
           const fail = recordServerLoginFailure(rateKey)
@@ -219,7 +256,7 @@ export default async function handler(req, res) {
             sub: 'user-douglas',
             role: 'admin',
             companyId: 'rotta-admin-context',
-            name: 'Douglas Rotta',
+            name: adminCreds.name,
           },
           env.jwtSecret,
           24 * 3600
@@ -231,8 +268,8 @@ export default async function handler(req, res) {
           token,
           user: {
             id: 'user-douglas',
-            identifier: env.adminEmail,
-            name: 'Douglas Rotta',
+            identifier: adminCreds.email,
+            name: adminCreds.name,
             role: 'admin',
             companyId: 'rotta-admin-context',
           },
@@ -574,6 +611,147 @@ export default async function handler(req, res) {
       }
 
       return sendJson(res, 200, { success: true })
+    }
+
+    // ── 6. STATUS DE SEGURANÇA DO ADMIN (EXIGE JWT DE ADMIN) ──
+    if (action === 'get_admin_security_status') {
+      const token = extractBearerToken(req) || body.token
+      const verified = verifyJwt(token, env.jwtSecret)
+      if (!verified.valid || verified.payload?.role !== 'admin') {
+        return sendJson(res, 401, { success: false, error: 'Sessão de Diretoria obrigatória.' })
+      }
+
+      const adminCreds = await loadActiveAdminCredentials(env)
+      return sendJson(res, 200, {
+        success: true,
+        email: adminCreds.email,
+        source: adminCreds.source,
+        updatedAt: adminCreds.updatedAt,
+      })
+    }
+
+    // ── 7. ALTERAR SENHA E/OU PIN MASTER A QUALQUER HORA (EXIGE JWT + SENHA/PIN ATUAIS) ──
+    if (action === 'change_admin_credentials') {
+      const token = extractBearerToken(req) || body.token
+      const verified = verifyJwt(token, env.jwtSecret)
+      if (!verified.valid || verified.payload?.role !== 'admin') {
+        return sendJson(res, 401, {
+          success: false,
+          error: 'Sessão de Diretoria inválida ou expirada. Faça login novamente.',
+        })
+      }
+
+      const rateKey = `${clientIp}:admin-change-creds`
+      const rateCheck = checkServerRateLimit(rateKey)
+      if (rateCheck.locked) {
+        return sendJson(res, 429, {
+          success: false,
+          error: `Muitas tentativas incorretas. Aguarde ${rateCheck.remainingSeconds} segundos.`,
+        })
+      }
+
+      const currentPassword = String(body.currentPassword || '')
+      const currentPin = String(body.currentPin || '').trim()
+      const newPassword = String(body.newPassword || '')
+      const newPin = String(body.newPin || '').trim()
+
+      if (!currentPassword || !currentPin) {
+        return sendJson(res, 400, {
+          success: false,
+          error: 'Informe sua senha atual e seu PIN atual para confirmar a alteração.',
+        })
+      }
+
+      if (!newPassword && !newPin) {
+        return sendJson(res, 400, {
+          success: false,
+          error: 'Preencha uma nova senha e/ou um novo PIN para atualizar.',
+        })
+      }
+
+      if (newPassword && newPassword.length < 8) {
+        return sendJson(res, 400, {
+          success: false,
+          error: 'A nova senha Master deve ter no mínimo 8 caracteres.',
+        })
+      }
+
+      if (newPin && !/^\d{4,6}$/.test(newPin)) {
+        return sendJson(res, 400, {
+          success: false,
+          error: 'O novo PIN de segurança deve conter entre 4 e 6 dígitos numéricos.',
+        })
+      }
+
+      const adminCreds = await loadActiveAdminCredentials(env)
+      const currentPassOk = verifySecretScrypt(currentPassword, adminCreds.passwordHash)
+      const currentPinOk = verifySecretScrypt(currentPin, adminCreds.pinHash)
+
+      if (!currentPassOk || !currentPinOk) {
+        const fail = recordServerLoginFailure(rateKey)
+        return sendJson(res, 401, {
+          success: false,
+          error: fail.locked
+            ? 'Muitas tentativas incorretas. Aguarde 2 minutos para tentar novamente.'
+            : `Senha atual ou PIN atual incorreto. Restam ${fail.remainingAttempts} tentativa(s).`,
+        })
+      }
+
+      clearServerLoginFailures(rateKey)
+
+      const nextPasswordHash = newPassword ? hashSecretScrypt(newPassword) : adminCreds.passwordHash
+      const nextPinHash = newPin ? hashSecretScrypt(newPin) : adminCreds.pinHash
+      const nowIso = new Date().toISOString()
+
+      const upsertRes = await supaFetch(env, 'admin_credenciais?on_conflict=id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: {
+          id: 'master-admin',
+          email: adminCreds.email,
+          name: adminCreds.name,
+          password_hash: nextPasswordHash,
+          pin_hash: nextPinHash,
+          updated_at: nowIso,
+        },
+      })
+
+      if (!upsertRes.ok) {
+        const detail = typeof upsertRes.data === 'object' ? JSON.stringify(upsertRes.data) : String(upsertRes.data || '')
+        const missingTable = upsertRes.status === 404 || detail.includes('admin_credenciais')
+        return sendJson(res, 500, {
+          success: false,
+          error: missingTable
+            ? 'Tabela admin_credenciais ainda não criada no Supabase. Rode o script supabase/migration_admin_credentials.sql no SQL Editor.'
+            : 'Falha ao salvar novas credenciais no banco de dados.',
+        })
+      }
+
+      // Emite um novo token JWT fresco após a troca de credenciais
+      const freshToken = signJwt(
+        {
+          sub: 'user-douglas',
+          role: 'admin',
+          companyId: 'rotta-admin-context',
+          name: adminCreds.name,
+        },
+        env.jwtSecret,
+        24 * 3600
+      )
+
+      return sendJson(res, 200, {
+        success: true,
+        token: freshToken,
+        updatedAt: nowIso,
+        changedPassword: Boolean(newPassword),
+        changedPin: Boolean(newPin),
+        message:
+          newPassword && newPin
+            ? 'Senha Master e PIN 2FA atualizados com sucesso! Já estão valendo imediatamente.'
+            : newPassword
+              ? 'Senha Master atualizada com sucesso! Já está valendo imediatamente.'
+              : 'PIN de Segurança 2FA atualizado com sucesso! Já está valendo imediatamente.',
+      })
     }
 
     return sendJson(res, 400, { success: false, error: 'Ação inválida.' })

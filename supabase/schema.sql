@@ -258,5 +258,18 @@ DROP POLICY IF EXISTS "Acesso público usuarios" ON public.usuarios_portal;
 REVOKE ALL ON TABLE public.usuarios_portal FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.usuarios_portal TO service_role;
 
+-- 10. TABELA TRANCADA DE CREDENCIAIS MASTER (AUTO-TROCA DE SENHA/PIN DO DIRETOR)
+CREATE TABLE IF NOT EXISTS public.admin_credenciais (
+    id TEXT PRIMARY KEY DEFAULT 'master-admin',
+    email TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT 'Douglas Rotta',
+    password_hash TEXT NOT NULL,
+    pin_hash TEXT NOT NULL,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+ALTER TABLE public.admin_credenciais ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.admin_credenciais FROM anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.admin_credenciais TO service_role;
+
 DROP POLICY IF EXISTS "Acesso público alertas" ON public.alertas_telemetria;
 CREATE POLICY "Acesso público alertas" ON public.alertas_telemetria FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
