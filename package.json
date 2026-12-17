@@ -11,7 +11,8 @@
     "cms:seed": "npx tsx scripts/seedSanity.ts",
     "cms:seed-products": "npx tsx scripts/seedNewProductsSanity.ts",
     "cms:dev": "npm --prefix studio run dev",
-    "cms:deploy": "npm --prefix studio run deploy"
+    "cms:deploy": "npm --prefix studio run deploy",
+    "auth:hash": "node scripts/hashAdminSecret.mjs"
   },
   "dependencies": {
     "@sanity/client": "^8.6.2",

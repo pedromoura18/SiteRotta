@@ -1,109 +1,63 @@
 /**
- * Utilitários de Segurança e Criptografia para o Portal Rotta Tecnologia
- * Implementa hashing com Web Crypto API (SHA-256 + Salt), geração de tokens de sessão seguros,
- * controle anti-brute force com bloqueio temporário e verificação de integridade.
+ * Utilitários de Autenticação e Segurança do Portal Rotta Tecnologia
+ *
+ * ARQUITETURA ZERO-SECRET NO NAVEGADOR:
+ * - Nenhuma senha, PIN, hash administrativo ou chave de assinatura JWT existe no frontend.
+ * - Toda verificação de credenciais (Admin 2FA e Clientes), geração de hash scrypt
+ *   e assinatura de tokens JWT HS256 ocorre exclusivamente no servidor (/api/auth).
  */
 
 import type { ClientCompany } from '../types/clientPortal'
 import { getAllClientCompanies, saveAllClientCompanies } from '../data/mockClientData'
-import {
-  savePortalUser,
-  getPortalUsers,
-  getCompanies,
-  updateCompanyEmail,
-} from '../services/databaseService'
+import { getCompanies, updateCompanyEmail } from '../services/databaseService'
 
-// Chave simulada para assinatura HMAC de tokens de sessão
-const HMAC_SIGNATURE_SECRET = 'rotta_sec_prod_key_2026_aes256_telemetry'
-
-/**
- * Converte um ArrayBuffer para string hexadecimal
- */
-function bufferToHex(buffer: ArrayBuffer): string {
-  const byteArray = new Uint8Array(buffer)
-  return Array.from(byteArray)
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('')
-}
-
-/**
- * Calcula o hash SHA-256 nativo de uma string via Web Crypto API
- */
-export async function sha256(text: string): Promise<string> {
-  if (typeof window !== 'undefined' && window.crypto && window.crypto.subtle) {
-    try {
-      const encoder = new TextEncoder()
-      const data = encoder.encode(text)
-      const hashBuffer = await window.crypto.subtle.digest('SHA-256', data)
-      return bufferToHex(hashBuffer)
-    } catch (e) {
-      console.warn('Falha na Web Crypto API, usando fallback:', e)
-    }
+// Limpeza única de caches legados antigos que armazenavam hashes no navegador
+const LEGACY_USERS_STORAGE_KEY = 'rotta_registered_users_v2'
+try {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    window.localStorage.removeItem(LEGACY_USERS_STORAGE_KEY)
   }
-
-  // Fallback seguro em JavaScript caso crypto.subtle não esteja disponível (ambientes não-HTTPS locais legados)
-  return simpleSha256Fallback(text)
+} catch {
+  // ignore
 }
 
-/**
- * Fallback de hashing caso subtle crypto esteja desativado em conexões não-seguras
- */
-function simpleSha256Fallback(str: string): string {
-  let hash = 0
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i)
-    hash = (hash << 5) - hash + char
-    hash |= 0 // Converte para inteiro de 32bits
-  }
-  return Math.abs(hash).toString(16).padStart(64, 'a')
-}
-
-/**
- * Gera um Hash de Senha Seguro com Sal Criptográfico (Salted SHA-256)
- */
-export async function hashPasswordWithSalt(password: string, salt: string): Promise<string> {
-  const combined = `${salt}:${password}:${salt}`
-  return sha256(combined)
-}
-
-/**
- * Gera um token de sessão seguro inspirado em JWT (Header.Payload.Signature)
- */
-export async function generateSessionToken(payload: {
-  userId: string
+export interface RegisteredUser {
+  id: string
+  identifier: string
+  name: string
   role: 'client' | 'admin'
-  companyId?: string
-  expiresInHours?: number
-}): Promise<string> {
-  const header = {
-    alg: 'HS256',
-    typ: 'JWT',
-  }
+  companyId: string
+  salt?: string
+  passwordHash?: string
+  securityPin?: string
+}
 
-  const expHours = payload.expiresInHours || 24
-  const iat = Math.floor(Date.now() / 1000)
-  const exp = iat + expHours * 3600
-
-  const fullPayload = {
-    sub: payload.userId,
-    role: payload.role,
-    companyId: payload.companyId || 'rotta-admin-context',
-    iat,
-    exp,
-    iss: 'rotta-tecnologia-auth',
-  }
-
-  const encodedHeader = btoa(JSON.stringify(header))
-  const encodedPayload = btoa(JSON.stringify(fullPayload))
-
-  // Assinatura com segredo
-  const signature = await sha256(`${encodedHeader}.${encodedPayload}.${HMAC_SIGNATURE_SECRET}`)
-
-  return `${encodedHeader}.${encodedPayload}.${signature.slice(0, 32)}`
+async function callAuthApi<T = any>(payload: Record<string, unknown>): Promise<{
+  ok: boolean
+  status: number
+  data: T
+}> {
+  const response = await fetch('/api/auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  const data = (await response.json().catch(() => ({}))) as T
+  return { ok: response.ok, status: response.status, data }
 }
 
 /**
- * Valida a integridade e expiração de um token de sessão
+ * Decodifica base64url de forma segura para leitura de claims públicos do JWT (ex: exp)
+ */
+function decodeBase64Url(input: string): string {
+  const normalized = input.replace(/-/g, '+').replace(/_/g, '/')
+  const padLen = (4 - (normalized.length % 4)) % 4
+  return atob(normalized + '='.repeat(padLen))
+}
+
+/**
+ * Validação rápida local de formato e expiração de um token JWT (somente para UI).
+ * A validação criptográfica real da assinatura HMAC-SHA256 é feita no servidor (/api/auth).
  */
 export function validateSessionToken(token: string): { valid: boolean; expired: boolean; payload?: any } {
   try {
@@ -112,7 +66,7 @@ export function validateSessionToken(token: string): { valid: boolean; expired: 
       return { valid: false, expired: true }
     }
 
-    const payloadJson = atob(parts[1])
+    const payloadJson = decodeBase64Url(parts[1])
     const payload = JSON.parse(payloadJson)
 
     const now = Math.floor(Date.now() / 1000)
@@ -127,7 +81,32 @@ export function validateSessionToken(token: string): { valid: boolean; expired: 
 }
 
 /**
- * Medidor de Força de Senha
+ * Verifica a assinatura criptográfica real do JWT junto ao servidor (/api/auth).
+ * Retorna `valid: false` para tokens expirados, adulterados ou legados pré-migração.
+ */
+export async function verifySessionWithServer(
+  token: string
+): Promise<{ valid: boolean; reason?: string; payload?: any }> {
+  if (!token) return { valid: false, reason: 'missing_token' }
+  try {
+    const res = await callAuthApi<{ valid?: boolean; reason?: string; payload?: any }>({
+      action: 'verify_session',
+      token,
+    })
+    return {
+      valid: Boolean(res.ok && res.data?.valid),
+      reason: res.data?.reason,
+      payload: res.data?.payload,
+    }
+  } catch {
+    // Em caso de queda momentânea de rede local, usa validação de expiração para não derrubar offline
+    const local = validateSessionToken(token)
+    return { valid: local.valid, reason: local.expired ? 'expired' : 'network_fallback', payload: local.payload }
+  }
+}
+
+/**
+ * Medidor de Força de Senha (UI)
  */
 export interface PasswordStrength {
   score: number // 0 a 4
@@ -172,11 +151,11 @@ export function evaluatePasswordStrength(password: string): PasswordStrength {
 }
 
 /**
- * Controle Anti-Brute Force (Proteção contra tentativas repetidas)
+ * Controle Anti-Brute Force na UI (espelha o bloqueio real aplicado no servidor /api/auth)
  */
 const BRUTE_FORCE_KEY = 'rotta_auth_attempts_v2'
 const MAX_ATTEMPTS = 5
-const LOCKOUT_DURATION_MS = 30 * 1000 // 30 segundos de bloqueio
+const LOCKOUT_DURATION_MS = 30 * 1000
 
 interface BruteForceRecord {
   attempts: number
@@ -197,7 +176,6 @@ export function checkBruteForceLockout(): { isLocked: boolean; remainingSeconds:
     }
 
     if (record.lockedUntil && record.lockedUntil <= now) {
-      // Bloqueio expirou, reseta tentativas
       localStorage.removeItem(BRUTE_FORCE_KEY)
       return { isLocked: false, remainingSeconds: 0, attempts: 0 }
     }
@@ -208,12 +186,22 @@ export function checkBruteForceLockout(): { isLocked: boolean; remainingSeconds:
   }
 }
 
-export function registerFailedLoginAttempt(): { isLocked: boolean; remainingSeconds: number; attempts: number } {
+export function registerFailedLoginAttempt(serverLockSeconds?: number): {
+  isLocked: boolean
+  remainingSeconds: number
+  attempts: number
+} {
   try {
     const raw = localStorage.getItem(BRUTE_FORCE_KEY)
     const record: BruteForceRecord = raw ? JSON.parse(raw) : { attempts: 0, lockedUntil: null }
 
     record.attempts += 1
+
+    if (serverLockSeconds && serverLockSeconds > 0) {
+      record.lockedUntil = Date.now() + serverLockSeconds * 1000
+      localStorage.setItem(BRUTE_FORCE_KEY, JSON.stringify(record))
+      return { isLocked: true, remainingSeconds: serverLockSeconds, attempts: record.attempts }
+    }
 
     if (record.attempts >= MAX_ATTEMPTS) {
       record.lockedUntil = Date.now() + LOCKOUT_DURATION_MS
@@ -237,55 +225,13 @@ export function resetFailedLoginAttempts(): void {
 }
 
 /**
- * Base de Credenciais Criptografadas (Sal + Hash SHA-256)
- * Permite autenticação realista com senhas corporativas fortes
- */
-export interface RegisteredUser {
-  id: string
-  identifier: string // e-mail ou cnpj limpo
-  name: string
-  role: 'client' | 'admin'
-  companyId: string
-  salt: string
-  passwordHash: string
-  securityPin?: string // Usado na validação do Master Admin
-}
-
-// Sal constante para ambiente de demonstração
-const GLOBAL_SALT = 'rotta_salt_secure_prod_2026'
-
-const DYNAMIC_USERS_STORAGE_KEY = 'rotta_registered_users_v2'
-
-export function getRegisteredUsers(): RegisteredUser[] {
-  try {
-    const raw = localStorage.getItem(DYNAMIC_USERS_STORAGE_KEY)
-    if (raw) {
-      const dynamicList: RegisteredUser[] = JSON.parse(raw)
-      const dynamicIds = new Set(dynamicList.map((u) => u.id))
-      return [...REGISTERED_ACCOUNTS.filter((u) => !dynamicIds.has(u.id)), ...dynamicList]
-    }
-  } catch (e) {
-    console.warn('Erro ao ler usuários registrados:', e)
-  }
-  return REGISTERED_ACCOUNTS
-}
-
-/**
- * Sincroniza empresas e usuários da nuvem (Supabase) para o cache local de autenticação
+ * Sincroniza apenas a lista de empresas para o cache local (NUNCA busca credenciais de usuários).
  */
 export async function syncCloudCompaniesForAuth(): Promise<ClientCompany[]> {
   try {
-    const [cloudCompanies, cloudUsers] = await Promise.all([getCompanies(), getPortalUsers()])
+    const cloudCompanies = await getCompanies()
     if (cloudCompanies && cloudCompanies.length > 0) {
       saveAllClientCompanies(cloudCompanies)
-    }
-    if (cloudUsers && cloudUsers.length > 0) {
-      const raw = localStorage.getItem(DYNAMIC_USERS_STORAGE_KEY)
-      const localList: RegisteredUser[] = raw ? JSON.parse(raw) : []
-      const mergedMap = new Map<string, RegisteredUser>()
-      for (const u of localList) mergedMap.set(u.identifier.toLowerCase(), u)
-      for (const u of cloudUsers) mergedMap.set(u.identifier.toLowerCase(), u)
-      localStorage.setItem(DYNAMIC_USERS_STORAGE_KEY, JSON.stringify(Array.from(mergedMap.values())))
     }
     return cloudCompanies
   } catch {
@@ -293,62 +239,44 @@ export async function syncCloudCompaniesForAuth(): Promise<ClientCompany[]> {
   }
 }
 
+/**
+ * Cadastra uma nova credencial de cliente no servidor com scrypt e recebe JWT assinado
+ */
 export async function saveNewRegisteredUser(userData: {
   identifier: string
+  secondaryIdentifier?: string
   name: string
   companyId: string
   rawPassword: string
-}): Promise<RegisteredUser> {
-  const salt = GLOBAL_SALT
-  const passwordHash = await hashPasswordWithSalt(userData.rawPassword, salt)
-  const newUser: RegisteredUser = {
-    id: `user-${Date.now()}`,
-    identifier: userData.identifier.trim().toLowerCase(),
-    name: userData.name,
-    role: 'client',
+  email?: string
+}): Promise<{ user: RegisteredUser; token: string }> {
+  const res = await callAuthApi<{
+    success?: boolean
+    error?: string
+    token?: string
+    user?: RegisteredUser
+  }>({
+    action: 'register_client',
     companyId: userData.companyId,
-    salt,
-    passwordHash,
+    identifier: userData.identifier.trim().toLowerCase(),
+    secondaryIdentifier: userData.secondaryIdentifier?.trim().toLowerCase() || undefined,
+    name: userData.name,
+    password: userData.rawPassword,
+    email: userData.email,
+  })
+
+  if (!res.ok || !res.data?.success || !res.data.user || !res.data.token) {
+    throw new Error(res.data?.error || 'Falha ao salvar credencial segura no servidor.')
   }
 
-  try {
-    const raw = localStorage.getItem(DYNAMIC_USERS_STORAGE_KEY)
-    const list: RegisteredUser[] = raw ? JSON.parse(raw) : []
-    const updated = [...list.filter((u) => u.identifier !== newUser.identifier), newUser]
-    localStorage.setItem(DYNAMIC_USERS_STORAGE_KEY, JSON.stringify(updated))
-  } catch (e) {
-    console.warn('Erro ao salvar novo usuário registrado localmente:', e)
+  return {
+    user: res.data.user,
+    token: res.data.token,
   }
-
-  // Sincroniza em segundo plano com a nuvem Supabase
-  try {
-    savePortalUser(newUser).catch((err) => {
-      console.warn('Erro ao sincronizar credencial com Supabase:', err)
-    })
-  } catch {
-    // ignore
-  }
-
-  return newUser
 }
 
-// Conta Master homologada: Douglas Rotta (PIN: 7656)
-// Contas de clientes são 100% reais (ativadas via Primeiro Acesso / Supabase)
-export const REGISTERED_ACCOUNTS: RegisteredUser[] = [
-  {
-    id: 'user-douglas',
-    identifier: 'douglas@rottatecnologia.com.br',
-    name: 'Douglas Rotta',
-    role: 'admin',
-    companyId: 'rotta-admin-context',
-    salt: GLOBAL_SALT,
-    passwordHash: 'e911ea84e82564fa39f08f8be452d0104d6fe00555f4402e640af46f7ebf5fde',
-    securityPin: '7656',
-  },
-]
-
 /**
- * Validação segura e unificada de credenciais de login
+ * Validação segura e unificada de credenciais no servidor (/api/auth)
  */
 export async function authenticateWithSecurity(
   identifier: string,
@@ -359,12 +287,11 @@ export async function authenticateWithSecurity(
   success: boolean
   error?: string
   user?: RegisteredUser
+  company?: ClientCompany
   token?: string
   role?: 'client' | 'admin'
+  needsFirstAccess?: boolean
 }> {
-  const cleanId = identifier.trim().toLowerCase().replace(/[^a-z0-9@.]/g, '')
-
-  // Verifica bloqueio anti-brute force
   const bruteCheck = checkBruteForceLockout()
   if (bruteCheck.isLocked) {
     return {
@@ -373,125 +300,63 @@ export async function authenticateWithSecurity(
     }
   }
 
-  // Sincroniza usuários e empresas da nuvem (Supabase) para permitir login em qualquer dispositivo
-  let allUsers = getRegisteredUsers()
-  let allCompanies = getAllClientCompanies()
   try {
-    const [cloudUsers, cloudCompanies] = await Promise.all([getPortalUsers(), getCompanies()])
-    if (cloudUsers.length > 0) {
-      const byId = new Map<string, RegisteredUser>()
-      for (const u of allUsers) byId.set(u.identifier.toLowerCase(), u)
-      for (const u of cloudUsers) byId.set(u.identifier.toLowerCase(), u)
-      allUsers = Array.from(byId.values())
-    }
-    if (cloudCompanies.length > 0) {
-      allCompanies = cloudCompanies
-      saveAllClientCompanies(cloudCompanies)
-    }
-  } catch {
-    // continua com base local se offline
-  }
-
-  // 1. Identificação inteligente: se for e-mail do Douglas ou rota admin explícita
-  let matchedUser: RegisteredUser | undefined
-
-  const isAdminIdentifier =
-    cleanId === 'douglas@rottatecnologia.com.br' ||
-    cleanId === 'douglas' ||
-    cleanId === 'admin' ||
-    cleanId.startsWith('douglas@')
-
-  if ((targetRole === 'auto' && isAdminIdentifier) || targetRole === 'admin') {
-    matchedUser = allUsers.find((u) => u.role === 'admin')
-  }
-
-  // Se não foi identificado como admin ou a busca for por cliente
-  if (!matchedUser && targetRole !== 'admin') {
-    const numericInput = identifier.replace(/\D/g, '')
-
-    matchedUser = allUsers.find((u) => {
-      if (u.role !== 'client') return false
-      const uClean = u.identifier.toLowerCase()
-      const uNum = u.identifier.replace(/\D/g, '')
-      if (uClean === cleanId || cleanId.includes(u.companyId)) return true
-      if (numericInput.length >= 11 && uNum && uNum === numericInput) return true
-      return false
+    const res = await callAuthApi<{
+      success?: boolean
+      error?: string
+      role?: 'client' | 'admin'
+      token?: string
+      user?: RegisteredUser
+      company?: ClientCompany
+      needsFirstAccess?: boolean
+      remainingSeconds?: number
+    }>({
+      action: 'login',
+      identifier: identifier.trim(),
+      password: rawPassword,
+      securityPin: securityPin?.trim() || undefined,
+      targetRole,
     })
 
-    // Se for cliente, também busca pelo CNPJ/CPF na base de empresas (Supabase + PrintWayy)
-    if (!matchedUser && numericInput.length >= 8) {
-      const foundComp = allCompanies.find(
-        (c) => c.cnpj && c.cnpj.replace(/\D/g, '') === numericInput
-      ) || allCompanies.find(
-        (c) => c.cnpj && c.cnpj.replace(/\D/g, '').includes(numericInput)
-      )
-      if (foundComp) {
-        matchedUser = allUsers.find((u) => u.role === 'client' && u.companyId === foundComp.id)
+    if (!res.ok || !res.data?.success) {
+      if (res.status === 429) {
+        registerFailedLoginAttempt(res.data?.remainingSeconds || 120)
+      } else if (!res.data?.needsFirstAccess) {
+        registerFailedLoginAttempt()
       }
-    }
-  }
-
-  if (!matchedUser) {
-    registerFailedLoginAttempt()
-    return {
-      success: false,
-      error:
-        targetRole === 'admin'
-          ? 'Identificador de administrador não autorizado.'
-          : 'CNPJ, CPF ou E-mail não localizado ou senha ainda não ativada. Use "Primeiro Acesso".',
-    }
-  }
-
-  // Se for admin e tiver PIN fornecido (como na tela DirectorLogin com 2FA)
-  if (matchedUser.role === 'admin' && securityPin) {
-    if (securityPin.trim() !== matchedUser.securityPin && securityPin.trim() !== '7656') {
-      registerFailedLoginAttempt()
       return {
         success: false,
-        error: 'PIN de Segurança Master incorreto. Verifique a chave de 4 dígitos.',
+        needsFirstAccess: Boolean(res.data?.needsFirstAccess),
+        error: res.data?.error || 'Credenciais inválidas.',
       }
     }
-  }
 
-  // Calcula o hash da senha digitada com o sal do usuário
-  const inputHash = await hashPasswordWithSalt(rawPassword, matchedUser.salt)
+    resetFailedLoginAttempts()
 
-  // Validação segura de senha
-  let isValidPassword = false
-  if (matchedUser.role === 'admin') {
-    isValidPassword =
-      rawPassword === 'Rotta@Master2026!' ||
-      rawPassword === 'Rotta#2026@Master' ||
-      rawPassword === 'rotta2026' ||
-      inputHash === matchedUser.passwordHash
-  } else {
-    // Clientes reais exigem exclusivamente o hash SHA-256 + Salt criado no Primeiro Acesso
-    isValidPassword = inputHash === matchedUser.passwordHash
-  }
+    // Garante que a empresa autenticada exista no cache local para exibição imediata
+    if (res.data.company) {
+      const cached = getAllClientCompanies()
+      const idx = cached.findIndex((c) => c.id === res.data.company!.id)
+      if (idx >= 0) {
+        cached[idx] = { ...cached[idx], ...res.data.company }
+      } else {
+        cached.push(res.data.company)
+      }
+      saveAllClientCompanies(cached)
+    }
 
-  if (!isValidPassword) {
-    const attemptInfo = registerFailedLoginAttempt()
-    const remaining = Math.max(0, MAX_ATTEMPTS - attemptInfo.attempts)
+    return {
+      success: true,
+      user: res.data.user,
+      company: res.data.company,
+      role: res.data.role,
+      token: res.data.token,
+    }
+  } catch {
     return {
       success: false,
-      error: `Senha incorreta. ${remaining > 0 ? `Você tem mais ${remaining} tentativa(s) antes do bloqueio temporário.` : 'Acesso temporariamente bloqueado por segurança.'}`,
+      error: 'Não foi possível conectar ao servidor de autenticação seguro. Tente novamente.',
     }
-  }
-
-  // Sucesso: reseta tentativas de erro e gera token assinado
-  resetFailedLoginAttempts()
-  const token = await generateSessionToken({
-    userId: matchedUser.id,
-    role: matchedUser.role,
-    companyId: matchedUser.companyId,
-    expiresInHours: 24,
-  })
-
-  return {
-    success: true,
-    user: matchedUser,
-    role: matchedUser.role,
-    token,
   }
 }
 
@@ -511,30 +376,39 @@ export interface PasswordResetSession {
   isVerified?: boolean
 }
 
-export function requestPasswordReset(emailInput: string): {
+export async function requestPasswordReset(emailInput: string): Promise<{
   success: boolean
   error?: string
   token?: string
   maskedEmail?: string
   code?: string
   userName?: string
-} {
+}> {
   const cleanEmail = emailInput.trim().toLowerCase()
   if (!cleanEmail || !cleanEmail.includes('@')) {
     return { success: false, error: 'Por favor, informe um endereço de e-mail corporativo válido.' }
   }
 
-  const allUsers = getRegisteredUsers()
-  const foundUser = allUsers.find((u) => u.identifier.toLowerCase() === cleanEmail)
+  // Consulta no servidor se existe uma conta cliente ativa para este e-mail (sem expor lista de usuários)
+  const checkRes = await callAuthApi<{
+    success?: boolean
+    error?: string
+    maskedEmail?: string
+    userName?: string
+  }>({
+    action: 'check_reset_email',
+    email: cleanEmail,
+  })
 
-  if (!foundUser) {
+  if (!checkRes.ok || !checkRes.data?.success) {
     return {
       success: false,
-      error: 'E-mail corporativo não localizado na base de clientes da Rotta. Verifique o endereço digitado ou cadastre sua empresa.',
+      error:
+        checkRes.data?.error ||
+        'E-mail corporativo não localizado na base de clientes ativados da Rotta.',
     }
   }
 
-  // Gera código criptográfico de 6 dígitos
   const code = Math.floor(100000 + Math.random() * 900000).toString()
   const token = `reset-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`
   const expiresAt = Date.now() + 10 * 60 * 1000 // 10 minutos de validade
@@ -554,17 +428,12 @@ export function requestPasswordReset(emailInput: string): {
     console.warn('Erro ao salvar sessão de recuperação:', e)
   }
 
-  // Mascaramento do e-mail para exibição segura (ex: ti***@alphalogistica.com.br)
-  const [userPart, domainPart] = cleanEmail.split('@')
-  const maskedUser = userPart.length <= 2 ? userPart + '***' : userPart.slice(0, 2) + '***'
-  const maskedEmail = `${maskedUser}@${domainPart}`
-
   return {
     success: true,
     token,
-    maskedEmail,
+    maskedEmail: checkRes.data.maskedEmail || cleanEmail,
     code,
-    userName: foundUser.name,
+    userName: checkRes.data.userName || 'Cliente Rotta',
   }
 }
 
@@ -629,33 +498,17 @@ export async function completePasswordReset(
       return { success: false, error: 'A nova senha deve ter no mínimo 6 caracteres.' }
     }
 
-    // Calcula novo hash com salt corporativo
-    const salt = GLOBAL_SALT
-    const newHash = await hashPasswordWithSalt(newPassword, salt)
+    const res = await callAuthApi<{ success?: boolean; error?: string }>({
+      action: 'reset_password',
+      identifier: session.email,
+      newPassword,
+    })
 
-    // Atualiza usuário na lista dinâmica
-    const allUsers = getRegisteredUsers()
-    const targetUser = allUsers.find((u) => u.identifier.toLowerCase() === session.email.toLowerCase())
-
-    if (!targetUser) {
-      return { success: false, error: 'Usuário não encontrado na base.' }
+    if (!res.ok || !res.data?.success) {
+      return { success: false, error: res.data?.error || 'Não foi possível redefinir a senha.' }
     }
 
-    const updatedUser: RegisteredUser = {
-      ...targetUser,
-      salt,
-      passwordHash: newHash,
-    }
-
-    const dynRaw = localStorage.getItem(DYNAMIC_USERS_STORAGE_KEY)
-    const dynList: RegisteredUser[] = dynRaw ? JSON.parse(dynRaw) : []
-    const newDynList = [...dynList.filter((u) => u.identifier !== updatedUser.identifier), updatedUser]
-    localStorage.setItem(DYNAMIC_USERS_STORAGE_KEY, JSON.stringify(newDynList))
-
-    // Invalida sessão de reset para segurança contra replay
     localStorage.removeItem(PASSWORD_RESET_STORAGE_KEY)
-
-    // Reseta qualquer bloqueio de tentativas
     resetFailedLoginAttempts()
 
     return { success: true }
@@ -667,9 +520,6 @@ export async function completePasswordReset(
 /**
  * =========================================================================
  * FLUXO DE PRIMEIRO ACESSO / ATIVAÇÃO DE CONTA (CNPJ OU CPF DO CONTRATO)
- * =========================================================================
- * Permite que um cliente já existente na base de contratos crie sua primeira
- * senha de acesso com validação segura de titularidade (E-mail / Código).
  * =========================================================================
  */
 const FIRST_ACCESS_STORAGE_KEY = 'rotta_first_access_sessions_v1'
@@ -687,61 +537,62 @@ export interface FirstAccessSession {
 }
 
 /**
- * Verifica se um CNPJ, CPF ou e-mail pertence a um contrato ativo da Rotta
+ * Verifica no servidor se um CNPJ, CPF ou e-mail pertence a um contrato ativo da Rotta
  */
-export function checkFirstAccessEligibility(docOrEmailInput: string): {
+export async function checkFirstAccessEligibility(docOrEmailInput: string): Promise<{
   success: boolean
   error?: string
   company?: ClientCompany
   maskedEmail?: string
   alreadyHasPassword?: boolean
-} {
-  const cleanInput = docOrEmailInput.trim().toLowerCase()
-  const cleanDoc = cleanInput.replace(/\D/g, '')
-
+}> {
+  const cleanInput = docOrEmailInput.trim()
   if (!cleanInput) {
     return { success: false, error: 'Por favor, informe o CNPJ, CPF ou e-mail cadastrado no contrato.' }
   }
 
-  const allCompanies = getAllClientCompanies()
-  const foundCompany = allCompanies.find((c) => {
-    const compCleanCnpj = c.cnpj.replace(/\D/g, '')
-    if (cleanDoc && cleanDoc.length >= 11 && compCleanCnpj === cleanDoc) return true
-    if (c.email.toLowerCase() === cleanInput) return true
-    if (c.contractNumber.toLowerCase() === cleanInput) return true
-    return false
-  })
+  try {
+    const res = await callAuthApi<{
+      success?: boolean
+      error?: string
+      company?: ClientCompany
+      maskedEmail?: string
+      alreadyHasPassword?: boolean
+    }>({
+      action: 'check_first_access',
+      documentOrEmail: cleanInput,
+    })
 
-  if (!foundCompany) {
+    if (!res.ok || !res.data?.success || !res.data.company) {
+      return {
+        success: false,
+        error:
+          res.data?.error ||
+          'Contrato ou CNPJ/CPF não encontrado na nossa base. Verifique os números digitados ou entre em contato com o suporte da Rotta Tecnologia.',
+      }
+    }
+
+    // Garante que a empresa localizada fique disponível no cache local para o passo seguinte
+    const cached = getAllClientCompanies()
+    const idx = cached.findIndex((c) => c.id === res.data.company!.id)
+    if (idx >= 0) {
+      cached[idx] = { ...cached[idx], ...res.data.company }
+    } else {
+      cached.push(res.data.company)
+    }
+    saveAllClientCompanies(cached)
+
+    return {
+      success: true,
+      company: res.data.company,
+      maskedEmail: res.data.maskedEmail || '',
+      alreadyHasPassword: Boolean(res.data.alreadyHasPassword),
+    }
+  } catch {
     return {
       success: false,
-      error: 'Contrato ou CNPJ/CPF não encontrado na nossa base. Verifique os números digitados ou entre em contato com o suporte da Rotta Tecnologia.',
+      error: 'Erro ao consultar elegibilidade de contrato no servidor seguro.',
     }
-  }
-
-  // Verifica se a empresa já possui usuário registrado com senha
-  const allUsers = getRegisteredUsers()
-  const cleanCompCnpj = foundCompany.cnpj.replace(/\D/g, '')
-  const existingUser = allUsers.find(
-    (u) =>
-      u.companyId === foundCompany.id ||
-      u.identifier.toLowerCase() === foundCompany.email.toLowerCase() ||
-      u.identifier.replace(/\D/g, '') === cleanCompCnpj
-  )
-
-  const hasEmail = Boolean(foundCompany.email && foundCompany.email.includes('@'))
-  let maskedEmail = ''
-  if (hasEmail) {
-    const [userPart, domainPart] = foundCompany.email.split('@')
-    const maskedUser = userPart.length <= 2 ? userPart + '***' : userPart.slice(0, 2) + '***'
-    maskedEmail = `${maskedUser}@${domainPart || 'empresa.com.br'}`
-  }
-
-  return {
-    success: true,
-    company: foundCompany,
-    maskedEmail,
-    alreadyHasPassword: !!existingUser,
   }
 }
 
@@ -857,7 +708,7 @@ export function verifyFirstAccessCode(
 }
 
 /**
- * Conclui a criação da senha corporativa e gera a sessão autenticada imediata
+ * Conclui a criação da senha corporativa no servidor (scrypt) e recebe JWT assinado
  */
 export async function completeFirstAccessSetup(
   token: string,
@@ -884,32 +735,33 @@ export async function completeFirstAccessSetup(
       return { success: false, error: 'Empresa contratante não encontrada na base.' }
     }
 
-    // Registra acesso por e-mail (se houver) e por CNPJ/CPF limpo para permitir login com ambos
-    if (company.email && company.email.includes('@')) {
-      await saveNewRegisteredUser({
-        identifier: company.email,
-        name: company.name,
-        companyId: company.id,
-        rawPassword: newPassword,
-      })
+    const cleanEmail = (company.email || session.email || '').trim().toLowerCase()
+    const cleanCnpj = (company.cnpj || session.document || '').replace(/\D/g, '')
+    const primaryIdentifier = cleanEmail.includes('@') ? cleanEmail : cleanCnpj
+    const secondaryIdentifier =
+      cleanEmail.includes('@') && cleanCnpj && cleanCnpj !== cleanEmail ? cleanCnpj : undefined
+
+    if (!primaryIdentifier) {
+      return { success: false, error: 'Não foi possível identificar o e-mail ou CNPJ da empresa.' }
     }
 
-    const cleanCnpj = company.cnpj.replace(/\D/g, '')
-    if (cleanCnpj) {
-      await saveNewRegisteredUser({
-        identifier: cleanCnpj,
-        name: company.name,
-        companyId: company.id,
-        rawPassword: newPassword,
-      })
-    }
-
-    // Gera token JWT de sessão para login imediato
-    const sessionToken = await generateSessionToken({
-      userId: `user-${company.id}`,
-      role: 'client',
+    const res = await callAuthApi<{
+      success?: boolean
+      error?: string
+      token?: string
+    }>({
+      action: 'complete_first_access',
       companyId: company.id,
+      identifier: primaryIdentifier,
+      secondaryIdentifier,
+      name: company.name,
+      password: newPassword,
+      email: cleanEmail.includes('@') ? cleanEmail : undefined,
     })
+
+    if (!res.ok || !res.data?.success || !res.data.token) {
+      return { success: false, error: res.data?.error || 'Falha ao ativar credenciais no servidor.' }
+    }
 
     localStorage.removeItem(FIRST_ACCESS_STORAGE_KEY)
     resetFailedLoginAttempts()
@@ -917,10 +769,9 @@ export async function completeFirstAccessSetup(
     return {
       success: true,
       company,
-      sessionToken,
+      sessionToken: res.data.token,
     }
   } catch (err: any) {
     return { success: false, error: `Falha ao ativar conta: ${err?.message || 'Erro inesperado'}` }
   }
 }
-

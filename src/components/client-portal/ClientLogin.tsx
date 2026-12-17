@@ -38,7 +38,6 @@ import {
   evaluatePasswordStrength,
   checkBruteForceLockout,
   saveNewRegisteredUser,
-  generateSessionToken,
   requestPasswordReset,
   verifyPasswordResetCode,
   completePasswordReset,
@@ -254,12 +253,8 @@ export function ClientLogin({
       )
 
       if (!authResult.success) {
-        // Verifica se é uma empresa contratante que ainda não criou senha
-        const eligibility = checkFirstAccessEligibility(identifier)
-        if (eligibility.success && !eligibility.alreadyHasPassword && eligibility.company) {
-          setError(
-            `Identificamos o contrato da empresa ${eligibility.company.name}! Este é o seu primeiro acesso ao portal. Clique em "Ativar Conta com CNPJ/CPF" abaixo para definir sua senha.`
-          )
+        if (authResult.needsFirstAccess) {
+          setError(authResult.error || 'Primeiro acesso pendente. Clique em "Ativar com CNPJ/CPF".')
         } else {
           setError(authResult.error || 'Credenciais inválidas.')
         }
@@ -284,6 +279,7 @@ export function ClientLogin({
 
       const allCompanies = getAllClientCompanies()
       const foundCompany =
+        authResult.company ||
         allCompanies.find((c) => c.id === authResult.user?.companyId) ||
         DEFAULT_CLIENT_COMPANY
       handleClientLogin(foundCompany, authResult.token)
@@ -352,24 +348,20 @@ export function ClientLogin({
         address: regAddress.trim(),
       })
 
-      // 2. Salva o usuário no banco de credenciais com Salt e SHA-256
-      await saveNewRegisteredUser({
+      // 2. Salva o usuário no servidor com hash scrypt e recebe JWT assinado
+      const cleanRegDoc = regCnpjCpf.replace(/\D/g, '')
+      const { token } = await saveNewRegisteredUser({
         identifier: regEmail.trim().toLowerCase(),
+        secondaryIdentifier: cleanRegDoc.length >= 11 ? cleanRegDoc : undefined,
         name: regContactPerson.trim(),
         companyId: setupResult.company.id,
         rawPassword: regPassword,
-      })
-
-      // 3. Gera token de sessão seguro
-      const token = await generateSessionToken({
-        userId: `user-${setupResult.company.id}`,
-        role: 'client',
-        companyId: setupResult.company.id,
+        email: regEmail.trim().toLowerCase(),
       })
 
       setSuccessMessage('Empresa cadastrada com sucesso! Inicializando portal...')
 
-      // 4. Loga o cliente automaticamente e abre o portal
+      // 3. Loga o cliente automaticamente com o token JWT do servidor
       setTimeout(() => {
         handleClientLogin(setupResult.company, token)
       }, 700)
@@ -399,7 +391,7 @@ export function ClientLogin({
     setResetError(null)
     setResetIsLoading(true)
 
-    const res = requestPasswordReset(resetEmail)
+    const res = await requestPasswordReset(resetEmail)
     if (!res.success) {
       setResetIsLoading(false)
       setResetError(res.error || 'Erro ao localizar conta.')
@@ -511,11 +503,11 @@ export function ClientLogin({
     setFaError(null)
     setFaIsLoading(true)
 
-    let check = checkFirstAccessEligibility(faDocumentInput)
+    let check = await checkFirstAccessEligibility(faDocumentInput)
     if (!check.success) {
       // Consulta novamente o Supabase caso a empresa tenha acabado de ser sincronizada do PrintWayy
       await syncCloudCompaniesForAuth()
-      check = checkFirstAccessEligibility(faDocumentInput)
+      check = await checkFirstAccessEligibility(faDocumentInput)
     }
 
     if (!check.success || !check.company) {

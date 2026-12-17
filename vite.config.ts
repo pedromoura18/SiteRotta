@@ -1,75 +1,39 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 
-const ALLOWED_PATH_PREFIXES = [
-  'printers',
-  'customers',
-  'contracts',
-  'supplies',
-  'alerts',
-  'invoices',
-  'support-tickets',
-  'stock',
-]
+/**
+ * Monta exatamente os mesmos handlers serverless da Vercel (/api/auth e /api/printwayy)
+ * no servidor local de desenvolvimento do Vite, mantendo segredos 100% fora do navegador.
+ */
+function rottaLocalApiPlugin(env: Record<string, string>): Plugin {
+  const serverKeys = [
+    'PRINTWAYY_API_KEY',
+    'SUPABASE_SERVICE_ROLE_KEY',
+    'AUTH_JWT_SECRET',
+    'ADMIN_EMAIL',
+    'ADMIN_PASSWORD_HASH',
+    'ADMIN_PIN_HASH',
+    'VITE_SUPABASE_URL',
+    'VITE_SUPABASE_ANON_KEY',
+  ]
+  for (const k of serverKeys) {
+    if (env[k]) {
+      process.env[k] = env[k]
+    }
+  }
 
-function printwayyLocalProxy(apiKey: string): Plugin {
   return {
-    name: 'printwayy-local-proxy',
+    name: 'rotta-local-api',
     configureServer(server) {
+      server.middlewares.use('/api/auth', async (req, res) => {
+        // @ts-expect-error ESM serverless handler without .d.ts
+        const mod = await import('./api/auth.js')
+        await mod.default(req, res)
+      })
       server.middlewares.use('/api/printwayy', async (req, res) => {
-        if (req.method === 'OPTIONS') {
-          res.statusCode = 204
-          res.end()
-          return
-        }
-
-        if (!apiKey) {
-          res.statusCode = 500
-          res.setHeader('Content-Type', 'application/json')
-          res.end(JSON.stringify({ error: 'PRINTWAYY_API_KEY ausente no arquivo .env local.' }))
-          return
-        }
-
-        try {
-          const parsed = new URL(req.url || '/', 'http://localhost')
-          const targetPath = (parsed.searchParams.get('path') || '').replace(/^\/+/, '')
-          const firstSegment = targetPath.split('/')[0]
-
-          if (!targetPath || targetPath.includes('..') || !ALLOWED_PATH_PREFIXES.includes(firstSegment)) {
-            res.statusCode = 400
-            res.setHeader('Content-Type', 'application/json')
-            res.end(JSON.stringify({ error: 'Rota PrintWayy inválida.' }))
-            return
-          }
-
-          const qs = new URLSearchParams()
-          parsed.searchParams.forEach((val, key) => {
-            if (key !== 'path') qs.append(key, val)
-          })
-
-          const upstreamUrl = `https://api.printwayy.com/devices/v1/${targetPath}${qs.toString() ? `?${qs.toString()}` : ''}`
-          const upstreamRes = await fetch(upstreamUrl, {
-            method: 'GET',
-            headers: {
-              'printwayy-key': apiKey,
-              Accept: 'application/json',
-            },
-          })
-
-          const text = await upstreamRes.text()
-          res.statusCode = upstreamRes.status
-          res.setHeader('Content-Type', 'application/json; charset=utf-8')
-          res.end(text)
-        } catch (err) {
-          res.statusCode = 502
-          res.setHeader('Content-Type', 'application/json')
-          res.end(
-            JSON.stringify({
-              error: 'Erro no proxy local PrintWayy',
-              details: err instanceof Error ? err.message : 'Erro desconhecido',
-            })
-          )
-        }
+        // @ts-expect-error ESM serverless handler without .d.ts
+        const mod = await import('./api/printwayy.js')
+        await mod.default(req, res)
       })
     },
   }
@@ -77,9 +41,8 @@ function printwayyLocalProxy(apiKey: string): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
-  // Carrega PRINTWAYY_API_KEY do .env SEM prefixo VITE_ (fica apenas no servidor, nunca vai para o bundle)
   const env = loadEnv(mode, process.cwd(), '')
   return {
-    plugins: [react(), printwayyLocalProxy(env.PRINTWAYY_API_KEY || '')],
+    plugins: [react(), rottaLocalApiPlugin(env)],
   }
 })

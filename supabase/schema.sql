@@ -253,8 +253,10 @@ CREATE POLICY "Acesso público faturas" ON public.faturas FOR ALL TO anon, authe
 DROP POLICY IF EXISTS "Acesso público leituras" ON public.leituras_contadores;
 CREATE POLICY "Acesso público leituras" ON public.leituras_contadores FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
+-- Tabela de credenciais trancada: acesso exclusivo via servidor (/api/auth com service_role)
 DROP POLICY IF EXISTS "Acesso público usuarios" ON public.usuarios_portal;
-CREATE POLICY "Acesso público usuarios" ON public.usuarios_portal FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+REVOKE ALL ON TABLE public.usuarios_portal FROM anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.usuarios_portal TO service_role;
 
 DROP POLICY IF EXISTS "Acesso público alertas" ON public.alertas_telemetria;
 CREATE POLICY "Acesso público alertas" ON public.alertas_telemetria FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);

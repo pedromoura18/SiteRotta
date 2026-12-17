@@ -1,3 +1,5 @@
+import { verifyJwt, extractBearerToken } from './_authUtils.js'
+
 // Whitelist estrita de prefixos de rotas da API PrintWayy permitidos (prevenção contra SSRF)
 const ALLOWED_PATH_PREFIXES = [
   'printers',
@@ -22,7 +24,7 @@ function isAllowedPath(pathStr) {
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
   res.setHeader('Cache-Control', 'no-store, max-age=0')
 
   if (req.method === 'OPTIONS') {
@@ -36,6 +38,23 @@ export default async function handler(req, res) {
     res.setHeader('Content-Type', 'application/json')
     res.end(JSON.stringify({ error: 'Method not allowed' }))
     return
+  }
+
+  // Trava de segurança: exige JWT válido de Administrador (Douglas) assinado pelo servidor
+  const jwtSecret = process.env.AUTH_JWT_SECRET
+  if (jwtSecret) {
+    const token = extractBearerToken(req)
+    const verified = verifyJwt(token, jwtSecret)
+    if (!verified.valid || verified.payload?.role !== 'admin') {
+      res.statusCode = 401
+      res.setHeader('Content-Type', 'application/json')
+      res.end(
+        JSON.stringify({
+          error: 'Acesso negado: autenticação de Diretoria obrigatória para consultar telemetria PrintWayy.',
+        })
+      )
+      return
+    }
   }
 
   const apiKey = process.env.PRINTWAYY_API_KEY

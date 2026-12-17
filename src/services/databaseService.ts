@@ -22,7 +22,6 @@ import {
   getClientInvoices,
   getEquipmentImage,
 } from '../data/mockClientData'
-import type { RegisteredUser } from '../utils/cryptoAuth'
 
 /**
  * =========================================================================
@@ -1015,52 +1014,7 @@ export async function persistPrintWayySyncToSupabase(payload: {
   return { ok: true }
 }
 
-// ─── USUÁRIOS & CREDENCIAIS DE ACESSO DO PORTAL ───
+// Nota de Segurança (Etapa 1):
+// A tabela `usuarios_portal` é acessada EXCLUSIVAMENTE pelo servidor (/api/auth)
+// usando SUPABASE_SERVICE_ROLE_KEY. O navegador nunca lê nem grava credenciais diretamente.
 
-export async function getPortalUsers(): Promise<RegisteredUser[]> {
-  if (!isSupabaseConfigured()) return []
-
-  try {
-    const { data, error } = await supabase.from('usuarios_portal').select('*')
-    if (error || !data) return []
-
-    return data.map((row) => ({
-      id: row.id,
-      identifier: row.identifier,
-      name: row.name,
-      role: row.role as 'client' | 'admin',
-      companyId: row.empresa_id,
-      salt: row.salt,
-      passwordHash: row.password_hash,
-      securityPin: row.security_pin || undefined,
-    }))
-  } catch (err) {
-    console.warn('Fallback ao buscar usuários do portal:', err)
-    return []
-  }
-}
-
-export async function savePortalUser(user: RegisteredUser): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false
-
-  try {
-    const { error } = await supabase.from('usuarios_portal').upsert(
-      {
-        id: user.id,
-        empresa_id: user.companyId,
-        identifier: user.identifier.toLowerCase().trim(),
-        name: user.name,
-        role: user.role,
-        salt: user.salt,
-        password_hash: user.passwordHash,
-        security_pin: user.securityPin || null,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'identifier' }
-    )
-    return !error
-  } catch (err) {
-    console.warn('Erro ao salvar usuário no Supabase:', err)
-    return false
-  }
-}

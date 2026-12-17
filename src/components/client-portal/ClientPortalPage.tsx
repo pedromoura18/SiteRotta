@@ -69,6 +69,7 @@ import {
   type PrintWayySyncProgress,
   type PrintWayySyncResult,
 } from '../../services/printwayyService'
+import { verifySessionWithServer } from '../../utils/cryptoAuth'
 
 import type {
   ClientCompany,
@@ -149,6 +150,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
   const isSyncingRef = useRef(false)
   const hasLiveSyncedInSessionRef = useRef(false)
   const [cloudReady, setCloudReady] = useState(false)
+  const [sessionVerified, setSessionVerified] = useState(false)
   const lastCountersSyncMsRef = useRef<number>(0)
   const companiesRef = useRef(companies)
   const contractsRef = useRef(contracts)
@@ -449,12 +451,46 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
     }
   }
 
+  // Verifica no servidor se o JWT salvo na sessão é autêntico e não expirou.
+  // Se for um token antigo pré-migração ou expirado, encerra a sessão com segurança e pede novo login.
+  useEffect(() => {
+    let active = true
+    if (!session) {
+      setSessionVerified(false)
+      return
+    }
+    if (!session.token) {
+      setSession(null)
+      savePortalSession(null)
+      setSessionVerified(false)
+      showToast('Sessão atualizada por segurança. Faça login novamente.')
+      return
+    }
+
+    verifySessionWithServer(session.token).then((check) => {
+      if (!active) return
+      if (!check.valid) {
+        setSession(null)
+        savePortalSession(null)
+        setSessionVerified(false)
+        showToast('Sua sessão expirou ou foi atualizada por segurança. Faça login novamente.')
+      } else {
+        setSessionVerified(true)
+      }
+    })
+
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.token])
+
   // AUTO-SYNC AUTOMÁTICO ULTRA-RÁPIDO (~1s, sem precisar clicar!):
-  // 1) Aguarda o Supabase hidratar contratos/PDFs e dispara imediatamente 1 sync ao vivo do PrintWayy (~1s)
+  // 1) Aguarda o Supabase hidratar contratos/PDFs e a sessão JWT ser validada, depois dispara 1 sync ao vivo do PrintWayy (~1s)
   // 2) Repete silenciosamente a cada 3 minutos enquanto a aba estiver visível
   // 3) Re-sincroniza ao voltar para a aba se já passou > 2 min
   useEffect(() => {
-    if (session?.role !== 'admin' || !autoSyncEnabled || !cloudReady) return
+    if (session?.role !== 'admin' || !sessionVerified || !autoSyncEnabled || !cloudReady) return
 
     const TWO_MINUTES_MS = 2 * 60 * 1000
     const THREE_MINUTES_MS = 3 * 60 * 1000
@@ -482,7 +518,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.role, autoSyncEnabled, cloudReady])
+  }, [session?.role, sessionVerified, autoSyncEnabled, cloudReady])
 
   // Modais
   const [isNewTicketOpen, setIsNewTicketOpen] = useState(false)

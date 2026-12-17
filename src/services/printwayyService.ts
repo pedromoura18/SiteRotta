@@ -6,7 +6,7 @@ import type {
   CounterReading,
   TelemetryAlert,
 } from '../types/clientPortal'
-import { getEquipmentImage } from '../data/mockClientData'
+import { getEquipmentImage, getPortalSession } from '../data/mockClientData'
 
 /**
  * =========================================================================
@@ -219,9 +219,15 @@ async function pwFetch<T>(path: string, params?: Record<string, string | number>
     })
   }
 
+  const session = getPortalSession()
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (session?.token) {
+    headers.Authorization = `Bearer ${session.token}`
+  }
+
   const res = await fetch(`/api/printwayy?${qs.toString()}`, {
     method: 'GET',
-    headers: { Accept: 'application/json' },
+    headers,
   })
 
   if (!res.ok) {
