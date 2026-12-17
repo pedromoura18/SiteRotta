@@ -422,33 +422,39 @@ export async function getEquipments(): Promise<ClientEquipment[]> {
       return getClientEquipments()
     }
 
-    return data.map((row) => ({
-      id: row.id,
-      companyId: row.empresa_id,
-      companyName: row.empresas?.nome_fantasia || row.empresas?.razao_social || 'Cliente Rotta',
-      model: row.modelo,
-      brand: row.marca,
-      type: row.tipo || 'multifuncional',
-      serialNumber: row.numero_serie,
-      assetTag: row.patrimonio,
-      department: row.departamento || '—',
-      installationDate: row.data_instalacao || '—',
-      status: row.status as 'operacional' | 'alerta' | 'manutencao',
-      currentCounterMono: Number(row.contador_mono) || 0,
-      currentCounterColor: row.contador_color ? Number(row.contador_color) : undefined,
-      tonerBlack:
-        row.toner_preto !== null && row.toner_preto !== undefined ? Number(row.toner_preto) : -1,
-      tonerCyan: row.toner_cyan !== null && row.toner_cyan !== undefined ? Number(row.toner_cyan) : undefined,
-      tonerMagenta: row.toner_magenta !== null && row.toner_magenta !== undefined ? Number(row.toner_magenta) : undefined,
-      tonerYellow: row.toner_yellow !== null && row.toner_yellow !== undefined ? Number(row.toner_yellow) : undefined,
-      drumLife:
-        row.vida_cilindro !== null && row.vida_cilindro !== undefined ? Number(row.vida_cilindro) : -1,
-      ipAddress: row.ip_rede || undefined,
-      macAddress: row.mac_address || undefined,
-      snmpStatus: (row.status_snmp as 'online' | 'offline' | 'warning') || 'online',
-      lastCommunication: row.ultima_comunicacao || undefined,
-      image: row.imagem || getEquipmentImage(row.modelo),
-    }))
+    return data.map((row) => {
+      const tonerVal =
+        row.toner_preto !== null && row.toner_preto !== undefined ? Number(row.toner_preto) : -1
+      const snmp = (row.status_snmp as 'online' | 'offline' | 'warning') || 'online'
+      return {
+        id: row.id,
+        companyId: row.empresa_id,
+        companyName: row.empresas?.nome_fantasia || row.empresas?.razao_social || 'Cliente Rotta',
+        model: row.modelo,
+        brand: row.marca,
+        type: row.tipo || 'multifuncional',
+        printwayyStatus: snmp === 'offline' ? ('offline' as const) : ('online' as const),
+        serialNumber: row.numero_serie,
+        assetTag: row.patrimonio,
+        department: row.departamento || '—',
+        installationDate: row.data_instalacao || '—',
+        status: row.status as 'operacional' | 'alerta' | 'manutencao',
+        currentCounterMono: Number(row.contador_mono) || 0,
+        currentCounterColor: row.contador_color ? Number(row.contador_color) : undefined,
+        tonerBlack: tonerVal,
+        tonerCyan: row.toner_cyan !== null && row.toner_cyan !== undefined ? Number(row.toner_cyan) : undefined,
+        tonerMagenta: row.toner_magenta !== null && row.toner_magenta !== undefined ? Number(row.toner_magenta) : undefined,
+        tonerYellow: row.toner_yellow !== null && row.toner_yellow !== undefined ? Number(row.toner_yellow) : undefined,
+        hasSupplyReading: tonerVal >= 0,
+        drumLife:
+          row.vida_cilindro !== null && row.vida_cilindro !== undefined ? Number(row.vida_cilindro) : -1,
+        ipAddress: row.ip_rede || undefined,
+        macAddress: row.mac_address || undefined,
+        snmpStatus: snmp,
+        lastCommunication: row.ultima_comunicacao || undefined,
+        image: row.imagem || getEquipmentImage(row.modelo),
+      }
+    })
   } catch (err) {
     console.warn('Fallback para dados locais de equipamentos:', err)
     return getClientEquipments()

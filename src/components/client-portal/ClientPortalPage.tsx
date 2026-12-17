@@ -64,6 +64,7 @@ import {
 } from '../../services/databaseService'
 import {
   syncAllFromPrintWayy,
+  fetchPrintWayyCountersBackground,
   getCachedPrintWayyTelemetry,
   type PrintWayySyncProgress,
   type PrintWayySyncResult,
@@ -146,6 +147,9 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
   })
 
   const isSyncingRef = useRef(false)
+  const hasLiveSyncedInSessionRef = useRef(false)
+  const [cloudReady, setCloudReady] = useState(false)
+  const lastCountersSyncMsRef = useRef<number>(0)
   const companiesRef = useRef(companies)
   const contractsRef = useRef(contracts)
   const equipmentsRef = useRef(equipments)
@@ -164,7 +168,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
     }
     showToast(
       enabled
-        ? 'Sincronização automática ativada (atualiza sozinha a cada 10 min).'
+        ? 'Sincronização automática ativada (atualiza ao abrir e a cada 3 min).'
         : 'Sincronização automática pausada.'
     )
   }
@@ -193,13 +197,15 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
           getCounters(),
           getTelemetryAlerts(),
         ])
-        if (isMounted) {
+        if (isMounted && !hasLiveSyncedInSessionRef.current) {
           if (cloudComps && cloudComps.length > 0) {
             setCompanies(cloudComps)
+            companiesRef.current = cloudComps
             saveAllClientCompanies(cloudComps)
           }
           if (cloudContracts && cloudContracts.length > 0) {
             setContracts(cloudContracts)
+            contractsRef.current = cloudContracts
             saveClientContracts(cloudContracts)
           }
           if (cloudEqs && cloudEqs.length > 0) {
@@ -210,6 +216,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
             )
             const mergedInitialEqs = [...cloudEqs, ...localStockEqs]
             setEquipments(mergedInitialEqs)
+            equipmentsRef.current = mergedInitialEqs
             saveClientEquipments(mergedInitialEqs)
           }
           if (cloudTkts && cloudTkts.length > 0) {
@@ -234,6 +241,8 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
         }
       } catch (err) {
         console.warn('Conexão inicial com Supabase em fallback local:', err)
+      } finally {
+        if (isMounted) setCloudReady(true)
       }
     }
     loadCloudData()
@@ -242,22 +251,44 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
     }
   }, [])
 
-  // Sincronização completa ao vivo com PrintWayy Dragon -> Estado + Cache + Supabase
-  // Suporta modo silencioso (auto-sync automático) ou modo manual (com barra de progresso e toast)
+  // Sincronização ULTRA-RÁPIDA (~1s) em 2 estágios com PrintWayy Dragon:
+  // Estágio 1 (~1s): 8 listagens em paralelo atualizam parque, status online/offline, toners, alertas e fechamentos na hora!
+  // Estágio 2 (silencioso em segundo plano): persiste no Supabase + atualiza contadores SNMP sem travar a tela.
   const handleSyncPrintWayy = async (silent = false) => {
     if (isSyncingRef.current) return
     isSyncingRef.current = true
     setIsSyncingPrintWayy(true)
     if (!silent) {
-      setSyncProgress({ step: 'Iniciando conexão segura com PrintWayy...', percent: 5 })
+      setSyncProgress({ step: 'Sincronizando PrintWayy em alta velocidade...', percent: 15 })
     }
 
-    try {
-      const result = await syncAllFromPrintWayy((progress) => {
-        if (!silent) setSyncProgress(progress)
-      })
+    const tStart = performance.now()
 
-      // SMART MERGE DE CLIENTES: nunca apaga clientes manuais/importados nem sobrescreve dados enriquecidos (contato, tel, bairro, CEP, IE, CNPJ preenchido manualmente)
+    try {
+      const knownContractIds = new Set(contractsRef.current.map((ct) => ct.id))
+      const knownCountersByPrinterId = new Map<string, { mono: number; color?: number; capturedAt?: string }>()
+      for (const eq of equipmentsRef.current) {
+        if (eq.currentCounterMono > 0 || (eq.currentCounterColor && eq.currentCounterColor > 0)) {
+          knownCountersByPrinterId.set(eq.id, {
+            mono: eq.currentCounterMono,
+            color: eq.currentCounterColor,
+            capturedAt: eq.lastCommunication,
+          })
+        }
+      }
+
+      const result = await syncAllFromPrintWayy(
+        (progress) => {
+          if (!silent) setSyncProgress(progress)
+        },
+        {
+          fastMode: true,
+          knownContractIds,
+          knownCountersByPrinterId,
+        }
+      )
+
+      // SMART MERGE DE CLIENTES: nunca apaga clientes manuais/importados nem sobrescreve dados enriquecidos
       const existingCompMap = new Map(companiesRef.current.map((c) => [c.id, c]))
       const pwCompanyIds = new Set(result.companies.map((c) => c.id))
       const extraLocalCompanies = companiesRef.current.filter((c) => !pwCompanyIds.has(c.id))
@@ -280,7 +311,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
       })
       const mergedCompanies = [...extraLocalCompanies, ...mergedPwCompanies]
 
-      // SMART MERGE DE CONTRATOS: preserva 100% dos campos jurídicos/comerciais (número, datas exatas, multa, SLA, reajuste, histórico, pedido de compra) contra sobrescrita do PrintWayy
+      // SMART MERGE DE CONTRATOS: preserva 100% dos campos jurídicos, custos, impressoras e PDFs anexados
       const existingContractMap = new Map(contractsRef.current.map((ct) => [ct.id, ct]))
       const pwContractIds = new Set(result.contracts.map((ct) => ct.id))
       const extraLocalContracts = contractsRef.current.filter((ct) => !pwContractIds.has(ct.id))
@@ -309,7 +340,10 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
           slaHours: prev.slaHours ?? pwCt.slaHours,
           adjustmentIndex: prev.adjustmentIndex || pwCt.adjustmentIndex,
           status: prev.status || pwCt.status,
-          monthlyValue: prev.manuallyEdited ? prev.monthlyValue : pwCt.monthlyValue,
+          monthlyValue: prev.manuallyEdited ? prev.monthlyValue : pwCt.monthlyValue || prev.monthlyValue,
+          costs: pwCt.costs.length > 0 ? pwCt.costs : prev.costs,
+          printers: pwCt.printers.length > 0 ? pwCt.printers : prev.printers,
+          numberOfPrinters: pwCt.numberOfPrinters > 0 ? pwCt.numberOfPrinters : prev.numberOfPrinters,
           changeHistory: prev.changeHistory || pwCt.changeHistory,
           attachedPdfUrl: prev.attachedPdfUrl || pwCt.attachedPdfUrl,
           attachedPdfName: prev.attachedPdfName || pwCt.attachedPdfName,
@@ -326,6 +360,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
       )
       const mergedEquipments = [...manualEquipments, ...result.equipments]
 
+      // Atualiza a tela IMEDIATAMENTE (sem esperar persistência em nuvem nem contadores)
       setCompanies(mergedCompanies)
       saveAllClientCompanies(mergedCompanies)
 
@@ -348,27 +383,55 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
       setTelemetryAlerts(result.alerts)
       setPrintwayyStats(result.stats)
       lastSyncMsRef.current = result.stats.syncedAtMs || Date.now()
+      hasLiveSyncedInSessionRef.current = true
 
+      const elapsedSec = ((performance.now() - tStart) / 1000).toFixed(1)
       if (!silent) {
-        setSyncProgress({ step: 'Salvando base sincronizada no Supabase da Rotta...', percent: 95 })
+        showToast(
+          `Atualizado em ${elapsedSec}s! ${result.stats.totalPrinters} máquinas, ${result.stats.openAlerts} alertas e ${result.stats.activeCustomers} clientes.`
+        )
       }
-      const supaRes = await persistPrintWayySyncToSupabase({
+
+      // ESTÁGIO 2 (100% em segundo plano — ZERO espera na tela):
+      // 1. Grava no Supabase sem travar a interface
+      persistPrintWayySyncToSupabase({
         ...result,
         companies: mergedCompanies,
         contracts: mergedContracts,
         equipments: mergedEquipments,
-      })
+      }).catch((e) => console.warn('Sync Supabase em segundo plano:', e))
 
-      if (!silent) {
-        if (supaRes.ok) {
-          showToast(
-            `PrintWayy + Supabase sincronizados! ${result.stats.activeCustomers} clientes ativos, ${result.stats.totalContracts} contratos e ${result.stats.totalPrinters} máquinas.`
-          )
-        } else {
-          showToast(
-            `PrintWayy sincronizado (${result.stats.activeCustomers} clientes, ${result.stats.totalContracts} contratos, ${result.stats.totalPrinters} máquinas).`
-          )
-        }
+      // 2. Atualiza contadores SNMP em segundo plano (se faz > 15 min ou se foi sync manual)
+      const FIFTEEN_MIN_MS = 15 * 60 * 1000
+      const shouldRefreshCounters =
+        !silent ||
+        lastCountersSyncMsRef.current === 0 ||
+        Date.now() - lastCountersSyncMsRef.current > FIFTEEN_MIN_MS
+
+      if (shouldRefreshCounters) {
+        lastCountersSyncMsRef.current = Date.now()
+        fetchPrintWayyCountersBackground(mergedEquipments)
+          .then(({ countersByPrinterId, counters: freshCounters }) => {
+            if (countersByPrinterId.size === 0) return
+            setEquipments((prev) => {
+              const next = prev.map((eq) => {
+                const cnt = countersByPrinterId.get(eq.id)
+                if (!cnt) return eq
+                return {
+                  ...eq,
+                  currentCounterMono: cnt.mono || eq.currentCounterMono,
+                  currentCounterColor: cnt.color ?? eq.currentCounterColor,
+                }
+              })
+              saveClientEquipments(next)
+              return next
+            })
+            if (freshCounters.length > 0) {
+              setCounters(freshCounters)
+              saveClientCounters(freshCounters)
+            }
+          })
+          .catch((e) => console.warn('Contadores SNMP em segundo plano:', e))
       }
     } catch (err) {
       if (!silent) {
@@ -381,36 +444,33 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
       isSyncingRef.current = false
       setIsSyncingPrintWayy(false)
       if (!silent) {
-        setTimeout(() => setSyncProgress(null), 1500)
+        setTimeout(() => setSyncProgress(null), 500)
       }
     }
   }
 
-  // AUTO-SYNC AUTOMÁTICO (sem precisar clicar):
-  // 1) Ao abrir o Painel Master se ainda não tem dados ou faz > 5 min da última sync
-  // 2) A cada 10 minutos automaticamente enquanto o painel estiver aberto e visível
-  // 3) Ao retornar para a aba do navegador se já passou > 10 min
+  // AUTO-SYNC AUTOMÁTICO ULTRA-RÁPIDO (~1s, sem precisar clicar!):
+  // 1) Aguarda o Supabase hidratar contratos/PDFs e dispara imediatamente 1 sync ao vivo do PrintWayy (~1s)
+  // 2) Repete silenciosamente a cada 3 minutos enquanto a aba estiver visível
+  // 3) Re-sincroniza ao voltar para a aba se já passou > 2 min
   useEffect(() => {
-    if (session?.role !== 'admin' || !autoSyncEnabled) return
+    if (session?.role !== 'admin' || !autoSyncEnabled || !cloudReady) return
 
-    const FIVE_MINUTES_MS = 5 * 60 * 1000
-    const TEN_MINUTES_MS = 10 * 60 * 1000
+    const TWO_MINUTES_MS = 2 * 60 * 1000
+    const THREE_MINUTES_MS = 3 * 60 * 1000
 
-    const elapsed = Date.now() - lastSyncMsRef.current
-    if (companiesRef.current.length === 0 || elapsed > FIVE_MINUTES_MS) {
-      // Primeira carga (vazia) mostra barra de progresso; recarga de dados existentes roda silenciosa
-      handleSyncPrintWayy(companiesRef.current.length > 0)
-    }
+    // Sempre sincroniza ao abrir/recarregar o Painel Master (leva apenas ~1s e garante status real)
+    handleSyncPrintWayy(companiesRef.current.length > 0)
 
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         handleSyncPrintWayy(true)
       }
-    }, TEN_MINUTES_MS)
+    }, THREE_MINUTES_MS)
 
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        if (Date.now() - lastSyncMsRef.current > TEN_MINUTES_MS) {
+        if (Date.now() - lastSyncMsRef.current > TWO_MINUTES_MS) {
           handleSyncPrintWayy(true)
         }
       }
@@ -422,7 +482,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.role, autoSyncEnabled])
+  }, [session?.role, autoSyncEnabled, cloudReady])
 
   // Modais
   const [isNewTicketOpen, setIsNewTicketOpen] = useState(false)

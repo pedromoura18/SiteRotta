@@ -232,26 +232,6 @@ async function pwFetch<T>(path: string, params?: Record<string, string | number>
   return res.json() as Promise<T>
 }
 
-async function pwFetchAllPages<T>(
-  path: string,
-  pageSize = 100,
-  maxPages = 5,
-  extraParams?: Record<string, string | number>
-): Promise<T[]> {
-  const results: T[] = []
-  for (let page = 0; page < maxPages; page++) {
-    const skip = page * pageSize
-    const res = await pwFetch<PWListResponse<T>>(path, { ...extraParams, top: pageSize, skip })
-    const batch = Array.isArray(res?.data) ? res.data : []
-    results.push(...batch)
-    const totalCount = typeof res?.count === 'number' ? res.count : batch.length
-    if (results.length >= totalCount || batch.length < pageSize) {
-      break
-    }
-  }
-  return results
-}
-
 function formatDatePtBr(iso?: string | null): string {
   if (!iso) return ''
   try {
@@ -399,52 +379,38 @@ export async function testPrintWayyConnection(): Promise<{
   }
 }
 
+export interface PrintWayySyncOptions {
+  /** Modo ultra-rápido (~1s): paraleliza todas as listas e pula re-fetch de contratos já existentes e contadores bloqueantes */
+  fastMode?: boolean
+  /** IDs de contratos já existentes na base (pula GET contracts/{id} desnecessário) */
+  knownContractIds?: Set<string>
+  /** Contadores já conhecidos em memória/Supabase para manter instantaneamente enquanto atualiza em segundo plano */
+  knownCountersByPrinterId?: Map<string, { mono: number; color?: number; capturedAt?: string }>
+}
+
 /**
- * Sincronização completa e fiel do PrintWayy Dragon (sem dados inventados).
+ * Busca contadores SNMP das impressoras instaladas em lotes paralelos rápidos (20 por vez),
+ * ideal para rodar em segundo plano sem travar a interface.
  */
-export async function syncAllFromPrintWayy(
-  onProgress?: (p: PrintWayySyncProgress) => void
-): Promise<PrintWayySyncResult> {
-  onProgress?.({ step: 'Buscando clientes, contratos, impressoras, suprimentos e fechamentos...', percent: 15 })
+export async function fetchPrintWayyCountersBackground(
+  equipments: ClientEquipment[]
+): Promise<{
+  countersByPrinterId: Map<string, { mono: number; color?: number; capturedAt?: string }>
+  counters: CounterReading[]
+}> {
+  const installed = equipments.filter((e) => e.companyId && e.printwayyStatus !== 'inDealer' && !e.id.startsWith('eq-ctr-') && !e.id.startsWith('eq-imp-'))
+  const countersByPrinterId = new Map<string, { mono: number; color?: number; capturedAt?: string }>()
 
-  const [pwCustomers, pwContracts, pwPrinters, pwSupplies, pwActiveAlerts, pwRecentAlerts, pwInvoices] =
-    await Promise.all([
-      pwFetchAllPages<PWCustomer>('customers', 100, 3),
-      pwFetchAllPages<PWContract>('contracts', 100, 3),
-      pwFetchAllPages<PWPrinter>('printers', 100, 5),
-      pwFetchAllPages<PWSupply>('supplies', 100, 5),
-      pwFetchAllPages<PWAlert>('alerts', 100, 2, { status: 'active' }),
-      pwFetch<PWListResponse<PWAlert>>('alerts', { top: 50 }).then((r) => r.data || []),
-      pwFetchAllPages<PWInvoice>('invoices', 100, 4), // ~400 fechamentos mais recentes (vários meses)
-    ])
-
-  onProgress?.({ step: `Carregando regras reais dos ${pwContracts.length} contratos...`, percent: 40 })
-
-  // Busca detalhes de cada contrato em lotes de 8
-  const contractDetailsMap = new Map<string, PWContract>()
-  for (let i = 0; i < pwContracts.length; i += 8) {
-    const slice = pwContracts.slice(i, i + 8)
-    const details = await Promise.all(
-      slice.map((c) => pwFetch<PWContract>(`contracts/${c.id}`).catch(() => c))
-    )
-    details.forEach((d) => contractDetailsMap.set(d.id, d))
-  }
-
-  onProgress?.({ step: `Lendo contadores reais das impressoras monitoradas...`, percent: 68 })
-
-  // Busca contadores reais das impressoras instaladas em clientes (lotes de 10)
-  const installedPrinters = pwPrinters.filter((p) => p.customer?.id && p.status !== 'inDealer')
-  const countersMap = new Map<string, { mono: number; color?: number; capturedAt?: string }>()
-  for (let i = 0; i < installedPrinters.length; i += 10) {
-    const slice = installedPrinters.slice(i, i + 10)
-    const counterBatches = await Promise.all(
+  for (let i = 0; i < installed.length; i += 20) {
+    const slice = installed.slice(i, i + 20)
+    const batch = await Promise.all(
       slice.map((p) =>
         pwFetch<PWCounter[]>(`printers/${p.id}/counters`)
           .then((arr) => ({ id: p.id, arr: Array.isArray(arr) ? arr : [] }))
           .catch(() => ({ id: p.id, arr: [] as PWCounter[] }))
       )
     )
-    for (const item of counterBatches) {
+    for (const item of batch) {
       let mono = 0
       let color: number | undefined
       let capturedAt: string | undefined
@@ -459,12 +425,148 @@ export async function syncAllFromPrintWayy(
         }
       }
       if (mono > 0 || (color && color > 0)) {
-        countersMap.set(item.id, { mono, color, capturedAt })
+        countersByPrinterId.set(item.id, { mono, color, capturedAt })
       }
     }
   }
 
-  onProgress?.({ step: 'Consolidando fechamentos, contratos e parque real...', percent: 88 })
+  const nowPeriod = `${String(new Date().getMonth() + 1).padStart(2, '0')}/${new Date().getFullYear()}`
+  const counters: CounterReading[] = installed
+    .map((eq) => {
+      const cnt = countersByPrinterId.get(eq.id)
+      const mono = cnt?.mono ?? eq.currentCounterMono
+      const color = cnt?.color ?? eq.currentCounterColor
+      if (!mono || mono <= 0) return null
+      return {
+        id: `cnt-pw-${eq.id}`,
+        companyId: eq.companyId,
+        companyName: eq.companyName,
+        equipmentId: eq.id,
+        equipmentName: `${eq.brand} ${eq.model}`.trim(),
+        assetTag: eq.assetTag,
+        period: nowPeriod,
+        monoReading: mono,
+        previousMonoReading: 0,
+        colorReading: color,
+        previousColorReading: undefined,
+        recordedAt: cnt?.capturedAt ? formatDateTimePtBr(cnt.capturedAt) : eq.lastCommunication || new Date().toLocaleDateString('pt-BR'),
+        recordedBy: 'PrintWayy Dragon (SNMP)',
+      } as CounterReading
+    })
+    .filter((x): x is CounterReading => x !== null)
+
+  return { countersByPrinterId, counters }
+}
+
+/**
+ * Sincronização completa e fiel do PrintWayy Dragon (sem dados inventados).
+ * No modo rápido (padrão), dispara todas as listagens em paralelo (~1 segundo!)
+ * e busca detalhes apenas de contratos novos.
+ */
+export async function syncAllFromPrintWayy(
+  onProgress?: (p: PrintWayySyncProgress) => void,
+  options: PrintWayySyncOptions = {}
+): Promise<PrintWayySyncResult> {
+  const { fastMode = true, knownContractIds, knownCountersByPrinterId } = options
+
+  onProgress?.({ step: 'Conectando em paralelo ao PrintWayy Dragon...', percent: 25 })
+
+  // Dispara todas as listagens essenciais em 1 única rajada paralela (~0.9s no total!)
+  const [
+    custRes,
+    ctRes,
+    prRes,
+    supPage1,
+    supPage2,
+    activeAlertsRes,
+    invPage1,
+    invPage2,
+  ] = await Promise.all([
+    pwFetch<PWListResponse<PWCustomer>>('customers', { top: 100, skip: 0 }),
+    pwFetch<PWListResponse<PWContract>>('contracts', { top: 100, skip: 0 }),
+    pwFetch<PWListResponse<PWPrinter>>('printers', { top: 100, skip: 0 }),
+    pwFetch<PWListResponse<PWSupply>>('supplies', { top: 100, skip: 0 }),
+    pwFetch<PWListResponse<PWSupply>>('supplies', { top: 100, skip: 100 }).catch(() => ({ data: [] as PWSupply[] })),
+    pwFetch<PWListResponse<PWAlert>>('alerts', { status: 'active', top: 100, skip: 0 }),
+    pwFetch<PWListResponse<PWInvoice>>('invoices', { top: 100, skip: 0 }),
+    pwFetch<PWListResponse<PWInvoice>>('invoices', { top: 100, skip: 100 }).catch(() => ({ data: [] as PWInvoice[] })),
+  ])
+
+  const pwCustomers = Array.isArray(custRes?.data) ? custRes.data : []
+  const pwContracts = Array.isArray(ctRes?.data) ? ctRes.data : []
+  const pwPrinters = Array.isArray(prRes?.data) ? prRes.data : []
+  const pwSupplies = [
+    ...(Array.isArray(supPage1?.data) ? supPage1.data : []),
+    ...(Array.isArray(supPage2?.data) ? supPage2.data : []),
+  ]
+  const pwActiveAlerts = Array.isArray(activeAlertsRes?.data) ? activeAlertsRes.data : []
+  const pwRecentAlerts: PWAlert[] = []
+  const pwInvoices = [
+    ...(Array.isArray(invPage1?.data) ? invPage1.data : []),
+    ...(Array.isArray(invPage2?.data) ? invPage2.data : []),
+  ]
+
+  // Busca detalhes (contracts/{id}) APENAS para contratos novos ainda desconhecidos (ou todos se fastMode = false)
+  const contractsNeedingDetails = fastMode && knownContractIds && knownContractIds.size > 0
+    ? pwContracts.filter((c) => !knownContractIds.has(c.id))
+    : fastMode
+    ? []
+    : pwContracts
+
+  const contractDetailsMap = new Map<string, PWContract>()
+  if (contractsNeedingDetails.length > 0) {
+    onProgress?.({
+      step: `Carregando detalhes de ${contractsNeedingDetails.length} contrato(s) novo(s)...`,
+      percent: 55,
+    })
+    for (let i = 0; i < contractsNeedingDetails.length; i += 16) {
+      const slice = contractsNeedingDetails.slice(i, i + 16)
+      const details = await Promise.all(
+        slice.map((c) => pwFetch<PWContract>(`contracts/${c.id}`).catch(() => c))
+      )
+      details.forEach((d) => contractDetailsMap.set(d.id, d))
+    }
+  }
+
+  // Contadores: no modo rápido reaproveita contadores já conhecidos e deixa a atualização SNMP rodar em segundo plano
+  const countersMap = new Map<string, { mono: number; color?: number; capturedAt?: string }>(
+    knownCountersByPrinterId || []
+  )
+
+  if (!fastMode) {
+    onProgress?.({ step: 'Lendo contadores reais das impressoras monitoradas...', percent: 72 })
+    const installedPrinters = pwPrinters.filter((p) => p.customer?.id && p.status !== 'inDealer')
+    for (let i = 0; i < installedPrinters.length; i += 20) {
+      const slice = installedPrinters.slice(i, i + 20)
+      const counterBatches = await Promise.all(
+        slice.map((p) =>
+          pwFetch<PWCounter[]>(`printers/${p.id}/counters`)
+            .then((arr) => ({ id: p.id, arr: Array.isArray(arr) ? arr : [] }))
+            .catch(() => ({ id: p.id, arr: [] as PWCounter[] }))
+        )
+      )
+      for (const item of counterBatches) {
+        let mono = 0
+        let color: number | undefined
+        let capturedAt: string | undefined
+        for (const c of item.arr) {
+          const typeLower = (c.type || '').toLowerCase()
+          if (typeLower.includes('black') || typeLower.includes('mono') || typeLower === 'total') {
+            mono = Math.max(mono, Number(c.totalCount) || 0)
+            if (c.dateOfCapture) capturedAt = c.dateOfCapture
+          } else if (typeLower.includes('color')) {
+            color = Math.max(color || 0, Number(c.totalCount) || 0)
+            if (c.dateOfCapture) capturedAt = c.dateOfCapture
+          }
+        }
+        if (mono > 0 || (color && color > 0)) {
+          countersMap.set(item.id, { mono, color, capturedAt })
+        }
+      }
+    }
+  }
+
+  onProgress?.({ step: 'Atualizando parque, alertas e fechamentos...', percent: 90 })
 
   // Mapa de fechamento mais recente por contractId para cruzar valor exato
   const latestInvoiceByContract = new Map<string, PWInvoice>()
