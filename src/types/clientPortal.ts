@@ -157,6 +157,35 @@ export interface TelemetryAlert {
   endDate?: string
 }
 
+export type InventoryCategory = 'toner' | 'cilindro' | 'peca' | 'tinta' | 'acessorio'
+
+export interface InventoryItem {
+  id: string
+  sku: string
+  name: string
+  category: InventoryCategory
+  compatibleModels: string
+  quantity: number
+  minQuantity: number
+  unitCost: number
+  location?: string
+  supplier?: string
+  updatedAt?: string
+}
+
+export interface InventoryMovement {
+  id: string
+  itemId: string
+  itemName: string
+  type: 'entrada' | 'saida'
+  quantity: number
+  reason: string
+  companyId?: string
+  companyName?: string
+  createdAt: string
+  author?: string
+}
+
 export type TicketCategory =
   | 'defeito'
   | 'qualidade'

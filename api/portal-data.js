@@ -605,6 +605,80 @@ export default async function handler(req, res) {
       })
     }
 
+    // ── 7. ESTOQUE DE TONERS, PEÇAS E MOVIMENTAÇÕES (ADMIN ONLY) ──
+    if (action === 'get_inventory') {
+      if (!requireAdmin()) return
+      const [itemsRes, movsRes] = await Promise.all([
+        supaFetch(env, 'estoque_itens?select=*&order=nome.asc'),
+        supaFetch(env, 'estoque_movimentacoes?select=*&order=created_at.desc&limit=150'),
+      ])
+      if (!itemsRes.ok) {
+        return sendJson(res, 200, {
+          ok: false,
+          tableMissing: itemsRes.status === 404,
+          items: [],
+          movements: [],
+        })
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        items: Array.isArray(itemsRes.data) ? itemsRes.data : [],
+        movements: Array.isArray(movsRes.data) ? movsRes.data : [],
+      })
+    }
+
+    if (action === 'save_inventory_item') {
+      if (!requireAdmin()) return
+      const record = body.record && typeof body.record === 'object' ? body.record : null
+      if (!record || !record.id || !record.nome) {
+        return sendJson(res, 400, { ok: false, error: 'Item de estoque inválido.' })
+      }
+      const r = await supaFetch(env, 'estoque_itens?on_conflict=id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: record,
+      })
+      return sendJson(res, r.ok ? 200 : 500, {
+        ok: r.ok,
+        error: r.ok ? undefined : r.data?.message || 'Erro ao salvar item de estoque.',
+      })
+    }
+
+    if (action === 'delete_inventory_item') {
+      if (!requireAdmin()) return
+      const itemId = String(body.itemId || '').trim()
+      if (!itemId) return sendJson(res, 400, { ok: false, error: 'itemId obrigatório.' })
+      const r = await supaFetch(env, `estoque_itens?id=eq.${encodeURIComponent(itemId)}`, {
+        method: 'DELETE',
+      })
+      return sendJson(res, r.ok ? 200 : 500, { ok: r.ok })
+    }
+
+    if (action === 'record_inventory_movement') {
+      if (!requireAdmin()) return
+      const itemRecord = body.itemRecord && typeof body.itemRecord === 'object' ? body.itemRecord : null
+      const movementRecord =
+        body.movementRecord && typeof body.movementRecord === 'object' ? body.movementRecord : null
+      if (!itemRecord || !movementRecord) {
+        return sendJson(res, 400, { ok: false, error: 'Dados de movimentação inválidos.' })
+      }
+      const [itemRes, movRes] = await Promise.all([
+        supaFetch(env, 'estoque_itens?on_conflict=id', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: itemRecord,
+        }),
+        supaFetch(env, 'estoque_movimentacoes?on_conflict=id', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: movementRecord,
+        }),
+      ])
+      return sendJson(res, itemRes.ok && movRes.ok ? 200 : 500, {
+        ok: Boolean(itemRes.ok && movRes.ok),
+      })
+    }
+
     return sendJson(res, 400, { ok: false, error: `Ação desconhecida: ${action}` })
   } catch (err) {
     return sendJson(res, 500, {

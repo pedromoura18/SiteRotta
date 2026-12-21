@@ -37,6 +37,7 @@ import {
   FileSpreadsheet,
   Sparkles,
   DollarSign,
+  Calculator,
 } from 'lucide-react'
 import type {
   ClientCompany,
@@ -55,6 +56,9 @@ import { AdminCustomerDetailModal } from './AdminCustomerDetailModal'
 import { AdminInvoice2aViaModal } from './AdminInvoice2aViaModal'
 import { MonthlyRevenueChart, FleetHealthDonut, TopClientsRevenue } from './admin/AdminCharts'
 import { FleetLiveGrid } from './admin/FleetLiveGrid'
+import { MonthlyClosingModule } from './admin/MonthlyClosingModule'
+import { InventoryModule } from './admin/InventoryModule'
+import { PricingCalculatorModule } from './admin/PricingCalculatorModule'
 import { AdminCommandPalette } from './admin/AdminCommandPalette'
 import {
   PrinterDetailDrawer,
@@ -84,10 +88,12 @@ type AdminSection =
   | 'clientes'
   | 'contratos'
   | 'fechamentos'
+  | 'precificador'
   | 'impressoras'
   | 'leituras'
   | 'chamados'
   | 'suprimentos'
+  | 'estoque'
   | 'alertas'
   | 'telemetria'
 
@@ -230,6 +236,8 @@ export function AdminDashboard({
   const [openContractMenuId, setOpenContractMenuId] = useState<string | null>(null)
 
   const [counterSearch, setCounterSearch] = useState('')
+  const [counterStatusFilter, setCounterStatusFilter] = useState<'todos' | 'capturadas' | 'pendentes'>('todos')
+  const [closingTarget, setClosingTarget] = useState<{ year?: number; month?: number }>({})
   const [alertStatusFilter, setAlertStatusFilter] = useState<'open' | 'all' | 'closed'>('open')
   const [ticketSearch, setTicketSearch] = useState('')
   const [ticketStatusFilter, setTicketStatusFilter] = useState<'todos' | TicketStatus>('todos')
@@ -247,18 +255,7 @@ export function AdminDashboard({
     }
   }, [openContractMenuId])
 
-  // Fechamentos (Ano + Mês)
-  const availableYears = useMemo(() => {
-    const years = new Set<number>()
-    invoices.forEach((inv) => {
-      if (inv.monthKey && /^\d{4}-\d{2}$/.test(inv.monthKey)) {
-        years.add(Number(inv.monthKey.slice(0, 4)))
-      }
-    })
-    if (years.size === 0) years.add(new Date().getFullYear())
-    return Array.from(years).sort((a, b) => b - a)
-  }, [invoices])
-
+  // Meses disponíveis para métricas da Visão Geral
   const sortedMonthKeys = useMemo(() => {
     const set = new Set<string>()
     invoices.forEach((i) => {
@@ -276,17 +273,6 @@ export function AdminDashboard({
     const idx = sortedMonthKeys.indexOf(defaultMonthKey)
     return idx > 0 ? sortedMonthKeys[idx - 1] : null
   }, [sortedMonthKeys, defaultMonthKey])
-
-  const [closingYear, setClosingYear] = useState<number>(() => Number(defaultMonthKey.slice(0, 4)))
-  const [closingMonth, setClosingMonth] = useState<number>(() => Number(defaultMonthKey.slice(5, 7)))
-  const [closingSearch, setClosingSearch] = useState('')
-
-  useEffect(() => {
-    if (defaultMonthKey && /^\d{4}-\d{2}$/.test(defaultMonthKey)) {
-      setClosingYear(Number(defaultMonthKey.slice(0, 4)))
-      setClosingMonth(Number(defaultMonthKey.slice(5, 7)))
-    }
-  }, [defaultMonthKey])
 
   // Drawers & Modais
   const [selectedCompanyForDetail, setSelectedCompanyForDetail] = useState<ClientCompany | null>(null)
@@ -375,39 +361,6 @@ export function AdminDashboard({
     [equipments]
   )
 
-  const selectedMonthKey = `${closingYear}-${String(closingMonth).padStart(2, '0')}`
-  const monthInvoices = useMemo(
-    () => invoices.filter((inv) => inv.monthKey === selectedMonthKey),
-    [invoices, selectedMonthKey]
-  )
-  const filteredMonthInvoices = useMemo(() => {
-    if (!closingSearch.trim()) return monthInvoices
-    const q = closingSearch.toLowerCase().trim()
-    return monthInvoices.filter(
-      (i) =>
-        (i.companyName || '').toLowerCase().includes(q) ||
-        (i.contractName || '').toLowerCase().includes(q) ||
-        i.invoiceNumber.toLowerCase().includes(q)
-    )
-  }, [monthInvoices, closingSearch])
-
-  const selectedMonthTotal = useMemo(
-    () => Math.round(monthInvoices.reduce((sum, i) => sum + (Number(i.value) || 0), 0) * 100) / 100,
-    [monthInvoices]
-  )
-  const selectedMonthPagesMono = useMemo(
-    () => monthInvoices.reduce((sum, i) => sum + (Number(i.pagesMono) || 0), 0),
-    [monthInvoices]
-  )
-  const selectedMonthPagesColor = useMemo(
-    () => monthInvoices.reduce((sum, i) => sum + (Number(i.pagesColor) || 0), 0),
-    [monthInvoices]
-  )
-  const selectedMonthProcessing = useMemo(
-    () => monthInvoices.filter((i) => i.rawStatus === 'processing' || i.status === 'aberto').length,
-    [monthInvoices]
-  )
-
   const currentMonthInvoices = useMemo(
     () => invoices.filter((inv) => inv.monthKey === defaultMonthKey),
     [invoices, defaultMonthKey]
@@ -446,18 +399,6 @@ export function AdminDashboard({
       .filter((x): x is { ct: ClientContract; daysLeft: number } => x.daysLeft !== null && x.daysLeft >= 0 && x.daysLeft <= 90)
       .sort((a, b) => a.daysLeft - b.daysLeft)
   }, [contracts])
-
-  const pendingByMonthIndex = useMemo(() => {
-    const map: Record<number, number> = {}
-    invoices.forEach((inv) => {
-      if (!inv.monthKey || !inv.monthKey.startsWith(`${closingYear}-`)) return
-      if (inv.rawStatus === 'processing' || inv.status === 'aberto') {
-        const m = Number(inv.monthKey.slice(5, 7))
-        map[m] = (map[m] || 0) + 1
-      }
-    })
-    return map
-  }, [invoices, closingYear])
 
   // Contratos filtrados no Gerenciador
   const companyMap = useMemo(() => new Map(companies.map((c) => [c.id, c])), [companies])
@@ -602,34 +543,6 @@ export function AdminDashboard({
     onShowToast(toastMsg)
   }
 
-  // ── Exportar CSV Real do Fechamento ──
-  const handleExportClosingCSV = () => {
-    if (filteredMonthInvoices.length === 0) {
-      onShowToast('Não há fechamentos neste mês para exportar.')
-      return
-    }
-    const header = ['Situacao', 'Periodo', 'Cliente', 'Contrato', 'Paginas_PB', 'Paginas_Cor', 'Impressoras', 'Valor_BRL']
-    const rows = filteredMonthInvoices.map((inv) => [
-      inv.rawStatus === 'processing' ? 'Em processamento' : inv.status === 'pago' ? 'Fechado' : inv.rawStatus || 'Aberto',
-      inv.periodRange || inv.period,
-      `"${(inv.companyName || '').replace(/"/g, '""')}"`,
-      `"${(inv.contractName || '').replace(/"/g, '""')}"`,
-      inv.pagesMono ?? 0,
-      inv.pagesColor ?? 0,
-      inv.printersCount ?? 0,
-      inv.value.toFixed(2).replace('.', ','),
-    ])
-    const csv = '\uFEFF' + [header.join(';'), ...rows.map((r) => r.join(';'))].join('\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `fechamento-rotta-${selectedMonthKey}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
-    onShowToast(`Planilha fechamento-rotta-${selectedMonthKey}.csv exportada!`)
-  }
-
   // ── Lançar Leitura Manual ──
   const handleSaveManualReading = (e: React.FormEvent) => {
     e.preventDefault()
@@ -768,6 +681,11 @@ export function AdminDashboard({
           badge: currentMonthInvoices.length || undefined,
           badgeTone: 'amber',
         },
+        {
+          id: 'precificador',
+          label: 'Precificador',
+          icon: Calculator,
+        },
       ],
     },
     {
@@ -788,6 +706,13 @@ export function AdminDashboard({
           icon: Package,
           badge: criticalTonerPrinters.length + pendingSupplies.length || undefined,
           badgeTone: 'amber',
+        },
+        {
+          id: 'estoque',
+          label: 'Estoque',
+          icon: Box,
+          badge: printersInDealer || undefined,
+          badgeTone: 'neutral',
         },
         {
           id: 'alertas',
@@ -970,10 +895,12 @@ export function AdminDashboard({
                 {section === 'clientes' && 'Clientes'}
                 {section === 'contratos' && 'Gerenciador de Contratos'}
                 {section === 'fechamentos' && 'Fechamento Mensal'}
+                {section === 'precificador' && 'Precifica Rotta • Calculadora'}
                 {section === 'impressoras' && 'Parque de Máquinas'}
                 {section === 'leituras' && 'Leituras & Contadores'}
                 {section === 'chamados' && 'Ordens de Serviço (OS)'}
                 {section === 'suprimentos' && 'Suprimentos & Toners'}
+                {section === 'estoque' && 'Estoque de Toners, Peças & Máquinas'}
                 {section === 'alertas' && 'Alertas PrintWayy'}
                 {section === 'telemetria' && 'Integrações & Nuvem'}
               </span>
@@ -1377,8 +1304,7 @@ export function AdminDashboard({
                 <MonthlyRevenueChart
                   invoices={invoices}
                   onSelectMonth={(year, month) => {
-                    setClosingYear(year)
-                    setClosingMonth(month)
+                    setClosingTarget({ year, month })
                     navigateTo('fechamentos')
                   }}
                 />
@@ -1836,171 +1762,34 @@ export function AdminDashboard({
           )}
 
           {/* ════════════════════════════════════════════════════════════════ */}
-          {/* 4. FECHAMENTO MENSAL                                             */}
+          {/* 4. FECHAMENTO MENSAL (COM APURAÇÃO REAL DE FRANQUIA & EXCEDENTE) */}
           {/* ════════════════════════════════════════════════════════════════ */}
           {section === 'fechamentos' && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-5 relative overflow-hidden">
-                  <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#3568FD] to-[#2CE3FD]" />
-                  <span className="text-[11px] font-bold uppercase text-slate-400">Total ({selectedMonthKey})</span>
-                  <div className="text-2xl font-black font-mono text-[#160D33] mt-1">
-                    {formatBRL(selectedMonthTotal)}
-                  </div>
-                </div>
-                <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-5 relative overflow-hidden">
-                  <div className="absolute top-0 left-0 right-0 h-1 bg-[#25174E]" />
-                  <span className="text-[11px] font-bold uppercase text-slate-400">Contratos</span>
-                  <div className="text-2xl font-black font-mono text-[#160D33] mt-1">{monthInvoices.length}</div>
-                </div>
-                <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-5 relative overflow-hidden">
-                  <div className="absolute top-0 left-0 right-0 h-1 bg-amber-400" />
-                  <span className="text-[11px] font-bold uppercase text-slate-400">Em Processamento</span>
-                  <div className="text-2xl font-black font-mono text-amber-600 mt-1">{selectedMonthProcessing}</div>
-                </div>
-                <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-5 relative overflow-hidden">
-                  <div className="absolute top-0 left-0 right-0 h-1 bg-emerald-500" />
-                  <span className="text-[11px] font-bold uppercase text-slate-400">Páginas (P&B + Cor)</span>
-                  <div className="text-2xl font-black font-mono text-emerald-700 mt-1">
-                    {(selectedMonthPagesMono + selectedMonthPagesColor).toLocaleString('pt-BR')}
-                  </div>
-                </div>
-              </div>
+            <MonthlyClosingModule
+              companies={companies}
+              contracts={contracts}
+              equipments={equipments}
+              counters={counters}
+              invoices={invoices}
+              initialYear={closingTarget.year}
+              initialMonth={closingTarget.month}
+              onUpdateInvoices={onUpdateInvoices}
+              onUpdateCounters={onUpdateCounters}
+              onUpdateEquipments={onUpdateEquipments}
+              onOpenInvoice2aVia={(inv) => setViewingInvoice2aVia(inv)}
+              onShowToast={onShowToast}
+            />
+          )}
 
-              <div className="rounded-3xl bg-white p-4 border border-slate-200/80 shadow-card">
-                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <select
-                      value={closingYear}
-                      onChange={(e) => setClosingYear(Number(e.target.value))}
-                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-extrabold text-[#160D33]"
-                    >
-                      {availableYears.map((y) => (
-                        <option key={y} value={y}>
-                          {y}
-                        </option>
-                      ))}
-                    </select>
-
-                    <div className="flex items-center gap-1 flex-wrap">
-                      {MONTHS_SHORT.map((mLabel, idx) => {
-                        const mNum = idx + 1
-                        const isActive = closingMonth === mNum
-                        const pend = pendingByMonthIndex[mNum] || 0
-                        return (
-                          <button
-                            key={mLabel}
-                            type="button"
-                            onClick={() => setClosingMonth(mNum)}
-                            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                              isActive
-                                ? 'bg-gradient-to-r from-[#25174E] to-[#3568FD] text-white shadow-xs'
-                                : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
-                            }`}
-                          >
-                            {mLabel}
-                            {pend > 0 && (
-                              <span
-                                className={`ml-1 px-1 rounded text-[10px] font-black ${
-                                  isActive ? 'bg-white/25 text-white' : 'bg-amber-200 text-amber-950'
-                                }`}
-                              >
-                                {pend}
-                              </span>
-                            )}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <div className="relative flex-1 sm:w-56">
-                      <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                      <input
-                        type="text"
-                        value={closingSearch}
-                        onChange={(e) => setClosingSearch(e.target.value)}
-                        placeholder="Filtrar cliente ou contrato..."
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:bg-white focus:outline-none"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleExportClosingCSV}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0 cursor-pointer"
-                    >
-                      <Download size={13} /> CSV
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
-                      <tr>
-                        <th className="py-3.5 px-4">Situação</th>
-                        <th className="py-3.5 px-4">Período</th>
-                        <th className="py-3.5 px-4">Cliente</th>
-                        <th className="py-3.5 px-4">Contrato</th>
-                        <th className="py-3.5 px-4 text-right">Págs. P&B</th>
-                        <th className="py-3.5 px-4 text-right">Págs. Cor</th>
-                        <th className="py-3.5 px-4 text-center">Máq.</th>
-                        <th className="py-3.5 px-4 text-right">Valor</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredMonthInvoices.length === 0 ? (
-                        <tr>
-                          <td colSpan={8} className="py-12 text-center text-slate-400">
-                            Nenhum fechamento encontrado para {selectedMonthKey}.
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredMonthInvoices.map((inv) => (
-                          <tr key={inv.id} className="hover:bg-indigo-50/25 transition-colors">
-                            <td className="py-3 px-4">
-                              <span
-                                className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                                  inv.rawStatus === 'processing'
-                                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                    : inv.status === 'pago'
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : 'bg-slate-100 text-slate-700'
-                                }`}
-                              >
-                                {inv.rawStatus === 'processing'
-                                  ? 'Em processamento'
-                                  : inv.status === 'pago'
-                                  ? 'Fechado'
-                                  : inv.rawStatus || 'Aberto'}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 font-mono text-slate-600">{inv.periodRange || inv.period}</td>
-                            <td className="py-3 px-4 font-extrabold text-[#160D33]">{inv.companyName}</td>
-                            <td className="py-3 px-4 font-semibold text-[#3568FD]">{inv.contractName || '—'}</td>
-                            <td className="py-3 px-4 text-right font-mono text-slate-600">
-                              {(inv.pagesMono ?? 0).toLocaleString('pt-BR')}
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono text-slate-600">
-                              {(inv.pagesColor ?? 0).toLocaleString('pt-BR')}
-                            </td>
-                            <td className="py-3 px-4 text-center font-mono font-bold text-slate-800">
-                              {inv.printersCount ?? '—'}
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono font-black text-[#160D33]">
-                              {formatBRL(inv.value)}
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {/* 4B. PRECIFICADOR DE CONTRATOS (PRECIFICA ROTTA)                  */}
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {section === 'precificador' && (
+            <PricingCalculatorModule
+              equipments={equipments}
+              onStartContract={() => setIsWizardContractOpen(true)}
+              onShowToast={onShowToast}
+            />
           )}
 
           {/* ════════════════════════════════════════════════════════════════ */}
@@ -2177,89 +1966,167 @@ export function AdminDashboard({
           )}
 
           {/* ════════════════════════════════════════════════════════════════ */}
-          {/* 6. LEITURAS & CONTADORES                                         */}
+          {/* 6. LEITURAS & CONTADORES (STATUS DE CAPTURA + LANÇAMENTO MANUAL) */}
           {/* ════════════════════════════════════════════════════════════════ */}
-          {section === 'leituras' && (
-            <div className="space-y-4">
-              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="relative w-full sm:w-80">
-                  <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    value={counterSearch}
-                    onChange={(e) => setCounterSearch(e.target.value)}
-                    placeholder="Buscar cliente, modelo ou série..."
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#3568FD] focus:outline-none"
-                  />
-                </div>
-                <span className="text-xs font-semibold text-slate-500">
-                  {equipments.filter((e) => e.companyId && e.currentCounterMono > 0).length} máquinas com leitura SNMP ativa
-                </span>
-              </div>
+          {section === 'leituras' && (() => {
+            const customerEqs = equipments.filter((e) => Boolean(e.companyId))
+            const capturedEqs = customerEqs.filter(
+              (e) => e.currentCounterMono > 0 && e.printwayyStatus !== 'offline' && e.snmpStatus !== 'offline'
+            )
+            const pendingEqs = customerEqs.filter(
+              (e) => e.currentCounterMono <= 0 || e.printwayyStatus === 'offline' || e.snmpStatus === 'offline'
+            )
+            const visibleEqs = customerEqs
+              .filter((e) => {
+                if (counterStatusFilter === 'capturadas') {
+                  return e.currentCounterMono > 0 && e.printwayyStatus !== 'offline' && e.snmpStatus !== 'offline'
+                }
+                if (counterStatusFilter === 'pendentes') {
+                  return e.currentCounterMono <= 0 || e.printwayyStatus === 'offline' || e.snmpStatus === 'offline'
+                }
+                return true
+              })
+              .filter((e) => {
+                if (!counterSearch.trim()) return true
+                const q = counterSearch.toLowerCase().trim()
+                return (
+                  (e.companyName || '').toLowerCase().includes(q) ||
+                  e.model.toLowerCase().includes(q) ||
+                  e.serialNumber.toLowerCase().includes(q)
+                )
+              })
 
-              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
-                      <tr>
-                        <th className="py-3.5 px-4">Cliente</th>
-                        <th className="py-3.5 px-4">Equipamento</th>
-                        <th className="py-3.5 px-4">Série</th>
-                        <th className="py-3.5 px-4 text-right">Contador P&B</th>
-                        <th className="py-3.5 px-4 text-right">Contador Cor</th>
-                        <th className="py-3.5 px-4">Última Captura</th>
-                        <th className="py-3.5 px-4 text-right">Ação</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {equipments
-                        .filter((e) => Boolean(e.companyId))
-                        .filter((e) => {
-                          if (!counterSearch.trim()) return true
-                          const q = counterSearch.toLowerCase().trim()
+            return (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setCounterStatusFilter('todos')}
+                    className={`text-left rounded-3xl bg-white p-5 border shadow-card transition-all cursor-pointer ${
+                      counterStatusFilter === 'todos' ? 'border-[#3568FD] ring-2 ring-[#3568FD]/15' : 'border-slate-200/80'
+                    }`}
+                  >
+                    <span className="text-[11px] font-bold uppercase text-slate-400">Parque em Clientes</span>
+                    <div className="text-2xl font-black font-mono text-[#160D33] mt-1">{customerEqs.length}</div>
+                    <span className="text-[11px] text-slate-500">Todas as máquinas alocadas</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCounterStatusFilter('capturadas')}
+                    className={`text-left rounded-3xl bg-white p-5 border shadow-card transition-all cursor-pointer ${
+                      counterStatusFilter === 'capturadas'
+                        ? 'border-emerald-500 ring-2 ring-emerald-500/15'
+                        : 'border-slate-200/80'
+                    }`}
+                  >
+                    <span className="text-[11px] font-bold uppercase text-emerald-600">Capturadas (PrintWayy Online)</span>
+                    <div className="text-2xl font-black font-mono text-emerald-700 mt-1">{capturedEqs.length}</div>
+                    <span className="text-[11px] text-slate-500">Contador atualizado via SNMP</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCounterStatusFilter('pendentes')}
+                    className={`text-left rounded-3xl bg-white p-5 border shadow-card transition-all cursor-pointer ${
+                      counterStatusFilter === 'pendentes'
+                        ? 'border-amber-500 ring-2 ring-amber-500/15'
+                        : 'border-slate-200/80'
+                    }`}
+                  >
+                    <span className="text-[11px] font-bold uppercase text-amber-600">Pendentes / Offline</span>
+                    <div className="text-2xl font-black font-mono text-amber-600 mt-1">{pendingEqs.length}</div>
+                    <span className="text-[11px] text-slate-500">Sem leitura automática ou offline</span>
+                  </button>
+                </div>
+
+                <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="relative w-full sm:w-80">
+                    <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={counterSearch}
+                      onChange={(e) => setCounterSearch(e.target.value)}
+                      placeholder="Buscar cliente, modelo ou série..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#3568FD] focus:outline-none"
+                    />
+                  </div>
+                  <span className="text-xs font-semibold text-slate-500">
+                    Exibindo <strong>{visibleEqs.length}</strong> equipamento(s)
+                  </span>
+                </div>
+
+                <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                        <tr>
+                          <th className="py-3.5 px-4">Situação</th>
+                          <th className="py-3.5 px-4">Cliente</th>
+                          <th className="py-3.5 px-4">Equipamento</th>
+                          <th className="py-3.5 px-4">Série</th>
+                          <th className="py-3.5 px-4 text-right">Contador P&B</th>
+                          <th className="py-3.5 px-4 text-right">Contador Cor</th>
+                          <th className="py-3.5 px-4">Última Captura</th>
+                          <th className="py-3.5 px-4 text-right">Ação</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {visibleEqs.map((eq) => {
+                          const isPending =
+                            eq.currentCounterMono <= 0 ||
+                            eq.printwayyStatus === 'offline' ||
+                            eq.snmpStatus === 'offline'
                           return (
-                            (e.companyName || '').toLowerCase().includes(q) ||
-                            e.model.toLowerCase().includes(q) ||
-                            e.serialNumber.toLowerCase().includes(q)
+                            <tr key={eq.id} className="hover:bg-indigo-50/25 transition-colors">
+                              <td className="py-3 px-4">
+                                <span
+                                  className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                    isPending
+                                      ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                      : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  }`}
+                                >
+                                  {isPending ? 'Pendente / Offline' : 'Capturada SNMP'}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 font-extrabold text-[#160D33]">{eq.companyName}</td>
+                              <td className="py-3 px-4 text-slate-700 font-semibold">
+                                {eq.brand} {eq.model}
+                              </td>
+                              <td className="py-3 px-4 font-mono text-slate-500">{eq.serialNumber}</td>
+                              <td className="py-3 px-4 text-right font-mono font-bold text-[#160D33]">
+                                {eq.currentCounterMono > 0 ? eq.currentCounterMono.toLocaleString('pt-BR') : '—'}
+                              </td>
+                              <td className="py-3 px-4 text-right font-mono text-slate-700">
+                                {eq.currentCounterColor ? eq.currentCounterColor.toLocaleString('pt-BR') : '—'}
+                              </td>
+                              <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
+                                {eq.lastCommunication || '—'}
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setManualReadingEq(eq)
+                                    setManualMonoVal(String(eq.currentCounterMono || ''))
+                                    setManualColorVal(eq.currentCounterColor ? String(eq.currentCounterColor) : '')
+                                  }}
+                                  className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#3568FD] text-[11px] font-bold cursor-pointer"
+                                >
+                                  Lançar manual
+                                </button>
+                              </td>
+                            </tr>
                           )
-                        })
-                        .map((eq) => (
-                          <tr key={eq.id} className="hover:bg-indigo-50/25 transition-colors">
-                            <td className="py-3 px-4 font-extrabold text-[#160D33]">{eq.companyName}</td>
-                            <td className="py-3 px-4 text-slate-700 font-semibold">
-                              {eq.brand} {eq.model}
-                            </td>
-                            <td className="py-3 px-4 font-mono text-slate-500">{eq.serialNumber}</td>
-                            <td className="py-3 px-4 text-right font-mono font-bold text-[#160D33]">
-                              {eq.currentCounterMono > 0 ? eq.currentCounterMono.toLocaleString('pt-BR') : '—'}
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono text-slate-700">
-                              {eq.currentCounterColor ? eq.currentCounterColor.toLocaleString('pt-BR') : '—'}
-                            </td>
-                            <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
-                              {eq.lastCommunication || '—'}
-                            </td>
-                            <td className="py-3 px-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setManualReadingEq(eq)
-                                  setManualMonoVal(String(eq.currentCounterMono || ''))
-                                  setManualColorVal(eq.currentCounterColor ? String(eq.currentCounterColor) : '')
-                                }}
-                                className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#3568FD] text-[11px] font-bold cursor-pointer"
-                              >
-                                Lançar manual
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )
+          })()}
 
           {/* ════════════════════════════════════════════════════════════════ */}
           {/* 7. ORDENS DE SERVIÇO (OS) / CHAMADOS                             */}
@@ -2561,6 +2428,18 @@ export function AdminDashboard({
                 )}
               </div>
             </div>
+          )}
+
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {/* 8B. ESTOQUE DE TONERS, PEÇAS & MÁQUINAS                          */}
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {section === 'estoque' && (
+            <InventoryModule
+              companies={companies}
+              equipments={equipments}
+              onOpenNewContract={() => setIsWizardContractOpen(true)}
+              onShowToast={onShowToast}
+            />
           )}
 
           {/* ════════════════════════════════════════════════════════════════ */}

@@ -10,6 +10,9 @@ import type {
   SupplyOrderStatus,
   TicketUpdate,
   TelemetryAlert,
+  InventoryItem,
+  InventoryMovement,
+  InventoryCategory,
 } from '../types/clientPortal'
 import {
   getPortalSession,
@@ -925,4 +928,156 @@ export async function persistPrintWayySyncToSupabase(payload: {
   ])
 
   return { ok: true }
+}
+
+// ─── ESTOQUE DE TONERS, PEÇAS & MOVIMENTAÇÕES (ADMIN ONLY + FALLBACK LOCAL) ───
+
+const INVENTORY_ITEMS_KEY = 'rotta_inventory_items_v1'
+const INVENTORY_MOVS_KEY = 'rotta_inventory_movs_v1'
+
+export function getLocalInventory(): { items: InventoryItem[]; movements: InventoryMovement[] } {
+  try {
+    const itemsRaw = localStorage.getItem(INVENTORY_ITEMS_KEY)
+    const movsRaw = localStorage.getItem(INVENTORY_MOVS_KEY)
+    return {
+      items: itemsRaw ? JSON.parse(itemsRaw) : [],
+      movements: movsRaw ? JSON.parse(movsRaw) : [],
+    }
+  } catch {
+    return { items: [], movements: [] }
+  }
+}
+
+export function saveLocalInventory(items: InventoryItem[], movements: InventoryMovement[]) {
+  try {
+    localStorage.setItem(INVENTORY_ITEMS_KEY, JSON.stringify(items))
+    localStorage.setItem(INVENTORY_MOVS_KEY, JSON.stringify(movements))
+  } catch {
+    // ignore
+  }
+}
+
+export async function getCloudInventory(): Promise<{
+  ok: boolean
+  tableMissing?: boolean
+  items: InventoryItem[]
+  movements: InventoryMovement[]
+}> {
+  const res = await callPortalDataApi<{
+    ok?: boolean
+    tableMissing?: boolean
+    items?: Record<string, any>[]
+    movements?: Record<string, any>[]
+  }>({ action: 'get_inventory' })
+
+  if (!res.ok || !res.data?.ok) {
+    const local = getLocalInventory()
+    return {
+      ok: false,
+      tableMissing: Boolean(res.data?.tableMissing),
+      items: local.items,
+      movements: local.movements,
+    }
+  }
+
+  const items: InventoryItem[] = (res.data.items || []).map((row) => ({
+    id: row.id,
+    sku: row.sku || '',
+    name: row.nome,
+    category: (row.categoria as InventoryCategory) || 'toner',
+    compatibleModels: row.modelos_compativeis || '',
+    quantity: Number(row.quantidade) || 0,
+    minQuantity: Number(row.quantidade_minima) || 0,
+    unitCost: Number(row.custo_unitario) || 0,
+    location: row.localizacao || '',
+    supplier: row.fornecedor || '',
+    updatedAt: row.updated_at || undefined,
+  }))
+
+  const movements: InventoryMovement[] = (res.data.movements || []).map((row) => ({
+    id: row.id,
+    itemId: row.item_id,
+    itemName: row.item_nome,
+    type: row.tipo === 'saida' ? 'saida' : 'entrada',
+    quantity: Number(row.quantidade) || 0,
+    reason: row.motivo || '',
+    companyId: row.empresa_id || undefined,
+    companyName: row.empresa_nome || undefined,
+    createdAt: row.created_at
+      ? new Date(row.created_at).toLocaleString('pt-BR', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : '',
+    author: row.autor || 'Douglas Rotta',
+  }))
+
+  saveLocalInventory(items, movements)
+  return { ok: true, items, movements }
+}
+
+export async function saveInventoryItemCloud(item: InventoryItem): Promise<boolean> {
+  const res = await callPortalDataApi<{ ok?: boolean }>({
+    action: 'save_inventory_item',
+    record: {
+      id: item.id,
+      sku: item.sku || null,
+      nome: item.name,
+      categoria: item.category,
+      modelos_compativeis: item.compatibleModels || '',
+      quantidade: item.quantity,
+      quantidade_minima: item.minQuantity,
+      custo_unitario: item.unitCost,
+      localizacao: item.location || '',
+      fornecedor: item.supplier || '',
+      updated_at: new Date().toISOString(),
+    },
+  })
+  return Boolean(res.ok && res.data?.ok)
+}
+
+export async function deleteInventoryItemCloud(itemId: string): Promise<boolean> {
+  const res = await callPortalDataApi<{ ok?: boolean }>({
+    action: 'delete_inventory_item',
+    itemId,
+  })
+  return Boolean(res.ok && res.data?.ok)
+}
+
+export async function recordInventoryMovementCloud(
+  updatedItem: InventoryItem,
+  movement: InventoryMovement
+): Promise<boolean> {
+  const res = await callPortalDataApi<{ ok?: boolean }>({
+    action: 'record_inventory_movement',
+    itemRecord: {
+      id: updatedItem.id,
+      sku: updatedItem.sku || null,
+      nome: updatedItem.name,
+      categoria: updatedItem.category,
+      modelos_compativeis: updatedItem.compatibleModels || '',
+      quantidade: updatedItem.quantity,
+      quantidade_minima: updatedItem.minQuantity,
+      custo_unitario: updatedItem.unitCost,
+      localizacao: updatedItem.location || '',
+      fornecedor: updatedItem.supplier || '',
+      updated_at: new Date().toISOString(),
+    },
+    movementRecord: {
+      id: movement.id,
+      item_id: movement.itemId,
+      item_nome: movement.itemName,
+      tipo: movement.type,
+      quantidade: movement.quantity,
+      motivo: movement.reason,
+      empresa_id: movement.companyId || null,
+      empresa_nome: movement.companyName || null,
+      autor: movement.author || 'Douglas Rotta',
+      created_at: new Date().toISOString(),
+    },
+  })
+  return Boolean(res.ok && res.data?.ok)
 }
