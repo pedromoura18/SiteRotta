@@ -14,7 +14,6 @@ import {
   User,
   Phone,
   Mail,
-  MapPin,
   Check,
   X,
   MessageSquare,
@@ -26,6 +25,8 @@ import {
 } from '../../data/mockClientData'
 import type { ClientCompany } from '../../types/clientPortal'
 import { BrandMark } from '../BrandMark'
+import { CityAutocompleteInput } from '../CityAutocompleteInput'
+import { formatCompanyName, formatProperName } from '../../utils/textFormatters'
 import {
   authenticateWithSecurity,
   evaluatePasswordStrength,
@@ -69,7 +70,7 @@ export function ClientLogin({
   const [regContactPerson, setRegContactPerson] = useState('')
   const [regEmail, setRegEmail] = useState('')
   const [regPhone, setRegPhone] = useState('')
-  const [regCity, setRegCity] = useState('Francisco Beltrão')
+  const [regCity, setRegCity] = useState('')
   const [regState, setRegState] = useState('PR')
   const [regAddress, setRegAddress] = useState('')
   const [regPassword, setRegPassword] = useState('')
@@ -308,17 +309,24 @@ export function ClientLogin({
     setIsLoading(true)
 
     try {
-      // 1. Cria a nova empresa e configura o hardware inicial no mock de dados
+      const formattedName = formatCompanyName(regCompanyName)
+      const formattedTradeName = formatCompanyName(regTradeName || regCompanyName)
+      const formattedContact = formatProperName(regContactPerson)
+      const formattedCity = formatProperName(regCity || 'Francisco Beltrão')
+      const formattedAddress = formatProperName(regAddress)
+      const formattedState = (regState || 'PR').trim().toUpperCase().slice(0, 2)
+
+      // 1. Cria a nova empresa com nomes devidamente capitalizados
       const setupResult = registerNewCompanyAndSetup({
-        name: regCompanyName.trim(),
-        tradeName: regTradeName.trim() || regCompanyName.trim(),
+        name: formattedName,
+        tradeName: formattedTradeName,
         cnpj: regCnpjCpf.trim(),
-        contactPerson: regContactPerson.trim(),
+        contactPerson: formattedContact,
         email: regEmail.trim().toLowerCase(),
         phone: regPhone.trim(),
-        city: regCity.trim(),
-        state: regState.trim(),
-        address: regAddress.trim(),
+        city: formattedCity,
+        state: formattedState,
+        address: formattedAddress,
       })
 
       // 2. Salva o usuário e a nova empresa no servidor com hash scrypt e recebe JWT assinado
@@ -326,7 +334,7 @@ export function ClientLogin({
       const { token } = await saveNewRegisteredUser({
         identifier: regEmail.trim().toLowerCase(),
         secondaryIdentifier: cleanRegDoc.length >= 11 ? cleanRegDoc : undefined,
-        name: regContactPerson.trim(),
+        name: formattedContact,
         companyId: setupResult.company.id,
         rawPassword: regPassword,
         email: regEmail.trim().toLowerCase(),
@@ -819,6 +827,7 @@ export function ClientLogin({
                       required
                       value={regCompanyName}
                       onChange={(e) => setRegCompanyName(e.target.value)}
+                      onBlur={() => setRegCompanyName((v) => formatCompanyName(v))}
                       placeholder="Ex: Comercial Beltrão de Alimentos Ltda"
                       className="w-full rounded-xl border border-slate-300/90 bg-white pl-9 pr-3 py-2.5 text-xs sm:text-sm text-slate-900 focus:border-[#00A8E8] focus:outline-none focus:ring-2 focus:ring-[#00A8E8]/20"
                     />
@@ -833,6 +842,7 @@ export function ClientLogin({
                     type="text"
                     value={regTradeName}
                     onChange={(e) => setRegTradeName(e.target.value)}
+                    onBlur={() => setRegTradeName((v) => formatCompanyName(v))}
                     placeholder="Ex: Beltrão Alimentos"
                     className="w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2.5 text-xs sm:text-sm text-slate-900 focus:border-[#00A8E8] focus:outline-none focus:ring-2 focus:ring-[#00A8E8]/20"
                   />
@@ -865,6 +875,7 @@ export function ClientLogin({
                       required
                       value={regContactPerson}
                       onChange={(e) => setRegContactPerson(e.target.value)}
+                      onBlur={() => setRegContactPerson((v) => formatProperName(v))}
                       placeholder="Ex: Carlos Eduardo"
                       className="w-full rounded-xl border border-slate-300/90 bg-white pl-9 pr-3 py-2.5 text-xs sm:text-sm text-slate-900 focus:border-[#00A8E8] focus:outline-none focus:ring-2 focus:ring-[#00A8E8]/20"
                     />
@@ -913,22 +924,15 @@ export function ClientLogin({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Cidade & Estado
                   </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                      <MapPin size={15} />
-                    </div>
-                    <input
-                      type="text"
-                      value={`${regCity} - ${regState}`}
-                      onChange={(e) => {
-                        const parts = e.target.value.split('-')
-                        setRegCity(parts[0]?.trim() || '')
-                        if (parts[1]) setRegState(parts[1].trim())
-                      }}
-                      placeholder="Francisco Beltrão - PR"
-                      className="w-full rounded-xl border border-slate-300/90 bg-white pl-9 pr-3 py-2.5 text-xs sm:text-sm text-slate-900 focus:border-[#00A8E8] focus:outline-none focus:ring-2 focus:ring-[#00A8E8]/20"
-                    />
-                  </div>
+                  <CityAutocompleteInput
+                    city={regCity}
+                    state={regState}
+                    onChangeCityState={(newCity, newUf) => {
+                      setRegCity(newCity)
+                      if (newUf) setRegState(newUf)
+                    }}
+                    placeholder="Digite sua cidade..."
+                  />
                 </div>
 
                 <div className="sm:col-span-2">
@@ -939,6 +943,7 @@ export function ClientLogin({
                     type="text"
                     value={regAddress}
                     onChange={(e) => setRegAddress(e.target.value)}
+                    onBlur={() => setRegAddress((v) => formatProperName(v))}
                     placeholder="Rua, número, bairro ou sala comercial"
                     className="w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2.5 text-xs sm:text-sm text-slate-900 focus:border-[#00A8E8] focus:outline-none focus:ring-2 focus:ring-[#00A8E8]/20"
                   />
@@ -1065,7 +1070,7 @@ export function ClientLogin({
                     Recuperação Segura de Senha
                   </h3>
                   <p className="text-[11px] text-slate-500">
-                    Etapa {resetStep} de 3 • Autenticação com Criptografia SHA-256
+                    Etapa {resetStep} de 3 • Verificação Segura no Servidor
                   </p>
                 </div>
               </div>

@@ -5,14 +5,21 @@ import {
   Package,
   Printer,
   DollarSign,
+  FileCheck2,
   LogOut,
   ArrowLeft,
   CheckCircle2,
+  Menu,
+  X,
+  ChevronRight,
+  Plus,
+  MessageCircle,
 } from 'lucide-react'
 import { BrandMark } from '../BrandMark'
 import { ClientLogin } from './ClientLogin'
 import { DirectorLogin } from './DirectorLogin'
 import { ClientDashboard } from './ClientDashboard'
+import { ClientContracts } from './ClientContracts'
 import { ClientTickets } from './ClientTickets'
 import { ClientNewTicketModal } from './ClientNewTicketModal'
 import { ClientTicketDetailModal } from './ClientTicketDetailModal'
@@ -63,6 +70,7 @@ import {
   type PrintWayySyncResult,
 } from '../../services/printwayyService'
 import { verifySessionWithServer } from '../../utils/cryptoAuth'
+import { formatCompanyName } from '../../utils/textFormatters'
 
 import type {
   ClientCompany,
@@ -83,6 +91,7 @@ export type PortalTab =
   | 'chamados'
   | 'equipamentos'
   | 'suprimentos'
+  | 'contrato'
   | 'financeiro'
 
 interface ClientPortalPageProps {
@@ -109,8 +118,9 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
     return 'client'
   })
 
-  // Aba ativa
+  // Aba ativa e menu mobile (sidebar estilo Rotta Pro)
   const [activeTab, setActiveTab] = useState<PortalTab>('dashboard')
+  const [clientMobileMenuOpen, setClientMobileMenuOpen] = useState(false)
 
   // Dados do Cliente & Gestão (ZERO dados fakes)
   const [companies, setCompanies] = useState<ClientCompany[]>(() => {
@@ -766,7 +776,14 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
             saveAllCompanies(newComps).catch((e) => console.warn(e))
           }}
           onImpersonateCompany={(comp) => {
-            const s: PortalSession = { role: 'client', company: comp, adminName: 'Douglas Rotta' }
+            const s: PortalSession = {
+              role: 'client',
+              company: comp,
+              adminName: 'Douglas Rotta',
+              token: session.token,
+              loginTimestamp: session.loginTimestamp,
+            }
+            setActiveTab('dashboard')
             setSession(s)
             savePortalSession(s)
             showToast(`Visualizando portal como: ${comp.name}`)
@@ -796,197 +813,373 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
   }
 
   // Filtragem dos dados específicos da empresa logada
+  const displayCompanyName = formatCompanyName(company.name)
+  const displayCompanyTrade = formatCompanyName(company.tradeName || company.name)
+  const clientContracts = contracts.filter((ct) => !company || ct.customerId === company.id)
   const clientEquipments = equipments.filter((eq) => !company || eq.companyId === company.id)
   const clientTickets = tickets.filter((t) => !company || t.companyId === company.id)
   const clientSupplies = supplies.filter((s) => !company || s.companyId === company.id)
   const clientInvoices = invoices.filter((inv) => !company || inv.companyId === company.id)
 
   const openTicketsCount = clientTickets.filter((t) => t.status !== 'concluido').length
+  const inTransitSuppliesCount = clientSupplies.filter((s) => s.status !== 'entregue').length
+  const openInvoicesCount = clientInvoices.filter(
+    (inv) => inv.status === 'aberto' || inv.status === 'vencido'
+  ).length
 
-  const tabs: { id: PortalTab; label: string; icon: React.ElementType; badge?: number }[] = [
-    { id: 'dashboard', label: 'Visão Geral', icon: LayoutDashboard },
-    { id: 'chamados', label: 'Chamados', icon: Wrench, badge: openTicketsCount },
-    { id: 'equipamentos', label: 'Equipamentos', icon: Printer },
-    { id: 'suprimentos', label: 'Suprimentos', icon: Package },
-    { id: 'financeiro', label: 'Faturas & 2ª Via', icon: DollarSign },
+  const navigateClientTab = (tab: PortalTab) => {
+    setActiveTab(tab)
+    setClientMobileMenuOpen(false)
+  }
+
+  const clientNavGroups: Array<{
+    label: string
+    items: Array<{
+      id: PortalTab
+      label: string
+      icon: typeof LayoutDashboard
+      badge?: number
+      badgeTone?: 'neutral' | 'amber' | 'danger'
+    }>
+  }> = [
+    {
+      label: 'Início',
+      items: [{ id: 'dashboard', label: 'Visão Geral', icon: LayoutDashboard }],
+    },
+    {
+      label: 'Meu Parque',
+      items: [
+        {
+          id: 'equipamentos',
+          label: 'Equipamentos',
+          icon: Printer,
+          badge: clientEquipments.length || undefined,
+          badgeTone: 'neutral',
+        },
+        {
+          id: 'chamados',
+          label: 'Chamados',
+          icon: Wrench,
+          badge: openTicketsCount || undefined,
+          badgeTone: 'amber',
+        },
+        {
+          id: 'suprimentos',
+          label: 'Suprimentos',
+          icon: Package,
+          badge: inTransitSuppliesCount || undefined,
+          badgeTone: 'amber',
+        },
+      ],
+    },
+    {
+      label: 'Contrato & Financeiro',
+      items: [
+        {
+          id: 'contrato',
+          label: 'Meu Contrato',
+          icon: FileCheck2,
+          badge: clientContracts.length || undefined,
+          badgeTone: 'neutral',
+        },
+        {
+          id: 'financeiro',
+          label: 'Faturas & 2ª Via',
+          icon: DollarSign,
+          badge: openInvoicesCount || undefined,
+          badgeTone: 'amber',
+        },
+      ],
+    },
   ]
 
-  return (
-    <div className="min-h-screen bg-slate-50 flex flex-col selection:bg-blue-100 selection:text-rotta-navy pb-16">
-      {/* Faixa de Retorno se Douglas Rotta estiver simulando visão do cliente */}
-      {session.adminName && (
-        <div className="bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2 shadow-xs">
-          <div className="flex items-center gap-2">
-            <span className="bg-slate-900 text-amber-300 px-2 py-0.5 rounded text-[10px] uppercase font-black tracking-wider">
-              Visão do Gestor
-            </span>
-            <span>
-              Visualizando portal de: <strong>{company.name}</strong> ({session.adminName})
-            </span>
+  // ── SIDEBAR ESCURA PREMIUM (MESMO PADRÃO DO PAINEL MASTER) ──
+  const renderClientSidebar = () => (
+    <div className="flex flex-col h-full bg-gradient-to-b from-[#0E0920] via-[#160D33] to-[#25174E] text-white border-r border-white/10">
+      {/* Logo Rotta Cliente */}
+      <div className="h-16 px-4 flex items-center justify-between border-b border-white/10">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#3568FD] to-[#2CE3FD] p-1.5 flex items-center justify-center shadow-glow shrink-0">
+            <BrandMark className="h-full w-auto" variant="symbol" />
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              const s: PortalSession = { role: 'admin', company, adminName: 'Douglas Rotta' }
-              setSession(s)
-              savePortalSession(s)
-            }}
-            className="rounded-lg bg-slate-900 text-white hover:bg-slate-800 px-3 py-1 text-xs font-bold transition-colors cursor-pointer"
-          >
-            ← Voltar ao Painel Master do Douglas
-          </button>
+          <div className="min-w-0">
+            <div className="text-sm font-black tracking-tight text-white leading-none truncate">
+              ROTTA <span className="text-[#2CE3FD]">CLIENTE</span>
+            </div>
+            <div className="text-[10px] font-semibold text-indigo-200/75 mt-0.5 truncate">
+              {displayCompanyTrade}
+            </div>
+          </div>
         </div>
-      )}
+        <button
+          type="button"
+          onClick={() => setClientMobileMenuOpen(false)}
+          className="lg:hidden p-1.5 rounded-lg bg-white/10 text-white cursor-pointer"
+        >
+          <X size={16} />
+        </button>
+      </div>
 
-      {/* ─── Topbar do Portal do Cliente ─── */}
-      <header className="sticky top-0 z-40 bg-white border-b border-slate-200/90 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 sm:h-20 items-center justify-between gap-4">
-            {/* Logo Rotta + Badge Área do Cliente */}
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={onNavigateHome}
-                className="flex items-center gap-2 group text-left"
-                title="Voltar para a página principal da Rotta"
-              >
-                <BrandMark className="h-9 w-auto" variant="symbol" />
-                <div className="hidden sm:block">
-                  <div className="text-base font-black tracking-tight text-rotta-navy flex items-center gap-1.5">
-                    <span>ROTTA</span>
-                    <span className="text-rotta-blue font-semibold text-xs">TECNOLOGIA</span>
-                  </div>
-                  <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-rotta-blue bg-blue-50 px-2 py-0.5 rounded-full">
-                    Portal do Cliente
-                  </span>
-                </div>
-              </button>
+      {/* Menu Agrupado (Somente funcionalidades do Cliente) */}
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        {clientNavGroups.map((group) => (
+          <div key={group.label} className="space-y-1">
+            <div className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-indigo-300/60">
+              {group.label}
             </div>
-
-            {/* Informações da Empresa Logada */}
-            <div className="hidden md:flex items-center gap-3 bg-slate-50 border border-slate-200/80 px-3.5 py-1.5 rounded-2xl">
-              <div className="w-8 h-8 rounded-xl bg-rotta-blue text-white flex items-center justify-center font-bold text-xs shrink-0">
-                {company.name.charAt(0)}
-              </div>
-              <div className="text-left text-xs">
-                <p className="font-bold text-slate-900 leading-tight line-clamp-1">{company.name}</p>
-                <p className="text-[11px] text-slate-400 font-mono">CNPJ: {company.cnpj}</p>
-              </div>
-            </div>
-
-            {/* Ações: Voltar ao site & Logout */}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onNavigateHome}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:text-rotta-blue hover:border-slate-300 transition-colors"
-              >
-                <ArrowLeft size={14} />
-                <span className="hidden sm:inline">Site Principal</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/60 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 transition-colors"
-                title="Sair da conta"
-              >
-                <LogOut size={14} />
-                <span className="hidden sm:inline">Sair</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Navegação por Abas Horizontal */}
-          <nav className="flex items-center gap-2 overflow-x-auto no-scrollbar border-t border-slate-100 py-2.5">
-            {tabs.map((tab) => {
-              const Icon = tab.icon
-              const isActive = activeTab === tab.id
-
+            {group.items.map((item) => {
+              const Icon = item.icon
+              const isActive = activeTab === item.id
               return (
                 <button
-                  key={tab.id}
+                  key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-all ${
+                  onClick={() => navigateClientTab(item.id)}
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-rotta-blue text-white shadow-sm shadow-blue-500/20'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                      ? 'bg-gradient-to-r from-[#3568FD] to-[#244acc] text-white shadow-glow-blue'
+                      : 'text-indigo-100/75 hover:bg-white/10 hover:text-white'
                   }`}
                 >
-                  <Icon size={15} />
-                  <span>{tab.label}</span>
-                  {tab.badge !== undefined && tab.badge > 0 && (
+                  <span className="flex items-center gap-2.5 truncate">
+                    <Icon size={15} className={isActive ? 'text-[#2CE3FD]' : 'text-indigo-300/70'} />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.badge !== undefined && item.badge > 0 && (
                     <span
-                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
-                        isActive ? 'bg-white text-rotta-blue' : 'bg-rose-500 text-white'
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums shrink-0 ${
+                        isActive
+                          ? 'bg-white/20 text-white'
+                          : item.badgeTone === 'danger'
+                            ? 'bg-rose-500 text-white'
+                            : item.badgeTone === 'amber'
+                              ? 'bg-amber-400/20 text-amber-300 border border-amber-400/30'
+                              : 'bg-white/10 text-indigo-100'
                       }`}
                     >
-                      {tab.badge}
+                      {item.badge}
                     </span>
                   )}
                 </button>
               )
             })}
-          </nav>
+          </div>
+        ))}
+      </nav>
+
+      {/* Card da Empresa + Ações de Rodapé */}
+      <div className="p-3 border-t border-white/10 space-y-2 bg-black/15">
+        <div className="px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#3568FD] to-[#2CE3FD] text-[#0E0920] font-black text-xs flex items-center justify-center shrink-0">
+            {displayCompanyName.charAt(0).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold text-white truncate leading-tight">{displayCompanyName}</p>
+            <p className="text-[10px] text-indigo-200/70 font-mono truncate">
+              {company.cnpj || 'Cliente Rotta'}
+            </p>
+          </div>
         </div>
-      </header>
 
-      {/* ─── Conteúdo Principal da Aba ─── */}
-      <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-8 flex-1">
-        {activeTab === 'dashboard' && (
-          <ClientDashboard
-            company={company}
-            equipments={clientEquipments}
-            tickets={clientTickets}
-            supplies={clientSupplies}
-            invoices={clientInvoices}
-            onOpenNewTicket={() => {
-              setPreselectedEqForTicket(undefined)
-              setIsNewTicketOpen(true)
-            }}
-            onOpenNewSupply={() => {
-              setPreselectedEqForSupply(undefined)
-              setIsNewSupplyOpen(true)
-            }}
-            onNavigateTab={(tab) => setActiveTab(tab)}
-            onSelectTicket={(ticket) => setSelectedTicketForDetail(ticket)}
+        <a
+          href={`https://api.whatsapp.com/send?phone=5546988037656&text=${encodeURIComponent(
+            `Olá Rotta Tecnologia! Sou da empresa ${company.name} e preciso de atendimento.`
+          )}`}
+          target="_blank"
+          rel="noreferrer"
+          className="w-full flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/25 text-[11px] font-bold text-emerald-200 transition-colors"
+        >
+          <MessageCircle size={13} /> Suporte WhatsApp
+        </a>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={onNavigateHome}
+            className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] font-bold text-indigo-100 cursor-pointer"
+          >
+            <ArrowLeft size={13} /> Site
+          </button>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/20 text-[11px] font-bold text-rose-200 cursor-pointer"
+          >
+            <LogOut size={13} /> Sair
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="flex min-h-screen w-full bg-[#F8FAFC] text-slate-900">
+      {/* Sidebar Desktop */}
+      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
+        {renderClientSidebar()}
+      </aside>
+
+      {/* Sidebar Mobile Drawer */}
+      {clientMobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-[#0E0920]/70 backdrop-blur-xs"
+            onClick={() => setClientMobileMenuOpen(false)}
           />
+          <div className="relative z-10 w-68 max-w-[85vw] h-full">{renderClientSidebar()}</div>
+        </div>
+      )}
+
+      {/* Área Principal */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Faixa de Retorno se Douglas Rotta estiver simulando visão do cliente */}
+        {session.adminName && (
+          <div className="bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 px-4 sm:px-8 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2 shadow-xs">
+            <div className="flex items-center gap-2">
+              <span className="bg-slate-900 text-amber-300 px-2 py-0.5 rounded text-[10px] uppercase font-black tracking-wider">
+                Visão do Gestor
+              </span>
+              <span>
+                Visualizando portal de: <strong>{displayCompanyName}</strong> ({session.adminName})
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const s: PortalSession = {
+                  role: 'admin',
+                  company,
+                  adminName: 'Douglas Rotta',
+                  token: session.token,
+                  loginTimestamp: session.loginTimestamp,
+                }
+                setSession(s)
+                savePortalSession(s)
+              }}
+              className="rounded-lg bg-slate-900 text-white hover:bg-slate-800 px-3 py-1 text-xs font-bold transition-colors cursor-pointer"
+            >
+              ← Voltar ao Painel Master do Douglas
+            </button>
+          </div>
         )}
 
-        {activeTab === 'chamados' && (
-          <ClientTickets
-            tickets={clientTickets}
-            onOpenNewTicket={() => {
-              setPreselectedEqForTicket(undefined)
-              setIsNewTicketOpen(true)
-            }}
-            onSelectTicket={(ticket) => setSelectedTicketForDetail(ticket)}
-          />
-        )}
+        {/* Topbar Limpa com Vidro (Padrão Rotta Pro) */}
+        <header className="sticky top-0 z-30 h-16 bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setClientMobileMenuOpen(true)}
+              className="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              <Menu size={18} />
+            </button>
+            <div className="flex items-center gap-2 text-xs text-slate-400 truncate">
+              <span className="hidden sm:inline font-semibold text-[#3568FD]">Portal do Cliente</span>
+              <ChevronRight size={13} className="hidden sm:inline" />
+              <span className="font-black text-[#160D33] text-sm truncate">
+                {activeTab === 'dashboard' && 'Visão Geral'}
+                {activeTab === 'equipamentos' && 'Meus Equipamentos'}
+                {activeTab === 'chamados' && 'Central de Chamados'}
+                {activeTab === 'suprimentos' && 'Suprimentos & Toners'}
+                {activeTab === 'contrato' && 'Meu Contrato'}
+                {activeTab === 'financeiro' && 'Faturas & 2ª Via'}
+              </span>
+            </div>
+          </div>
 
-        {activeTab === 'equipamentos' && (
-          <ClientEquipments
-            equipments={clientEquipments}
-            onRequestSupplyForEquipment={handleRequestSupplyFromEquipment}
-            onOpenTicketForEquipment={handleOpenTicketFromEquipment}
-          />
-        )}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setPreselectedEqForSupply(undefined)
+                setIsNewSupplyOpen(true)
+              }}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#160D33] px-3 py-2 text-xs font-bold transition-colors cursor-pointer"
+            >
+              <Package size={14} className="text-[#3568FD]" />
+              <span>Pedir Toner</span>
+            </button>
 
-        {activeTab === 'suprimentos' && (
-          <ClientSupplies
-            supplies={clientSupplies}
-            onOpenNewSupply={() => {
-              setPreselectedEqForSupply(undefined)
-              setIsNewSupplyOpen(true)
-            }}
-          />
-        )}
+            <button
+              type="button"
+              onClick={() => {
+                setPreselectedEqForTicket(undefined)
+                setIsNewTicketOpen(true)
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#25174E] to-[#3568FD] hover:opacity-95 text-white px-3.5 py-2 text-xs font-bold shadow-sm transition-all cursor-pointer"
+            >
+              <Plus size={14} />
+              <span>Abrir Chamado</span>
+            </button>
+          </div>
+        </header>
 
-        {activeTab === 'financeiro' && (
-          <ClientInvoices company={company} invoices={clientInvoices} onShowToast={showToast} />
-        )}
-      </main>
+        {/* Conteúdo Principal da Aba */}
+        <main className="p-4 sm:p-8 flex-1 space-y-6 max-w-[1400px] w-full mx-auto">
+          {activeTab === 'dashboard' && (
+            <ClientDashboard
+              company={company}
+              contracts={clientContracts}
+              equipments={clientEquipments}
+              tickets={clientTickets}
+              supplies={clientSupplies}
+              invoices={clientInvoices}
+              onOpenNewTicket={() => {
+                setPreselectedEqForTicket(undefined)
+                setIsNewTicketOpen(true)
+              }}
+              onOpenNewSupply={() => {
+                setPreselectedEqForSupply(undefined)
+                setIsNewSupplyOpen(true)
+              }}
+              onNavigateTab={(tab) => navigateClientTab(tab)}
+              onSelectTicket={(ticket) => setSelectedTicketForDetail(ticket)}
+            />
+          )}
+
+          {activeTab === 'chamados' && (
+            <ClientTickets
+              tickets={clientTickets}
+              onOpenNewTicket={() => {
+                setPreselectedEqForTicket(undefined)
+                setIsNewTicketOpen(true)
+              }}
+              onSelectTicket={(ticket) => setSelectedTicketForDetail(ticket)}
+            />
+          )}
+
+          {activeTab === 'equipamentos' && (
+            <ClientEquipments
+              equipments={clientEquipments}
+              onRequestSupplyForEquipment={handleRequestSupplyFromEquipment}
+              onOpenTicketForEquipment={handleOpenTicketFromEquipment}
+            />
+          )}
+
+          {activeTab === 'suprimentos' && (
+            <ClientSupplies
+              supplies={clientSupplies}
+              onOpenNewSupply={() => {
+                setPreselectedEqForSupply(undefined)
+                setIsNewSupplyOpen(true)
+              }}
+            />
+          )}
+
+          {activeTab === 'contrato' && (
+            <ClientContracts
+              company={company}
+              contracts={clientContracts}
+              equipments={clientEquipments}
+              onShowToast={showToast}
+            />
+          )}
+
+          {activeTab === 'financeiro' && (
+            <ClientInvoices company={company} invoices={clientInvoices} onShowToast={showToast} />
+          )}
+        </main>
+      </div>
 
       {/* ─── Modais do Portal ─── */}
       <ClientNewTicketModal
