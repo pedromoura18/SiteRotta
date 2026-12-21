@@ -984,7 +984,7 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
         )}
 
         {activeTab === 'financeiro' && (
-          <ClientInvoices invoices={clientInvoices} onShowToast={showToast} />
+          <ClientInvoices company={company} invoices={clientInvoices} onShowToast={showToast} />
         )}
       </main>
 

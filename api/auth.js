@@ -131,6 +131,53 @@ function maskEmail(email) {
   return `${user.slice(0, Math.min(2, user.length))}***@${domain}`
 }
 
+async function sendVerificationEmailServer(env, { toEmail, toName, code, expiresMinutes = 10, portalUrl }) {
+  if (!env.emailjsServiceId || !env.emailjsTemplateId || !env.emailjsPublicKey) {
+    return {
+      ok: false,
+      status: 500,
+      error: 'Serviço EmailJS não configurado nas variáveis de ambiente do servidor.',
+    }
+  }
+
+  const emailPayload = {
+    service_id: env.emailjsServiceId,
+    template_id: env.emailjsTemplateId,
+    user_id: env.emailjsPublicKey,
+    ...(env.emailjsPrivateKey ? { accessToken: env.emailjsPrivateKey } : {}),
+    template_params: {
+      to_email: toEmail,
+      to_name: toName,
+      verification_code: code,
+      expires_minutes: expiresMinutes,
+      company_name: 'Rotta Tecnologia',
+      support_phone: '(46) 98803-7656',
+      portal_url: portalUrl || 'https://rottatecnologia.com.br/#/portal',
+    },
+  }
+
+  const emailRes = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(emailPayload),
+  })
+
+  if (!emailRes.ok) {
+    const errText = await emailRes.text().catch(() => '')
+    const isNonBrowserBlocked =
+      emailRes.status === 403 || errText.toLowerCase().includes('non-browser')
+    return {
+      ok: false,
+      status: 502,
+      error: isNonBrowserBlocked
+        ? 'No painel do EmailJS (Account → Security), ative o modo "Hybrid" e configure EMAILJS_PRIVATE_KEY no servidor para envio seguro.'
+        : `Não foi possível enviar o e-mail de verificação (${emailRes.status}). Tente novamente em instantes.`,
+    }
+  }
+
+  return { ok: true, status: 200 }
+}
+
 /**
  * Carrega as credenciais ativas do Administrador Master.
  * Prioriza a tabela trancada `admin_credenciais` no Supabase (atualizada pelo próprio diretor);
@@ -471,8 +518,145 @@ export default async function handler(req, res) {
       })
     }
 
-    // ── 3B. VERIFICAR E-MAIL PARA RECUPERAÇÃO DE SENHA (SEM EXPOR USUÁRIOS) ──
-    if (action === 'check_reset_email') {
+    // ── 3B. ENVIAR CÓDIGO DE 6 DÍGITOS PARA PRIMEIRO ACESSO DO CLIENTE (100% SERVER-SIDE) ──
+    if (action === 'send_first_access_code') {
+      const rateKey = `${clientIp}:client-fa-send`
+      const rateCheck = checkServerRateLimit(rateKey)
+      if (rateCheck.locked) {
+        return sendJson(res, 429, {
+          success: false,
+          error: `Muitas solicitações seguidas. Aguarde ${rateCheck.remainingSeconds} segundos.`,
+        })
+      }
+
+      const companyId = String(body.companyId || '').trim()
+      const customEmail = String(body.email || '').trim().toLowerCase()
+      if (!companyId) {
+        return sendJson(res, 400, { success: false, error: 'Empresa contratante não informada.' })
+      }
+
+      const compRes = await supaFetch(env, `empresas?id=eq.${encodeURIComponent(companyId)}&select=*`)
+      const compRow = Array.isArray(compRes.data) ? compRes.data[0] : null
+      if (!compRow) {
+        return sendJson(res, 404, { success: false, error: 'Empresa contratante não encontrada.' })
+      }
+
+      const registeredEmail = String(compRow.email || '').trim().toLowerCase()
+      // Segurança: se a empresa JÁ tem e-mail oficial no contrato, o código vai SEMPRE para o e-mail oficial!
+      // Só permite informar um novo e-mail se o cadastro da empresa ainda não tiver e-mail cadastrado.
+      const targetEmail = registeredEmail.includes('@')
+        ? registeredEmail
+        : customEmail.includes('@')
+          ? customEmail
+          : ''
+
+      if (!targetEmail) {
+        return sendJson(res, 400, {
+          success: false,
+          error: 'Informe um e-mail corporativo válido para receber o código de ativação.',
+        })
+      }
+
+      const code = String(crypto.randomInt(100000, 1000000))
+      const codeHash = hashSecretScrypt(code)
+      const companyName = compRow.nome_fantasia || compRow.razao_social || 'Cliente Rotta'
+
+      const mailRes = await sendVerificationEmailServer(env, {
+        toEmail: targetEmail,
+        toName: `${compRow.contato_responsavel || companyName} (${companyName})`,
+        code,
+        expiresMinutes: 15,
+        portalUrl: 'https://rottatecnologia.com.br/#/portal',
+      })
+
+      if (!mailRes.ok) {
+        return sendJson(res, mailRes.status, { success: false, error: mailRes.error })
+      }
+
+      const challengeToken = signJwt(
+        {
+          purpose: 'client_fa_challenge',
+          companyId: compRow.id,
+          email: targetEmail,
+          codeHash,
+        },
+        env.jwtSecret,
+        15 * 60
+      )
+
+      return sendJson(res, 200, {
+        success: true,
+        maskedEmail: maskEmail(targetEmail),
+        challengeToken,
+        message: `Código de ativação enviado para ${maskEmail(targetEmail)}. Válido por 15 minutos.`,
+      })
+    }
+
+    // ── 3C. VALIDAR CÓDIGO DE 6 DÍGITOS DO PRIMEIRO ACESSO NO SERVIDOR ──
+    if (action === 'verify_first_access_code') {
+      const rateKey = `${clientIp}:client-fa-verify`
+      const rateCheck = checkServerRateLimit(rateKey)
+      if (rateCheck.locked) {
+        return sendJson(res, 429, {
+          success: false,
+          error: `Muitas tentativas incorretas. Aguarde ${rateCheck.remainingSeconds} segundos e solicite um novo código.`,
+        })
+      }
+
+      const challengeToken = String(body.challengeToken || '')
+      const codeInput = String(body.code || '').trim()
+
+      const verified = verifyJwt(challengeToken, env.jwtSecret)
+      if (!verified.valid || verified.payload?.purpose !== 'client_fa_challenge') {
+        return sendJson(res, 401, {
+          success: false,
+          error: 'O código de ativação expirou (validade de 15 min). Solicite um novo código.',
+        })
+      }
+
+      if (!/^\d{6}$/.test(codeInput)) {
+        return sendJson(res, 400, {
+          success: false,
+          error: 'Digite os 6 dígitos numéricos enviados para o seu e-mail.',
+        })
+      }
+
+      const codeOk = verifySecretScrypt(codeInput, verified.payload.codeHash)
+      if (!codeOk) {
+        const fail = recordServerLoginFailure(rateKey)
+        return sendJson(res, 401, {
+          success: false,
+          error: fail.locked
+            ? 'Número máximo de tentativas excedido. Solicite um novo código por segurança.'
+            : `Código de verificação incorreto. Restam ${fail.remainingAttempts} tentativa(s).`,
+        })
+      }
+
+      clearServerLoginFailures(rateKey)
+      const verifiedToken = signJwt(
+        {
+          purpose: 'client_fa_verified',
+          companyId: verified.payload.companyId,
+          email: verified.payload.email,
+        },
+        env.jwtSecret,
+        15 * 60
+      )
+
+      return sendJson(res, 200, { success: true, verifiedToken })
+    }
+
+    // ── 3D. ENVIAR CÓDIGO DE 6 DÍGITOS PARA RECUPERAÇÃO DE SENHA DO CLIENTE (100% SERVER-SIDE) ──
+    if (action === 'send_client_reset_code') {
+      const rateKey = `${clientIp}:client-reset-send`
+      const rateCheck = checkServerRateLimit(rateKey)
+      if (rateCheck.locked) {
+        return sendJson(res, 429, {
+          success: false,
+          error: `Muitas solicitações seguidas. Aguarde ${rateCheck.remainingSeconds} segundos.`,
+        })
+      }
+
       const cleanEmail = String(body.email || '').trim().toLowerCase()
       if (!cleanEmail || !cleanEmail.includes('@')) {
         return sendJson(res, 400, {
@@ -481,7 +665,7 @@ export default async function handler(req, res) {
         })
       }
 
-      const usersRes = await supaFetch(env, 'usuarios_portal?select=id,identifier,name,role')
+      const usersRes = await supaFetch(env, 'usuarios_portal?select=id,empresa_id,identifier,name,role')
       const allUsers = Array.isArray(usersRes.data) ? usersRes.data : []
       const foundUser = allUsers.find(
         (u) => u.role === 'client' && String(u.identifier || '').toLowerCase().trim() === cleanEmail
@@ -495,15 +679,198 @@ export default async function handler(req, res) {
         })
       }
 
+      const code = String(crypto.randomInt(100000, 1000000))
+      const codeHash = hashSecretScrypt(code)
+
+      const mailRes = await sendVerificationEmailServer(env, {
+        toEmail: cleanEmail,
+        toName: foundUser.name || 'Cliente Rotta Tecnologia',
+        code,
+        expiresMinutes: 10,
+        portalUrl: 'https://rottatecnologia.com.br/#/portal',
+      })
+
+      if (!mailRes.ok) {
+        return sendJson(res, mailRes.status, { success: false, error: mailRes.error })
+      }
+
+      const challengeToken = signJwt(
+        {
+          purpose: 'client_reset_challenge',
+          email: cleanEmail,
+          userId: foundUser.id,
+          empresaId: foundUser.empresa_id || '',
+          codeHash,
+        },
+        env.jwtSecret,
+        10 * 60
+      )
+
       return sendJson(res, 200, {
         success: true,
         maskedEmail: maskEmail(cleanEmail),
-        userName: foundUser.name || 'Cliente Rotta',
+        challengeToken,
+        message: `Código de verificação enviado para ${maskEmail(cleanEmail)}. Válido por 10 minutos.`,
       })
     }
 
-    // ── 4. CONCLUIR PRIMEIRO ACESSO / CRIAR SENHA COM SCRYPT NO SERVIDOR ──
-    if (action === 'complete_first_access' || action === 'register_client') {
+    // ── 3E. VALIDAR CÓDIGO DE 6 DÍGITOS DA RECUPERAÇÃO DE SENHA DO CLIENTE ──
+    if (action === 'verify_client_reset_code') {
+      const rateKey = `${clientIp}:client-reset-verify`
+      const rateCheck = checkServerRateLimit(rateKey)
+      if (rateCheck.locked) {
+        return sendJson(res, 429, {
+          success: false,
+          error: `Muitas tentativas incorretas. Aguarde ${rateCheck.remainingSeconds} segundos e solicite um novo código.`,
+        })
+      }
+
+      const challengeToken = String(body.challengeToken || '')
+      const codeInput = String(body.code || '').trim()
+
+      const verified = verifyJwt(challengeToken, env.jwtSecret)
+      if (!verified.valid || verified.payload?.purpose !== 'client_reset_challenge') {
+        return sendJson(res, 401, {
+          success: false,
+          error: 'O código de verificação expirou (validade de 10 min). Solicite um novo código.',
+        })
+      }
+
+      if (!/^\d{6}$/.test(codeInput)) {
+        return sendJson(res, 400, {
+          success: false,
+          error: 'Digite os 6 dígitos numéricos enviados para o seu e-mail.',
+        })
+      }
+
+      const codeOk = verifySecretScrypt(codeInput, verified.payload.codeHash)
+      if (!codeOk) {
+        const fail = recordServerLoginFailure(rateKey)
+        return sendJson(res, 401, {
+          success: false,
+          error: fail.locked
+            ? 'Número máximo de tentativas excedido. Solicite um novo código por segurança.'
+            : `Código de verificação incorreto. Restam ${fail.remainingAttempts} tentativa(s).`,
+        })
+      }
+
+      clearServerLoginFailures(rateKey)
+      const verifiedToken = signJwt(
+        {
+          purpose: 'client_reset_verified',
+          email: verified.payload.email,
+          userId: verified.payload.userId,
+          empresaId: verified.payload.empresaId || '',
+        },
+        env.jwtSecret,
+        10 * 60
+      )
+
+      return sendJson(res, 200, { success: true, verifiedToken })
+    }
+
+    // ── 4. CONCLUIR PRIMEIRO ACESSO (EXIGE verifiedToken ASSINADO) OU AUTO-CADASTRO NOVO ──
+    if (action === 'complete_first_access') {
+      const verifiedToken = String(body.verifiedToken || '')
+      const rawPassword = String(body.password || '')
+
+      const verified = verifyJwt(verifiedToken, env.jwtSecret)
+      if (!verified.valid || verified.payload?.purpose !== 'client_fa_verified') {
+        return sendJson(res, 401, {
+          success: false,
+          error: 'Validação por e-mail expirada ou ausente. Valide o código de 6 dígitos novamente.',
+        })
+      }
+
+      if (rawPassword.length < 6) {
+        return sendJson(res, 400, {
+          success: false,
+          error: 'A senha deve ter no mínimo 6 caracteres.',
+        })
+      }
+
+      const companyId = String(verified.payload.companyId || '').trim()
+      const verifiedEmail = String(verified.payload.email || '').trim().toLowerCase()
+
+      const compRes = await supaFetch(env, `empresas?id=eq.${encodeURIComponent(companyId)}&select=*`)
+      const compRow = Array.isArray(compRes.data) ? compRes.data[0] : null
+      if (!compRow) {
+        return sendJson(res, 404, { success: false, error: 'Empresa contratante não encontrada.' })
+      }
+
+      const company = mapEmpresaRow(compRow)
+      const cleanCnpj = sanitizeDoc(compRow.cnpj_cpf).replace(/\D/g, '')
+      const primaryIdentifier = verifiedEmail.includes('@') ? verifiedEmail : cleanCnpj
+      const secondaryIdentifier =
+        verifiedEmail.includes('@') && cleanCnpj && cleanCnpj !== verifiedEmail ? cleanCnpj : ''
+
+      const passwordHash = hashSecretScrypt(rawPassword)
+      const nowIso = new Date().toISOString()
+      const baseTs = Date.now()
+      const userId = `user-${baseTs}`
+
+      const rowsToUpsert = [
+        {
+          id: userId,
+          empresa_id: companyId,
+          identifier: primaryIdentifier,
+          name: company.name,
+          role: 'client',
+          salt: 'scrypt-embedded',
+          password_hash: passwordHash,
+          updated_at: nowIso,
+        },
+      ]
+
+      if (secondaryIdentifier) {
+        rowsToUpsert.push({
+          id: `user-${baseTs}-doc`,
+          empresa_id: companyId,
+          identifier: secondaryIdentifier,
+          name: company.name,
+          role: 'client',
+          salt: 'scrypt-embedded',
+          password_hash: passwordHash,
+          updated_at: nowIso,
+        })
+      }
+
+      const upsertRes = await supaFetch(env, 'usuarios_portal?on_conflict=identifier', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: rowsToUpsert,
+      })
+
+      if (!upsertRes.ok) {
+        return sendJson(res, 500, {
+          success: false,
+          error: 'Falha ao salvar credencial segura no banco de dados.',
+        })
+      }
+
+      if (verifiedEmail.includes('@') && !String(compRow.email || '').includes('@')) {
+        await supaFetch(env, `empresas?id=eq.${encodeURIComponent(companyId)}`, {
+          method: 'PATCH',
+          body: { email: verifiedEmail, updated_at: nowIso },
+        }).catch(() => {})
+        company.email = verifiedEmail
+      }
+
+      const token = signJwt(
+        { sub: userId, role: 'client', companyId, name: company.name },
+        env.jwtSecret,
+        24 * 3600
+      )
+
+      return sendJson(res, 200, {
+        success: true,
+        token,
+        company,
+        user: { id: userId, identifier: primaryIdentifier, name: company.name, role: 'client', companyId },
+      })
+    }
+
+    if (action === 'register_client') {
       const companyId = String(body.companyId || '').trim()
       const identifier = String(body.identifier || '').trim().toLowerCase()
       const secondaryIdentifier = String(body.secondaryIdentifier || '').trim().toLowerCase()
@@ -518,13 +885,26 @@ export default async function handler(req, res) {
         })
       }
 
+      // Impede sobrescrever conta existente de outra empresa pelo endpoint de cadastro aberto
+      const existingUsersRes = await supaFetch(env, 'usuarios_portal?select=id,identifier,empresa_id')
+      const existingUsers = Array.isArray(existingUsersRes.data) ? existingUsersRes.data : []
+      const conflict = existingUsers.find((u) => {
+        const uId = String(u.identifier || '').toLowerCase().trim()
+        return uId === identifier || (secondaryIdentifier && uId === secondaryIdentifier)
+      })
+      if (conflict) {
+        return sendJson(res, 409, {
+          success: false,
+          error: 'Já existe uma conta cadastrada com este e-mail ou CNPJ/CPF. Faça login ou recupere a senha.',
+        })
+      }
+
       const passwordHash = hashSecretScrypt(rawPassword)
       const nowIso = new Date().toISOString()
       const baseTs = Date.now()
       const userId = `user-${baseTs}`
 
-      // Se for auto-cadastro de nova empresa pelo portal, persiste a empresa no Supabase via service_role antes do usuário (FK)
-      if (action === 'register_client' && body.company && typeof body.company === 'object') {
+      if (body.company && typeof body.company === 'object') {
         const c = body.company
         await supaFetch(env, 'empresas?on_conflict=id', {
           method: 'POST',
@@ -590,13 +970,6 @@ export default async function handler(req, res) {
         })
       }
 
-      if (emailToSave && emailToSave.includes('@')) {
-        await supaFetch(env, `empresas?id=eq.${encodeURIComponent(companyId)}`, {
-          method: 'PATCH',
-          body: { email: emailToSave, updated_at: nowIso },
-        }).catch(() => {})
-      }
-
       const token = signJwt(
         { sub: userId, role: 'client', companyId, name },
         env.jwtSecret,
@@ -610,36 +983,33 @@ export default async function handler(req, res) {
       })
     }
 
-    // ── 5. REDEFINIR SENHA DE CLIENTE COM SCRYPT NO SERVIDOR ──
+    // ── 5. REDEFINIR SENHA DE CLIENTE COM SCRYPT NO SERVIDOR (EXIGE verifiedToken ASSINADO) ──
     if (action === 'reset_password') {
-      const emailOrDoc = String(body.identifier || '').trim().toLowerCase()
+      const verifiedToken = String(body.verifiedToken || '')
       const newPassword = String(body.newPassword || '')
 
-      if (!emailOrDoc || newPassword.length < 6) {
+      const verified = verifyJwt(verifiedToken, env.jwtSecret)
+      if (!verified.valid || verified.payload?.purpose !== 'client_reset_verified') {
+        return sendJson(res, 401, {
+          success: false,
+          error: 'Validação de código expirada ou ausente. Solicite um novo código por e-mail.',
+        })
+      }
+
+      if (newPassword.length < 6) {
         return sendJson(res, 400, {
           success: false,
           error: 'A nova senha deve ter no mínimo 6 caracteres.',
         })
       }
 
-      const usersRes = await supaFetch(env, 'usuarios_portal?select=id,empresa_id,identifier,role')
-      const allUsers = Array.isArray(usersRes.data) ? usersRes.data : []
-      const target = allUsers.find(
-        (u) => u.role === 'client' && String(u.identifier || '').toLowerCase().trim() === emailOrDoc
-      )
-
-      if (!target) {
-        return sendJson(res, 404, {
-          success: false,
-          error: 'Conta de cliente não encontrada para redefinição.',
-        })
-      }
-
       const newHash = hashSecretScrypt(newPassword)
-      // Atualiza todos os identificadores (e-mail e CNPJ) vinculados à mesma empresa cliente
-      const filterQuery = target.empresa_id
-        ? `usuarios_portal?empresa_id=eq.${encodeURIComponent(target.empresa_id)}&role=eq.client`
-        : `usuarios_portal?id=eq.${encodeURIComponent(target.id)}`
+      const empresaId = String(verified.payload.empresaId || '').trim()
+      const userId = String(verified.payload.userId || '').trim()
+
+      const filterQuery = empresaId
+        ? `usuarios_portal?empresa_id=eq.${encodeURIComponent(empresaId)}&role=eq.client`
+        : `usuarios_portal?id=eq.${encodeURIComponent(userId)}&role=eq.client`
 
       const patchRes = await supaFetch(env, filterQuery, {
         method: 'PATCH',

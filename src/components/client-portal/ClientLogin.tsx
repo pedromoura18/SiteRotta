@@ -18,8 +18,6 @@ import {
   Check,
   X,
   MessageSquare,
-  Copy,
-  Info,
 } from 'lucide-react'
 import {
   getAllClientCompanies,
@@ -28,11 +26,6 @@ import {
 } from '../../data/mockClientData'
 import type { ClientCompany } from '../../types/clientPortal'
 import { BrandMark } from '../BrandMark'
-import {
-  sendPasswordResetEmail,
-  sendFirstAccessEmail,
-  isEmailServiceConfigured,
-} from '../../services/emailService'
 import {
   authenticateWithSecurity,
   evaluatePasswordStrength,
@@ -89,40 +82,30 @@ export function ClientLogin({
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
   const [lockoutRemaining, setLockoutRemaining] = useState<number>(0)
 
-  // Modal de Recuperação de Senha Segura (Multi-Etapas)
+  // Modal de Recuperação de Senha Segura (100% Server-Side)
   const [showForgotModal, setShowForgotModal] = useState(false)
   const [resetStep, setResetStep] = useState<1 | 2 | 3 | 4>(1)
   const [resetEmail, setResetEmail] = useState('')
   const [resetMaskedEmail, setResetMaskedEmail] = useState('')
-  const [resetToken, setResetToken] = useState('')
-  const [resetSimulatedCode, setResetSimulatedCode] = useState('')
+  const [resetChallengeToken, setResetChallengeToken] = useState('')
+  const [resetVerifiedToken, setResetVerifiedToken] = useState('')
   const [resetCodeInput, setResetCodeInput] = useState('')
   const [resetNewPassword, setResetNewPassword] = useState('')
   const [resetConfirmPassword, setResetConfirmPassword] = useState('')
   const [resetShowPassword, setResetShowPassword] = useState(false)
   const [resetError, setResetError] = useState<string | null>(null)
   const [resetIsLoading, setResetIsLoading] = useState(false)
-  const [resetEmailStatus, setResetEmailStatus] = useState<{
-    sent: boolean
-    isConfigured: boolean
-    message: string
-  }>({
-    sent: false,
-    isConfigured: isEmailServiceConfigured(),
-    message: '',
-  })
   const [resendCooldown, setResendCooldown] = useState<number>(0)
-  const [copiedResetCode, setCopiedResetCode] = useState(false)
 
-  // Estados do Modal de Primeiro Acesso (Ativação de Conta por CNPJ/CPF)
+  // Estados do Modal de Primeiro Acesso (Ativação de Conta por CNPJ/CPF — 100% Server-Side)
   const [showFirstAccessModal, setShowFirstAccessModal] = useState(false)
   const [faStep, setFaStep] = useState<1 | 2 | 3 | 4>(1)
   const [faDocumentInput, setFaDocumentInput] = useState('')
   const [faCustomEmailInput, setFaCustomEmailInput] = useState('')
   const [faFoundCompany, setFaFoundCompany] = useState<ClientCompany | null>(null)
   const [faMaskedEmail, setFaMaskedEmail] = useState('')
-  const [faToken, setFaToken] = useState('')
-  const [faSimulatedCode, setFaSimulatedCode] = useState('')
+  const [faChallengeToken, setFaChallengeToken] = useState('')
+  const [faVerifiedToken, setFaVerifiedToken] = useState('')
   const [faCodeInput, setFaCodeInput] = useState('')
   const [faPassword, setFaPassword] = useState('')
   const [faConfirmPassword, setFaConfirmPassword] = useState('')
@@ -130,16 +113,6 @@ export function ClientLogin({
   const [faError, setFaError] = useState<string | null>(null)
   const [faIsLoading, setFaIsLoading] = useState(false)
   const [faCooldown, setFaCooldown] = useState<number>(0)
-  const [faCopiedCode, setFaCopiedCode] = useState(false)
-  const [faEmailStatus, setFaEmailStatus] = useState<{
-    sent: boolean
-    isConfigured: boolean
-    message: string
-  }>({
-    sent: false,
-    isConfigured: isEmailServiceConfigured(),
-    message: '',
-  })
 
   // Sincroniza empresas e credenciais do Supabase ao abrir a tela de Login
   useEffect(() => {
@@ -393,45 +366,20 @@ export function ClientLogin({
     setResetIsLoading(true)
 
     const res = await requestPasswordReset(resetEmail)
-    if (!res.success) {
-      setResetIsLoading(false)
-      setResetError(res.error || 'Erro ao localizar conta.')
+    setResetIsLoading(false)
+
+    if (!res.success || !res.challengeToken) {
+      setResetError(res.error || 'Erro ao enviar código de recuperação.')
       return
     }
 
-    setResetToken(res.token || '')
+    setResetChallengeToken(res.challengeToken)
     setResetMaskedEmail(res.maskedEmail || resetEmail)
-    setResetSimulatedCode(res.code || '')
-
-    // Disparo real de e-mail através do emailService
-    try {
-      const emailRes = await sendPasswordResetEmail({
-        toEmail: resetEmail.trim(),
-        userName: res.userName || 'Cliente Rotta Tecnologia',
-        code: res.code || '',
-        expiresMinutes: 10,
-      })
-
-      setResetEmailStatus({
-        sent: emailRes.success,
-        isConfigured: emailRes.isConfigured,
-        message: emailRes.message,
-      })
-    } catch (err: any) {
-      console.error('Falha no envio do e-mail:', err)
-      setResetEmailStatus({
-        sent: false,
-        isConfigured: false,
-        message: 'Não foi possível contatar o servidor de correio.',
-      })
-    } finally {
-      setResetIsLoading(false)
-      setResendCooldown(60)
-      setResetStep(2)
-    }
+    setResendCooldown(60)
+    setResetStep(2)
   }
 
-  const handleVerifyResetCode = (e: React.FormEvent) => {
+  const handleVerifyResetCode = async (e: React.FormEvent) => {
     e.preventDefault()
     setResetError(null)
 
@@ -441,16 +389,16 @@ export function ClientLogin({
     }
 
     setResetIsLoading(true)
-    setTimeout(() => {
-      const res = verifyPasswordResetCode(resetToken, resetCodeInput)
-      setResetIsLoading(false)
-      if (!res.success) {
-        setResetError(res.error || 'Código incorreto.')
-        return
-      }
+    const res = await verifyPasswordResetCode(resetChallengeToken, resetCodeInput)
+    setResetIsLoading(false)
 
-      setResetStep(3)
-    }, 350)
+    if (!res.success || !res.verifiedToken) {
+      setResetError(res.error || 'Código incorreto.')
+      return
+    }
+
+    setResetVerifiedToken(res.verifiedToken)
+    setResetStep(3)
   }
 
   const handleCompleteReset = async (e: React.FormEvent) => {
@@ -468,7 +416,7 @@ export function ClientLogin({
     }
 
     setResetIsLoading(true)
-    const res = await completePasswordReset(resetToken, resetNewPassword)
+    const res = await completePasswordReset(resetVerifiedToken, resetNewPassword)
     setResetIsLoading(false)
 
     if (!res.success) {
@@ -483,15 +431,15 @@ export function ClientLogin({
 
   const faPasswordStrength = evaluatePasswordStrength(faPassword)
 
-  // Handlers do Modal de Primeiro Acesso (Ativação por CNPJ/CPF)
+  // Handlers do Modal de Primeiro Acesso (Ativação por CNPJ/CPF — 100% Server-Side)
   const handleOpenFirstAccessModal = () => {
     setFaStep(1)
     setFaDocumentInput(identifier || '')
     setFaCustomEmailInput('')
     setFaFoundCompany(null)
     setFaMaskedEmail('')
-    setFaToken('')
-    setFaSimulatedCode('')
+    setFaChallengeToken('')
+    setFaVerifiedToken('')
     setFaCodeInput('')
     setFaPassword('')
     setFaConfirmPassword('')
@@ -506,7 +454,6 @@ export function ClientLogin({
 
     let check = await checkFirstAccessEligibility(faDocumentInput)
     if (!check.success) {
-      // Consulta novamente o Supabase caso a empresa tenha acabado de ser sincronizada do PrintWayy
       await syncCloudCompaniesForAuth()
       check = await checkFirstAccessEligibility(faDocumentInput)
     }
@@ -531,45 +478,19 @@ export function ClientLogin({
 
     setFaFoundCompany({ ...check.company, email: targetEmail })
 
-    // Solicita o código de 6 dígitos (e salva o e-mail no Supabase se for novo)
-    const codeReq = requestFirstAccessCode(check.company.id, targetEmail)
-    if (!codeReq.success || !codeReq.token || !codeReq.code) {
-      setFaIsLoading(false)
-      setFaError(codeReq.error || 'Erro ao gerar código de segurança.')
+    // Dispara código de 6 dígitos diretamente pelo servidor (nunca exposto ao navegador)
+    const codeReq = await requestFirstAccessCode(check.company.id, targetEmail)
+    setFaIsLoading(false)
+
+    if (!codeReq.success || !codeReq.challengeToken) {
+      setFaError(codeReq.error || 'Erro ao enviar código de segurança por e-mail.')
       return
     }
 
     setFaMaskedEmail(codeReq.maskedEmail || targetEmail)
-    setFaToken(codeReq.token)
-    setFaSimulatedCode(codeReq.code)
-
-    // Dispara e-mail real via EmailJS
-    try {
-      const emailRes = await sendFirstAccessEmail({
-        toEmail: targetEmail,
-        userName: check.company.contactPerson || check.company.name,
-        companyName: check.company.name,
-        code: codeReq.code,
-        expiresMinutes: 15,
-      })
-
-      setFaEmailStatus({
-        sent: emailRes.success,
-        isConfigured: emailRes.isConfigured,
-        message: emailRes.message,
-      })
-    } catch (err: any) {
-      console.warn('Falha no envio de e-mail de primeiro acesso:', err)
-      setFaEmailStatus({
-        sent: false,
-        isConfigured: false,
-        message: 'Serviço de e-mail não disponível no momento.',
-      })
-    } finally {
-      setFaIsLoading(false)
-      setFaCooldown(60)
-      setFaStep(2)
-    }
+    setFaChallengeToken(codeReq.challengeToken)
+    setFaCooldown(60)
+    setFaStep(2)
   }
 
   const handleFaResendCode = async () => {
@@ -577,37 +498,19 @@ export function ClientLogin({
     setFaIsLoading(true)
     setFaError(null)
 
-    const codeReq = requestFirstAccessCode(faFoundCompany.id)
-    if (!codeReq.success || !codeReq.token || !codeReq.code) {
-      setFaIsLoading(false)
+    const codeReq = await requestFirstAccessCode(faFoundCompany.id, faFoundCompany.email)
+    setFaIsLoading(false)
+
+    if (!codeReq.success || !codeReq.challengeToken) {
       setFaError(codeReq.error || 'Erro ao reenviar código.')
       return
     }
 
-    setFaToken(codeReq.token)
-    setFaSimulatedCode(codeReq.code)
-
-    try {
-      const emailRes = await sendFirstAccessEmail({
-        toEmail: faFoundCompany.email,
-        userName: faFoundCompany.contactPerson || faFoundCompany.name,
-        companyName: faFoundCompany.name,
-        code: codeReq.code,
-        expiresMinutes: 15,
-      })
-
-      setFaEmailStatus({
-        sent: emailRes.success,
-        isConfigured: emailRes.isConfigured,
-        message: emailRes.message,
-      })
-    } finally {
-      setFaIsLoading(false)
-      setFaCooldown(60)
-    }
+    setFaChallengeToken(codeReq.challengeToken)
+    setFaCooldown(60)
   }
 
-  const handleFaVerifyCode = (e: React.FormEvent) => {
+  const handleFaVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault()
     setFaError(null)
 
@@ -616,12 +519,16 @@ export function ClientLogin({
       return
     }
 
-    const res = verifyFirstAccessCode(faToken, faCodeInput.trim())
-    if (!res.success) {
+    setFaIsLoading(true)
+    const res = await verifyFirstAccessCode(faChallengeToken, faCodeInput.trim())
+    setFaIsLoading(false)
+
+    if (!res.success || !res.verifiedToken) {
       setFaError(res.error || 'Código incorreto.')
       return
     }
 
+    setFaVerifiedToken(res.verifiedToken)
     setFaStep(3)
   }
 
@@ -640,7 +547,7 @@ export function ClientLogin({
     }
 
     setFaIsLoading(true)
-    const res = await completeFirstAccessSetup(faToken, faPassword)
+    const res = await completeFirstAccessSetup(faVerifiedToken, faPassword)
     setFaIsLoading(false)
 
     if (!res.success || !res.company) {
@@ -1257,97 +1164,33 @@ export function ClientLogin({
             {resetStep === 2 && (
               <form onSubmit={handleVerifyResetCode} className="space-y-4">
                 <div>
-                  {resetEmailStatus.isConfigured && resetEmailStatus.sent ? (
-                    // Caso 1: E-mail Real foi disparado com sucesso!
-                    <div className="rounded-2xl bg-emerald-50/90 border border-emerald-200/90 p-4 mb-3 text-xs text-emerald-900 space-y-2">
-                      <div className="flex items-center gap-1.5 font-bold text-emerald-800">
-                        <CheckCircle2 size={16} className="text-emerald-600" />
-                        <span>E-mail com Código de Segurança Enviado!</span>
-                      </div>
-                      <p className="text-[11px] text-emerald-700 leading-relaxed">
-                        Enviamos a mensagem com o código de 6 dígitos para o e-mail: <strong>{resetMaskedEmail}</strong>.
-                      </p>
-                      <div className="p-2.5 rounded-xl bg-white/80 border border-emerald-200 text-[11px] text-emerald-800">
-                        <span>⏳ O código é válido por <strong>10 minutos</strong>. Verifique sua Caixa de Entrada e Pasta de Spam.</span>
-                      </div>
+                  <div className="rounded-2xl bg-emerald-50/90 border border-emerald-200/90 p-4 mb-3 text-xs text-emerald-900 space-y-2">
+                    <div className="flex items-center gap-1.5 font-bold text-emerald-800">
+                      <CheckCircle2 size={16} className="text-emerald-600" />
+                      <span>E-mail com Código de Segurança Enviado!</span>
                     </div>
-                  ) : (
-                    // Caso 2: Chaves de e-mail ainda não configuradas no .env (Modo de Demonstração / Setup)
-                    <div className="rounded-2xl bg-blue-50/90 border border-blue-200/90 p-4 mb-3 text-xs text-slate-800 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5 font-bold text-rotta-navy">
-                          <Mail size={15} className="text-rotta-blue" />
-                          <span>Código de Redefinição Gerado</span>
-                        </div>
-                        <span className="text-[10px] bg-blue-100 text-rotta-blue font-bold px-2 py-0.5 rounded-full">
-                          Validade: 10 min
-                        </span>
-                      </div>
-
-                      <p className="text-[11px] text-slate-600 leading-relaxed">
-                        Destinatário: <strong>{resetMaskedEmail}</strong>.
-                      </p>
-
-                      {/* Caixa de Código para testes imediatos */}
-                      <div className="p-3 rounded-xl bg-white border border-blue-200 shadow-2xs space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                            Código Temporário de Segurança:
-                          </span>
-                          <span className="text-base font-black font-mono text-rotta-blue tracking-widest">
-                            {resetSimulatedCode}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setResetCodeInput(resetSimulatedCode)
-                            }}
-                            className="flex-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-rotta-blue py-1.5 px-2 text-[11px] font-bold transition-colors cursor-pointer text-center"
-                          >
-                            Preencher Automaticamente
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard.writeText(resetSimulatedCode)
-                              setCopiedResetCode(true)
-                              setTimeout(() => setCopiedResetCode(false), 2000)
-                            }}
-                            className="rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 py-1.5 px-2.5 text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1"
-                          >
-                            {copiedResetCode ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
-                            <span>{copiedResetCode ? 'Copiado!' : 'Copiar'}</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Opção via WhatsApp caso o cliente precise de atendimento direto */}
-                      <div className="pt-1 flex items-center justify-between text-[11px]">
-                        <span className="text-slate-500">Precisa de suporte agora?</span>
-                        <a
-                          href={`https://api.whatsapp.com/send?phone=5546988037656&text=${encodeURIComponent(
-                            `Olá Douglas Rotta, estou no Portal da Rotta Tecnologia e solicitei a redefinição de senha para a empresa cadastrada com o e-mail: ${resetEmail}. Meu código gerado é ${resetSimulatedCode}.`
-                          )}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-emerald-700 font-bold hover:underline"
-                        >
-                          <MessageSquare size={12} />
-                          <span>Solicitar via WhatsApp</span>
-                        </a>
-                      </div>
-
-                      {/* Dica para ativação do envio de e-mails reais */}
-                      <div className="p-2 rounded-lg bg-amber-50/80 border border-amber-200/60 text-[10px] text-amber-900 leading-tight flex items-start gap-1.5">
-                        <Info size={13} className="text-amber-700 shrink-0 mt-0.5" />
-                        <span>
-                          <strong>Para enviar e-mails reais na caixa de entrada:</strong> adicione as 3 chaves gratuitas do <strong>EmailJS</strong> no arquivo <code>.env</code>.
-                        </span>
-                      </div>
+                    <p className="text-[11px] text-emerald-700 leading-relaxed">
+                      Enviamos a mensagem com o código de 6 dígitos diretamente pelo servidor para:{' '}
+                      <strong>{resetMaskedEmail}</strong>.
+                    </p>
+                    <div className="p-2.5 rounded-xl bg-white/80 border border-emerald-200 text-[11px] text-emerald-800">
+                      <span>⏳ O código é válido por <strong>10 minutos</strong>. Verifique sua Caixa de Entrada e Pasta de Spam.</span>
                     </div>
-                  )}
+                    <div className="pt-1 flex items-center justify-between text-[11px]">
+                      <span className="text-emerald-700/80">Não tem acesso a esse e-mail?</span>
+                      <a
+                        href={`https://api.whatsapp.com/send?phone=5546988037656&text=${encodeURIComponent(
+                          `Olá Rotta Tecnologia, preciso de ajuda para atualizar o e-mail de acesso da minha empresa (${resetEmail}).`
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-emerald-800 font-bold hover:underline"
+                      >
+                        <MessageSquare size={12} />
+                        <span>Falar no WhatsApp</span>
+                      </a>
+                    </div>
+                  </div>
 
                   <label className="block text-xs font-bold text-slate-700 mb-1.5 text-center">
                     Digite o Código de Verificação
@@ -1726,40 +1569,9 @@ export function ClientLogin({
                     {faMaskedEmail}
                   </p>
                   <p className="text-[11px] text-amber-900 pt-0.5">
-                    {faEmailStatus.sent
-                      ? '✓ E-mail enviado via servidor seguro.'
-                      : 'Verifique a caixa de entrada da sua empresa.'}
+                    ✓ Código enviado diretamente pelo servidor seguro. Verifique sua Caixa de Entrada e Spam (válido por 15 minutos).
                   </p>
                 </div>
-
-                {/* Bloco de Código de Teste (para homologação ágil) */}
-                {faSimulatedCode && (
-                  <div className="p-3 rounded-xl bg-slate-900 text-white text-xs space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-extrabold text-[11px] uppercase tracking-wider text-amber-400">
-                        Código de Ativação:
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFaCodeInput(faSimulatedCode)
-                          setFaCopiedCode(true)
-                          setTimeout(() => setFaCopiedCode(false), 2000)
-                        }}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-900 bg-amber-400 hover:bg-amber-300 px-2 py-0.5 rounded cursor-pointer transition-colors"
-                      >
-                        {faCopiedCode ? <Check size={12} className="text-emerald-800" /> : <Copy size={12} />}
-                        <span>{faCopiedCode ? 'Inserido!' : 'Auto-Preencher'}</span>
-                      </button>
-                    </div>
-                    <div className="font-mono text-xl font-black text-center tracking-widest text-amber-300 py-1 bg-slate-950 rounded-lg border border-slate-700">
-                      {faSimulatedCode}
-                    </div>
-                    <p className="text-[10px] text-slate-400 text-center">
-                      (Válido por 15 minutos • Proteção anti-ataques)
-                    </p>
-                  </div>
-                )}
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">

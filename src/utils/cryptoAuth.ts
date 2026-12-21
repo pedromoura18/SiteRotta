@@ -10,11 +10,12 @@
 import type { ClientCompany } from '../types/clientPortal'
 import { getAllClientCompanies, saveAllClientCompanies } from '../data/mockClientData'
 
-// Limpeza única de caches legados antigos que armazenavam hashes no navegador
-const LEGACY_USERS_STORAGE_KEY = 'rotta_registered_users_v2'
+// Limpeza única de caches legados antigos que armazenavam hashes ou códigos no navegador
 try {
   if (typeof window !== 'undefined' && window.localStorage) {
-    window.localStorage.removeItem(LEGACY_USERS_STORAGE_KEY)
+    window.localStorage.removeItem('rotta_registered_users_v2')
+    window.localStorage.removeItem('rotta_pwd_reset_sessions_v2')
+    window.localStorage.removeItem('rotta_first_access_sessions_v1')
   }
 } catch {
   // ignore
@@ -362,145 +363,94 @@ export async function authenticateWithSecurity(
 
 /**
  * =========================================================================
- * SISTEMA SEGURO DE RECUPERAÇÃO DE SENHA (ESQUECI MINHA SENHA)
+ * SISTEMA SEGURO DE RECUPERAÇÃO DE SENHA (100% SERVER-SIDE VIA /api/auth)
+ * =========================================================================
+ * O código de 6 dígitos é gerado e enviado diretamente pelo servidor ao
+ * e-mail do cliente — nunca transita nem aparece no navegador.
  * =========================================================================
  */
-const PASSWORD_RESET_STORAGE_KEY = 'rotta_pwd_reset_sessions_v2'
-
-export interface PasswordResetSession {
-  email: string
-  code: string
-  token: string
-  expiresAt: number
-  attemptsRemaining: number
-  isVerified?: boolean
-}
 
 export async function requestPasswordReset(emailInput: string): Promise<{
   success: boolean
   error?: string
-  token?: string
+  challengeToken?: string
   maskedEmail?: string
-  code?: string
-  userName?: string
+  message?: string
 }> {
   const cleanEmail = emailInput.trim().toLowerCase()
   if (!cleanEmail || !cleanEmail.includes('@')) {
     return { success: false, error: 'Por favor, informe um endereço de e-mail corporativo válido.' }
   }
 
-  // Consulta no servidor se existe uma conta cliente ativa para este e-mail (sem expor lista de usuários)
-  const checkRes = await callAuthApi<{
-    success?: boolean
-    error?: string
-    maskedEmail?: string
-    userName?: string
-  }>({
-    action: 'check_reset_email',
-    email: cleanEmail,
-  })
-
-  if (!checkRes.ok || !checkRes.data?.success) {
-    return {
-      success: false,
-      error:
-        checkRes.data?.error ||
-        'E-mail corporativo não localizado na base de clientes ativados da Rotta.',
-    }
-  }
-
-  const code = Math.floor(100000 + Math.random() * 900000).toString()
-  const token = `reset-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`
-  const expiresAt = Date.now() + 10 * 60 * 1000 // 10 minutos de validade
-
-  const session: PasswordResetSession = {
-    email: cleanEmail,
-    code,
-    token,
-    expiresAt,
-    attemptsRemaining: 3,
-    isVerified: false,
-  }
-
   try {
-    localStorage.setItem(PASSWORD_RESET_STORAGE_KEY, JSON.stringify(session))
-  } catch (e) {
-    console.warn('Erro ao salvar sessão de recuperação:', e)
-  }
+    const res = await callAuthApi<{
+      success?: boolean
+      error?: string
+      challengeToken?: string
+      maskedEmail?: string
+      message?: string
+    }>({
+      action: 'send_client_reset_code',
+      email: cleanEmail,
+    })
 
-  return {
-    success: true,
-    token,
-    maskedEmail: checkRes.data.maskedEmail || cleanEmail,
-    code,
-    userName: checkRes.data.userName || 'Cliente Rotta',
-  }
-}
-
-export function verifyPasswordResetCode(
-  token: string,
-  codeInput: string
-): { success: boolean; error?: string } {
-  try {
-    const raw = localStorage.getItem(PASSWORD_RESET_STORAGE_KEY)
-    if (!raw) {
-      return { success: false, error: 'Sessão de recuperação expirada ou não encontrada. Solicite novamente.' }
-    }
-
-    const session: PasswordResetSession = JSON.parse(raw)
-    if (session.token !== token) {
-      return { success: false, error: 'Token de recuperação inválido.' }
-    }
-
-    if (Date.now() > session.expiresAt) {
-      localStorage.removeItem(PASSWORD_RESET_STORAGE_KEY)
-      return { success: false, error: 'O código de verificação expirou (validade de 10 min). Solicite um novo código.' }
-    }
-
-    if (session.attemptsRemaining <= 0) {
-      localStorage.removeItem(PASSWORD_RESET_STORAGE_KEY)
-      return { success: false, error: 'Número máximo de tentativas incorretas excedido. Solicite um novo código por segurança.' }
-    }
-
-    if (session.code !== codeInput.trim()) {
-      session.attemptsRemaining -= 1
-      localStorage.setItem(PASSWORD_RESET_STORAGE_KEY, JSON.stringify(session))
+    if (!res.ok || !res.data?.success || !res.data.challengeToken) {
       return {
         success: false,
-        error: `Código de verificação incorreto. Você tem mais ${session.attemptsRemaining} tentativa(s).`,
+        error:
+          res.data?.error ||
+          'Não foi possível enviar o código de verificação para este e-mail.',
       }
     }
 
-    session.isVerified = true
-    localStorage.setItem(PASSWORD_RESET_STORAGE_KEY, JSON.stringify(session))
-    return { success: true }
+    return {
+      success: true,
+      challengeToken: res.data.challengeToken,
+      maskedEmail: res.data.maskedEmail || cleanEmail,
+      message: res.data.message,
+    }
   } catch {
-    return { success: false, error: 'Falha ao validar código de segurança.' }
+    return { success: false, error: 'Erro de conexão com o servidor de envio seguro.' }
+  }
+}
+
+export async function verifyPasswordResetCode(
+  challengeToken: string,
+  codeInput: string
+): Promise<{ success: boolean; verifiedToken?: string; error?: string }> {
+  try {
+    const res = await callAuthApi<{
+      success?: boolean
+      verifiedToken?: string
+      error?: string
+    }>({
+      action: 'verify_client_reset_code',
+      challengeToken,
+      code: codeInput.trim(),
+    })
+
+    if (!res.ok || !res.data?.success || !res.data.verifiedToken) {
+      return { success: false, error: res.data?.error || 'Código incorreto ou expirado.' }
+    }
+
+    return { success: true, verifiedToken: res.data.verifiedToken }
+  } catch {
+    return { success: false, error: 'Falha ao validar código de segurança no servidor.' }
   }
 }
 
 export async function completePasswordReset(
-  token: string,
+  verifiedToken: string,
   newPassword: string
 ): Promise<{ success: boolean; error?: string }> {
+  if (newPassword.length < 6) {
+    return { success: false, error: 'A nova senha deve ter no mínimo 6 caracteres.' }
+  }
+
   try {
-    const raw = localStorage.getItem(PASSWORD_RESET_STORAGE_KEY)
-    if (!raw) {
-      return { success: false, error: 'Sessão de redefinição expirada. Inicie o processo novamente.' }
-    }
-
-    const session: PasswordResetSession = JSON.parse(raw)
-    if (session.token !== token || !session.isVerified) {
-      return { success: false, error: 'Código de segurança não verificado.' }
-    }
-
-    if (newPassword.length < 6) {
-      return { success: false, error: 'A nova senha deve ter no mínimo 6 caracteres.' }
-    }
-
     const res = await callAuthApi<{ success?: boolean; error?: string }>({
       action: 'reset_password',
-      identifier: session.email,
+      verifiedToken,
       newPassword,
     })
 
@@ -508,9 +458,7 @@ export async function completePasswordReset(
       return { success: false, error: res.data?.error || 'Não foi possível redefinir a senha.' }
     }
 
-    localStorage.removeItem(PASSWORD_RESET_STORAGE_KEY)
     resetFailedLoginAttempts()
-
     return { success: true }
   } catch {
     return { success: false, error: 'Não foi possível redefinir a senha. Tente novamente.' }
@@ -519,22 +467,9 @@ export async function completePasswordReset(
 
 /**
  * =========================================================================
- * FLUXO DE PRIMEIRO ACESSO / ATIVAÇÃO DE CONTA (CNPJ OU CPF DO CONTRATO)
+ * FLUXO DE PRIMEIRO ACESSO / ATIVAÇÃO DE CONTA (100% SERVER-SIDE)
  * =========================================================================
  */
-const FIRST_ACCESS_STORAGE_KEY = 'rotta_first_access_sessions_v1'
-
-export interface FirstAccessSession {
-  companyId: string
-  companyName: string
-  document: string
-  email: string
-  code: string
-  token: string
-  expiresAt: number
-  attemptsRemaining: number
-  isVerified?: boolean
-}
 
 /**
  * Verifica no servidor se um CNPJ, CPF ou e-mail pertence a um contrato ativo da Rotta
@@ -572,7 +507,6 @@ export async function checkFirstAccessEligibility(docOrEmailInput: string): Prom
       }
     }
 
-    // Garante que a empresa localizada fique disponível no cache local para o passo seguinte
     const cached = getAllClientCompanies()
     const idx = cached.findIndex((c) => c.id === res.data.company!.id)
     if (idx >= 0) {
@@ -597,178 +531,117 @@ export async function checkFirstAccessEligibility(docOrEmailInput: string): Prom
 }
 
 /**
- * Inicia a solicitação de ativação gerando o código de segurança de 6 dígitos
+ * Solicita ao servidor o envio direto por e-mail do código de ativação de 6 dígitos
  */
-export function requestFirstAccessCode(
+export async function requestFirstAccessCode(
   companyId: string,
   customEmail?: string
-): {
+): Promise<{
   success: boolean
   error?: string
-  token?: string
-  code?: string
-  company?: ClientCompany
-  email?: string
+  challengeToken?: string
   maskedEmail?: string
-} {
-  const allCompanies = getAllClientCompanies()
-  const company = allCompanies.find((c) => c.id === companyId)
-
-  if (!company) {
-    return { success: false, error: 'Empresa contratante não encontrada na base.' }
-  }
-
-  const targetEmail = (customEmail && customEmail.includes('@') ? customEmail : company.email || '').trim().toLowerCase()
-  if (targetEmail && targetEmail !== company.email) {
-    company.email = targetEmail
-    saveAllClientCompanies(allCompanies)
-    // O e-mail será gravado com segurança no Supabase pelo servidor (/api/auth) ao concluir o Primeiro Acesso
-  }
-
-  const code = Math.floor(100000 + Math.random() * 900000).toString()
-  const token = `fa-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`
-  const expiresAt = Date.now() + 15 * 60 * 1000 // 15 minutos de validade
-
-  const session: FirstAccessSession = {
-    companyId: company.id,
-    companyName: company.name,
-    document: company.cnpj,
-    email: targetEmail || 'contato@empresa.com.br',
-    code,
-    token,
-    expiresAt,
-    attemptsRemaining: 4,
-    isVerified: false,
-  }
-
+  message?: string
+}> {
   try {
-    localStorage.setItem(FIRST_ACCESS_STORAGE_KEY, JSON.stringify(session))
-  } catch (e) {
-    console.warn('Erro ao salvar sessão de primeiro acesso:', e)
-  }
+    const res = await callAuthApi<{
+      success?: boolean
+      error?: string
+      challengeToken?: string
+      maskedEmail?: string
+      message?: string
+    }>({
+      action: 'send_first_access_code',
+      companyId,
+      email: customEmail?.trim().toLowerCase() || undefined,
+    })
 
-  const displayEmail = targetEmail || 'contato@empresa.com.br'
-  const [userPart, domainPart] = displayEmail.split('@')
-  const maskedUser = userPart.length <= 2 ? userPart + '***' : userPart.slice(0, 2) + '***'
-  const maskedEmail = `${maskedUser}@${domainPart || 'empresa.com.br'}`
-
-  return {
-    success: true,
-    token,
-    code,
-    company,
-    email: displayEmail,
-    maskedEmail,
-  }
-}
-
-/**
- * Valida o código de ativação de 6 dígitos recebido pelo cliente
- */
-export function verifyFirstAccessCode(
-  token: string,
-  codeInput: string
-): { success: boolean; error?: string } {
-  try {
-    const raw = localStorage.getItem(FIRST_ACCESS_STORAGE_KEY)
-    if (!raw) {
-      return { success: false, error: 'Sessão de ativação expirada ou não encontrada. Solicite um novo código.' }
-    }
-
-    const session: FirstAccessSession = JSON.parse(raw)
-    if (session.token !== token) {
-      return { success: false, error: 'Token de ativação inválido.' }
-    }
-
-    if (Date.now() > session.expiresAt) {
-      localStorage.removeItem(FIRST_ACCESS_STORAGE_KEY)
-      return { success: false, error: 'O código de ativação expirou (validade de 15 min). Solicite novamente.' }
-    }
-
-    if (session.attemptsRemaining <= 0) {
-      localStorage.removeItem(FIRST_ACCESS_STORAGE_KEY)
-      return { success: false, error: 'Número máximo de tentativas excedido. Solicite um novo código por segurança.' }
-    }
-
-    if (session.code !== codeInput.trim()) {
-      session.attemptsRemaining -= 1
-      localStorage.setItem(FIRST_ACCESS_STORAGE_KEY, JSON.stringify(session))
+    if (!res.ok || !res.data?.success || !res.data.challengeToken) {
       return {
         success: false,
-        error: `Código de verificação incorreto. Você ainda tem ${session.attemptsRemaining} tentativa(s).`,
+        error: res.data?.error || 'Não foi possível enviar o código de ativação por e-mail.',
       }
     }
 
-    session.isVerified = true
-    localStorage.setItem(FIRST_ACCESS_STORAGE_KEY, JSON.stringify(session))
-    return { success: true }
+    return {
+      success: true,
+      challengeToken: res.data.challengeToken,
+      maskedEmail: res.data.maskedEmail || '',
+      message: res.data.message,
+    }
   } catch {
-    return { success: false, error: 'Falha ao validar código de segurança.' }
+    return { success: false, error: 'Erro de conexão ao enviar código de ativação.' }
   }
 }
 
 /**
- * Conclui a criação da senha corporativa no servidor (scrypt) e recebe JWT assinado
+ * Valida no servidor o código de ativação de 6 dígitos recebido no e-mail da empresa
+ */
+export async function verifyFirstAccessCode(
+  challengeToken: string,
+  codeInput: string
+): Promise<{ success: boolean; verifiedToken?: string; error?: string }> {
+  try {
+    const res = await callAuthApi<{
+      success?: boolean
+      verifiedToken?: string
+      error?: string
+    }>({
+      action: 'verify_first_access_code',
+      challengeToken,
+      code: codeInput.trim(),
+    })
+
+    if (!res.ok || !res.data?.success || !res.data.verifiedToken) {
+      return { success: false, error: res.data?.error || 'Código incorreto ou expirado.' }
+    }
+
+    return { success: true, verifiedToken: res.data.verifiedToken }
+  } catch {
+    return { success: false, error: 'Falha ao validar código de ativação no servidor.' }
+  }
+}
+
+/**
+ * Conclui a criação da senha corporativa no servidor (scrypt) após código validado
  */
 export async function completeFirstAccessSetup(
-  token: string,
+  verifiedToken: string,
   newPassword: string
 ): Promise<{ success: boolean; error?: string; company?: ClientCompany; sessionToken?: string }> {
+  if (newPassword.length < 6) {
+    return { success: false, error: 'A senha de acesso deve ter no mínimo 6 caracteres.' }
+  }
+
   try {
-    const raw = localStorage.getItem(FIRST_ACCESS_STORAGE_KEY)
-    if (!raw) {
-      return { success: false, error: 'Sessão de ativação expirada. Reinicie o processo de primeiro acesso.' }
-    }
-
-    const session: FirstAccessSession = JSON.parse(raw)
-    if (session.token !== token || !session.isVerified) {
-      return { success: false, error: 'O código de segurança precisa ser validado antes de criar a senha.' }
-    }
-
-    if (newPassword.length < 6) {
-      return { success: false, error: 'A senha de acesso deve ter no mínimo 6 caracteres.' }
-    }
-
-    const allCompanies = getAllClientCompanies()
-    const company = allCompanies.find((c) => c.id === session.companyId)
-    if (!company) {
-      return { success: false, error: 'Empresa contratante não encontrada na base.' }
-    }
-
-    const cleanEmail = (company.email || session.email || '').trim().toLowerCase()
-    const cleanCnpj = (company.cnpj || session.document || '').replace(/\D/g, '')
-    const primaryIdentifier = cleanEmail.includes('@') ? cleanEmail : cleanCnpj
-    const secondaryIdentifier =
-      cleanEmail.includes('@') && cleanCnpj && cleanCnpj !== cleanEmail ? cleanCnpj : undefined
-
-    if (!primaryIdentifier) {
-      return { success: false, error: 'Não foi possível identificar o e-mail ou CNPJ da empresa.' }
-    }
-
     const res = await callAuthApi<{
       success?: boolean
       error?: string
       token?: string
+      company?: ClientCompany
     }>({
       action: 'complete_first_access',
-      companyId: company.id,
-      identifier: primaryIdentifier,
-      secondaryIdentifier,
-      name: company.name,
+      verifiedToken,
       password: newPassword,
-      email: cleanEmail.includes('@') ? cleanEmail : undefined,
     })
 
-    if (!res.ok || !res.data?.success || !res.data.token) {
+    if (!res.ok || !res.data?.success || !res.data.token || !res.data.company) {
       return { success: false, error: res.data?.error || 'Falha ao ativar credenciais no servidor.' }
     }
 
-    localStorage.removeItem(FIRST_ACCESS_STORAGE_KEY)
+    const cached = getAllClientCompanies()
+    const idx = cached.findIndex((c) => c.id === res.data.company!.id)
+    if (idx >= 0) {
+      cached[idx] = { ...cached[idx], ...res.data.company }
+    } else {
+      cached.push(res.data.company)
+    }
+    saveAllClientCompanies(cached)
     resetFailedLoginAttempts()
 
     return {
       success: true,
-      company,
+      company: res.data.company,
       sessionToken: res.data.token,
     }
   } catch (err: any) {
