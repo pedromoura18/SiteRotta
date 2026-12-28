@@ -679,6 +679,74 @@ export default async function handler(req, res) {
       })
     }
 
+    // ── 8. ORÇAMENTOS / PROPOSTAS COMERCIAIS (ADMIN ONLY) ──
+    if (action === 'get_quotes') {
+      if (!requireAdmin()) return
+      const r = await supaFetch(env, 'orcamentos?select=*&order=created_at.desc&limit=200')
+      if (!r.ok) {
+        return sendJson(res, 200, { ok: false, tableMissing: r.status === 404, data: [] })
+      }
+      return sendJson(res, 200, { ok: true, data: Array.isArray(r.data) ? r.data : [] })
+    }
+
+    if (action === 'save_quote') {
+      if (!requireAdmin()) return
+      const record = body.record && typeof body.record === 'object' ? body.record : null
+      if (!record || !record.id || !record.cliente_nome) {
+        return sendJson(res, 400, { ok: false, error: 'Orçamento inválido.' })
+      }
+      const r = await supaFetch(env, 'orcamentos?on_conflict=id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: record,
+      })
+      return sendJson(res, r.ok ? 200 : 500, { ok: r.ok })
+    }
+
+    if (action === 'delete_quote') {
+      if (!requireAdmin()) return
+      const quoteId = String(body.quoteId || '').trim()
+      if (!quoteId) return sendJson(res, 400, { ok: false, error: 'quoteId obrigatório.' })
+      const r = await supaFetch(env, `orcamentos?id=eq.${encodeURIComponent(quoteId)}`, {
+        method: 'DELETE',
+      })
+      return sendJson(res, r.ok ? 200 : 500, { ok: r.ok })
+    }
+
+    // ── 9. CONTAS A PAGAR / DESPESAS FINANCEIRAS (ADMIN ONLY) ──
+    if (action === 'get_expenses') {
+      if (!requireAdmin()) return
+      const r = await supaFetch(env, 'despesas?select=*&order=vencimento.desc&limit=300')
+      if (!r.ok) {
+        return sendJson(res, 200, { ok: false, tableMissing: r.status === 404, data: [] })
+      }
+      return sendJson(res, 200, { ok: true, data: Array.isArray(r.data) ? r.data : [] })
+    }
+
+    if (action === 'save_expense') {
+      if (!requireAdmin()) return
+      const record = body.record && typeof body.record === 'object' ? body.record : null
+      if (!record || !record.id || !record.descricao) {
+        return sendJson(res, 400, { ok: false, error: 'Despesa inválida.' })
+      }
+      const r = await supaFetch(env, 'despesas?on_conflict=id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: record,
+      })
+      return sendJson(res, r.ok ? 200 : 500, { ok: r.ok })
+    }
+
+    if (action === 'delete_expense') {
+      if (!requireAdmin()) return
+      const expenseId = String(body.expenseId || '').trim()
+      if (!expenseId) return sendJson(res, 400, { ok: false, error: 'expenseId obrigatório.' })
+      const r = await supaFetch(env, `despesas?id=eq.${encodeURIComponent(expenseId)}`, {
+        method: 'DELETE',
+      })
+      return sendJson(res, r.ok ? 200 : 500, { ok: r.ok })
+    }
+
     return sendJson(res, 400, { ok: false, error: `Ação desconhecida: ${action}` })
   } catch (err) {
     return sendJson(res, 500, {

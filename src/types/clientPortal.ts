@@ -186,6 +186,59 @@ export interface InventoryMovement {
   author?: string
 }
 
+export type QuoteType = 'locacao' | 'assistencia'
+export type QuoteStatus = 'rascunho' | 'enviado' | 'aprovado' | 'recusado' | 'convertido'
+
+export interface QuoteItem {
+  id: string
+  description: string
+  quantity: number
+  unitPrice: number
+}
+
+export interface CommercialQuote {
+  id: string
+  number: string
+  type: QuoteType
+  status: QuoteStatus
+  companyId?: string
+  customerName: string
+  customerDocument?: string
+  customerContact?: string
+  customerPhone?: string
+  customerEmail?: string
+  validityDays: number
+  items: QuoteItem[]
+  discount: number
+  totalValue: number
+  notes?: string
+  createdAt: string
+}
+
+export type ExpenseCategory =
+  | 'suprimentos'
+  | 'pecas'
+  | 'operacional'
+  | 'impostos'
+  | 'combustivel'
+  | 'equipamentos'
+  | 'outros'
+
+export interface FinancialExpense {
+  id: string
+  description: string
+  category: ExpenseCategory
+  supplier?: string
+  value: number
+  dueDate: string // 'YYYY-MM-DD'
+  status: 'pendente' | 'pago'
+  paidAt?: string
+  companyId?: string
+  companyName?: string
+  notes?: string
+  createdAt?: string
+}
+
 export type TicketCategory =
   | 'defeito'
   | 'qualidade'

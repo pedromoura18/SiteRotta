@@ -38,6 +38,7 @@ import {
   Sparkles,
   DollarSign,
   Calculator,
+  BarChart3,
 } from 'lucide-react'
 import type {
   ClientCompany,
@@ -59,6 +60,9 @@ import { FleetLiveGrid } from './admin/FleetLiveGrid'
 import { MonthlyClosingModule } from './admin/MonthlyClosingModule'
 import { InventoryModule } from './admin/InventoryModule'
 import { PricingCalculatorModule } from './admin/PricingCalculatorModule'
+import { QuotesModule } from './admin/QuotesModule'
+import { FinanceModule } from './admin/FinanceModule'
+import { ReportsModule } from './admin/ReportsModule'
 import { AdminCommandPalette } from './admin/AdminCommandPalette'
 import {
   PrinterDetailDrawer,
@@ -87,8 +91,11 @@ type AdminSection =
   | 'painel'
   | 'clientes'
   | 'contratos'
+  | 'orcamentos'
   | 'fechamentos'
+  | 'financeiro'
   | 'precificador'
+  | 'relatorios'
   | 'impressoras'
   | 'leituras'
   | 'chamados'
@@ -674,6 +681,7 @@ export function AdminDashboard({
       items: [
         { id: 'clientes', label: 'Clientes', icon: Users, badge: activeCompanies.length, badgeTone: 'neutral' },
         { id: 'contratos', label: 'Contratos', icon: FileCheck2, badge: contracts.length, badgeTone: 'neutral' },
+        { id: 'orcamentos', label: 'Orçamentos', icon: FileText },
         {
           id: 'fechamentos',
           label: 'Fechamento Mensal',
@@ -681,11 +689,13 @@ export function AdminDashboard({
           badge: currentMonthInvoices.length || undefined,
           badgeTone: 'amber',
         },
+        { id: 'financeiro', label: 'Financeiro', icon: DollarSign },
         {
           id: 'precificador',
           label: 'Precificador',
           icon: Calculator,
         },
+        { id: 'relatorios', label: 'Relatórios', icon: BarChart3 },
       ],
     },
     {
@@ -894,8 +904,11 @@ export function AdminDashboard({
                 {section === 'painel' && 'Visão Geral'}
                 {section === 'clientes' && 'Clientes'}
                 {section === 'contratos' && 'Gerenciador de Contratos'}
+                {section === 'orcamentos' && 'Orçamentos & Propostas Comerciais'}
                 {section === 'fechamentos' && 'Fechamento Mensal'}
+                {section === 'financeiro' && 'Financeiro • Fluxo de Caixa'}
                 {section === 'precificador' && 'Precifica Rotta • Calculadora'}
+                {section === 'relatorios' && 'Relatórios Gerenciais'}
                 {section === 'impressoras' && 'Parque de Máquinas'}
                 {section === 'leituras' && 'Leituras & Contadores'}
                 {section === 'chamados' && 'Ordens de Serviço (OS)'}
@@ -1762,6 +1775,25 @@ export function AdminDashboard({
           )}
 
           {/* ════════════════════════════════════════════════════════════════ */}
+          {/* 3B. ORÇAMENTOS / PROPOSTAS COMERCIAIS                            */}
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {section === 'orcamentos' && (
+            <QuotesModule
+              companies={companies}
+              onConvertToContract={(quote) => {
+                onShowToast(`Orçamento ${quote.number} aprovado! Selecione o cliente e finalize o contrato.`)
+                setIsWizardContractOpen(true)
+              }}
+              onConvertToOS={(ticket) => {
+                onCreateTicket?.(ticket)
+                onShowToast(`OS ${ticket.protocol} aberta a partir do orçamento!`)
+                navigateTo('chamados')
+              }}
+              onShowToast={onShowToast}
+            />
+          )}
+
+          {/* ════════════════════════════════════════════════════════════════ */}
           {/* 4. FECHAMENTO MENSAL (COM APURAÇÃO REAL DE FRANQUIA & EXCEDENTE) */}
           {/* ════════════════════════════════════════════════════════════════ */}
           {section === 'fechamentos' && (
@@ -1782,12 +1814,40 @@ export function AdminDashboard({
           )}
 
           {/* ════════════════════════════════════════════════════════════════ */}
+          {/* 4A. FINANCEIRO COMPLETO (RECEBER + PAGAR + LUCRO REAL)           */}
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {section === 'financeiro' && (
+            <FinanceModule
+              companies={companies}
+              invoices={invoices}
+              onOpenInvoice2aVia={(inv) => setViewingInvoice2aVia(inv)}
+              onShowToast={onShowToast}
+            />
+          )}
+
+          {/* ════════════════════════════════════════════════════════════════ */}
           {/* 4B. PRECIFICADOR DE CONTRATOS (PRECIFICA ROTTA)                  */}
           {/* ════════════════════════════════════════════════════════════════ */}
           {section === 'precificador' && (
             <PricingCalculatorModule
               equipments={equipments}
               onStartContract={() => setIsWizardContractOpen(true)}
+              onShowToast={onShowToast}
+            />
+          )}
+
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {/* 4C. RELATÓRIOS GERENCIAIS (RENTABILIDADE, VENCIMENTOS, CONSUMO)  */}
+          {/* ════════════════════════════════════════════════════════════════ */}
+          {section === 'relatorios' && (
+            <ReportsModule
+              companies={companies}
+              contracts={contracts}
+              equipments={equipments}
+              onOpenContractEditor={(contractId) => {
+                navigateTo('contratos')
+                setEditingContractId(contractId)
+              }}
               onShowToast={onShowToast}
             />
           )}
@@ -2642,6 +2702,9 @@ export function AdminDashboard({
       {/* ── DRAWERS LATERAIS ── */}
       <PrinterDetailDrawer
         equipment={selectedPrinterDrawer}
+        tickets={tickets}
+        supplies={supplies}
+        counters={counters}
         onClose={() => setSelectedPrinterDrawer(null)}
         onOpenOS={(eq) => {
           setPreselectedOsEq(eq)

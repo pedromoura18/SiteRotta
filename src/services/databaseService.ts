@@ -13,6 +13,11 @@ import type {
   InventoryItem,
   InventoryMovement,
   InventoryCategory,
+  CommercialQuote,
+  QuoteStatus,
+  QuoteType,
+  FinancialExpense,
+  ExpenseCategory,
 } from '../types/clientPortal'
 import {
   getPortalSession,
@@ -1078,6 +1083,184 @@ export async function recordInventoryMovementCloud(
       autor: movement.author || 'Douglas Rotta',
       created_at: new Date().toISOString(),
     },
+  })
+  return Boolean(res.ok && res.data?.ok)
+}
+
+// ─── ORÇAMENTOS / PROPOSTAS COMERCIAIS (ADMIN ONLY + FALLBACK LOCAL) ───
+
+const QUOTES_STORAGE_KEY = 'rotta_quotes_v1'
+
+export function getLocalQuotes(): CommercialQuote[] {
+  try {
+    const raw = localStorage.getItem(QUOTES_STORAGE_KEY)
+    return raw ? JSON.parse(raw) : []
+  } catch {
+    return []
+  }
+}
+
+export function saveLocalQuotes(quotes: CommercialQuote[]) {
+  try {
+    localStorage.setItem(QUOTES_STORAGE_KEY, JSON.stringify(quotes))
+  } catch {
+    // ignore
+  }
+}
+
+export async function getCloudQuotes(): Promise<{
+  ok: boolean
+  tableMissing?: boolean
+  data: CommercialQuote[]
+}> {
+  const res = await callPortalDataApi<{
+    ok?: boolean
+    tableMissing?: boolean
+    data?: Record<string, any>[]
+  }>({ action: 'get_quotes' })
+
+  if (!res.ok || !res.data?.ok) {
+    return { ok: false, tableMissing: Boolean(res.data?.tableMissing), data: getLocalQuotes() }
+  }
+
+  const mapped: CommercialQuote[] = (res.data.data || []).map((row) => ({
+    id: row.id,
+    number: row.numero || 'ORC-001',
+    type: (row.tipo as QuoteType) || 'locacao',
+    status: (row.status as QuoteStatus) || 'rascunho',
+    companyId: row.empresa_id || undefined,
+    customerName: row.cliente_nome || '',
+    customerDocument: row.cliente_documento || '',
+    customerContact: row.cliente_contato || '',
+    customerPhone: row.cliente_telefone || '',
+    customerEmail: row.cliente_email || '',
+    validityDays: Number(row.validade_dias) || 15,
+    items: Array.isArray(row.itens) ? row.itens : [],
+    discount: Number(row.desconto) || 0,
+    totalValue: Number(row.valor_total) || 0,
+    notes: row.observacoes || '',
+    createdAt: row.created_at
+      ? new Date(row.created_at).toLocaleDateString('pt-BR')
+      : new Date().toLocaleDateString('pt-BR'),
+  }))
+
+  saveLocalQuotes(mapped)
+  return { ok: true, data: mapped }
+}
+
+export async function saveQuoteCloud(quote: CommercialQuote): Promise<boolean> {
+  const res = await callPortalDataApi<{ ok?: boolean }>({
+    action: 'save_quote',
+    record: {
+      id: quote.id,
+      numero: quote.number,
+      tipo: quote.type,
+      status: quote.status,
+      empresa_id: quote.companyId || null,
+      cliente_nome: quote.customerName,
+      cliente_documento: quote.customerDocument || '',
+      cliente_contato: quote.customerContact || '',
+      cliente_telefone: quote.customerPhone || '',
+      cliente_email: quote.customerEmail || '',
+      validade_dias: quote.validityDays,
+      itens: quote.items,
+      desconto: quote.discount,
+      valor_total: quote.totalValue,
+      observacoes: quote.notes || '',
+      updated_at: new Date().toISOString(),
+    },
+  })
+  return Boolean(res.ok && res.data?.ok)
+}
+
+export async function deleteQuoteCloud(quoteId: string): Promise<boolean> {
+  const res = await callPortalDataApi<{ ok?: boolean }>({
+    action: 'delete_quote',
+    quoteId,
+  })
+  return Boolean(res.ok && res.data?.ok)
+}
+
+// ─── DESPESAS / CONTAS A PAGAR (ADMIN ONLY + FALLBACK LOCAL) ───
+
+const EXPENSES_STORAGE_KEY = 'rotta_expenses_v1'
+
+export function getLocalExpenses(): FinancialExpense[] {
+  try {
+    const raw = localStorage.getItem(EXPENSES_STORAGE_KEY)
+    return raw ? JSON.parse(raw) : []
+  } catch {
+    return []
+  }
+}
+
+export function saveLocalExpenses(expenses: FinancialExpense[]) {
+  try {
+    localStorage.setItem(EXPENSES_STORAGE_KEY, JSON.stringify(expenses))
+  } catch {
+    // ignore
+  }
+}
+
+export async function getCloudExpenses(): Promise<{
+  ok: boolean
+  tableMissing?: boolean
+  data: FinancialExpense[]
+}> {
+  const res = await callPortalDataApi<{
+    ok?: boolean
+    tableMissing?: boolean
+    data?: Record<string, any>[]
+  }>({ action: 'get_expenses' })
+
+  if (!res.ok || !res.data?.ok) {
+    return { ok: false, tableMissing: Boolean(res.data?.tableMissing), data: getLocalExpenses() }
+  }
+
+  const mapped: FinancialExpense[] = (res.data.data || []).map((row) => ({
+    id: row.id,
+    description: row.descricao || '',
+    category: (row.categoria as ExpenseCategory) || 'operacional',
+    supplier: row.fornecedor || '',
+    value: Number(row.valor) || 0,
+    dueDate: row.vencimento || '',
+    status: row.status === 'pago' ? 'pago' : 'pendente',
+    paidAt: row.data_pagamento || undefined,
+    companyId: row.empresa_id || undefined,
+    companyName: row.empresa_nome || undefined,
+    notes: row.observacoes || '',
+    createdAt: row.created_at || undefined,
+  }))
+
+  saveLocalExpenses(mapped)
+  return { ok: true, data: mapped }
+}
+
+export async function saveExpenseCloud(expense: FinancialExpense): Promise<boolean> {
+  const res = await callPortalDataApi<{ ok?: boolean }>({
+    action: 'save_expense',
+    record: {
+      id: expense.id,
+      descricao: expense.description,
+      categoria: expense.category,
+      fornecedor: expense.supplier || '',
+      valor: expense.value,
+      vencimento: expense.dueDate,
+      status: expense.status,
+      data_pagamento: expense.paidAt || null,
+      empresa_id: expense.companyId || null,
+      empresa_nome: expense.companyName || null,
+      observacoes: expense.notes || '',
+      updated_at: new Date().toISOString(),
+    },
+  })
+  return Boolean(res.ok && res.data?.ok)
+}
+
+export async function deleteExpenseCloud(expenseId: string): Promise<boolean> {
+  const res = await callPortalDataApi<{ ok?: boolean }>({
+    action: 'delete_expense',
+    expenseId,
   })
   return Boolean(res.ok && res.data?.ok)
 }
