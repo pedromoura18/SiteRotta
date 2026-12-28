@@ -148,21 +148,21 @@ export function HoneywellLogo({ className = 'h-6 w-auto' }: LogoProps) {
 }
 
 export const partnerBrandList = [
-  { id: 'brother', name: 'Brother', Component: BrotherLogo },
-  { id: 'epson', name: 'Epson', Component: EpsonLogo },
-  { id: 'dell', name: 'Dell', Component: DellLogo },
-  { id: 'hp', name: 'HP', Component: HpLogo },
-  { id: 'zebra', name: 'Zebra', Component: ZebraLogo },
-  { id: 'elgin', name: 'Elgin', Component: ElginLogo },
-  { id: 'bematech', name: 'Bematech', Component: BematechLogo },
-  { id: 'honeywell', name: 'Honeywell', Component: HoneywellLogo },
+  { id: 'brother', name: 'Brother', tag: 'Impressão & Scanners', Component: BrotherLogo },
+  { id: 'epson', name: 'Epson', tag: 'Corporativo & Tanque', Component: EpsonLogo },
+  { id: 'dell', name: 'Dell', tag: 'Estações & TI', Component: DellLogo },
+  { id: 'hp', name: 'HP', tag: 'Multifuncionais', Component: HpLogo },
+  { id: 'zebra', name: 'Zebra', tag: 'Etiquetas Industriais', Component: ZebraLogo },
+  { id: 'elgin', name: 'Elgin', tag: 'Automação & PDV', Component: ElginLogo },
+  { id: 'bematech', name: 'Bematech', tag: 'Frente de Caixa', Component: BematechLogo },
+  { id: 'honeywell', name: 'Honeywell', tag: 'Leitores 2D & Coleta', Component: HoneywellLogo },
 ]
 
 export function PartnerLogos() {
   const brandsDoubled = [...partnerBrandList, ...partnerBrandList]
 
   return (
-    <div className="relative w-full py-4">
+    <div className="relative w-full py-2">
       <div className="brand-marquee">
         <div className="brand-track">
           {brandsDoubled.map((brand, idx) => {
@@ -170,9 +170,14 @@ export function PartnerLogos() {
             return (
               <div
                 key={`${brand.id}-${idx}`}
-                className="brand-item"
+                className="brand-item group"
               >
-                <LogoComp className="h-7 sm:h-8 w-auto transition-transform hover:scale-105" />
+                <div className="flex h-9 items-center justify-center">
+                  <LogoComp className="h-7 sm:h-8 w-auto transition-transform duration-300 group-hover:scale-105" />
+                </div>
+                <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 group-hover:text-[#3568FD] transition-colors">
+                  {brand.tag}
+                </span>
               </div>
             )
           })}

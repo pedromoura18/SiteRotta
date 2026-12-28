@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { useSiteData } from '../context/SiteContext'
+import { BrandCornerBrackets, BrandOrbitalRings, BrandPattern } from './BrandPattern'
 import { useScrollReveal } from '../utils/useParallax'
 import { useAnimatedMetric, useMouseSpotlight } from '../utils/useMotionEffects'
 
@@ -46,15 +47,21 @@ export function AboutPage() {
   const ctaSpotlight = useMouseSpotlight()
 
   return (
-    <div className="min-h-screen bg-[#F4F6FA] text-slate-900">
+    <div className="min-h-screen bg-[#EEF2F9] text-slate-900">
       {/* ─── 1. Hero Editorial Arredondado ─── */}
       <section className="p-2.5 sm:p-4 lg:p-5">
         <div
           {...heroSpotlight.handlers}
-          className="relative mx-auto max-w-[1520px] rounded-[24px] sm:rounded-[32px] overflow-hidden bg-gradient-to-br from-[#0E0920] via-[#160D33] to-[#23195A] text-white px-6 sm:px-10 lg:px-14 py-14 sm:py-20 shadow-2xl"
+          className="relative mx-auto max-w-[1520px] rounded-[24px] sm:rounded-[32px] overflow-hidden bg-[#25174E] text-white px-6 sm:px-10 lg:px-14 py-14 sm:py-20 shadow-2xl"
         >
-          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-50" />
-          <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[#22ECFF]/15 blur-3xl" />
+          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-40" />
+          <BrandPattern
+            variant="corner"
+            tone="subtle"
+            opacity={0.95}
+            className="absolute top-0 right-0 w-44 h-44 sm:w-64 sm:h-64"
+          />
+          <BrandOrbitalRings className="pointer-events-none absolute -right-28 -bottom-28 w-[420px] h-[420px] opacity-65" />
           <div
             className="pointer-events-none absolute inset-0 transition-opacity duration-500 hidden lg:block"
             style={{
@@ -69,9 +76,9 @@ export function AboutPage() {
               <span>Institucional • Desde 2016</span>
             </div>
 
-            <h1 className="hero-text-animate-2 text-3xl sm:text-5xl lg:text-[56px] font-black tracking-[-0.03em] leading-[1.06]">
+            <h1 className="hero-text-animate-2 text-3xl sm:text-5xl lg:text-[56px] font-black tracking-[-0.03em] leading-[1.06] [text-wrap:balance]">
               Sobre a{' '}
-              <span className="bg-gradient-to-r from-[#22ECFF] via-[#60A5FA] to-white bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-[#2CE3FD] via-[#7CC4FF] to-white bg-clip-text text-transparent">
                 Rotta Tecnologia
               </span>
             </h1>
@@ -176,11 +183,12 @@ export function AboutPage() {
         </div>
       </section>
 
-      {/* ─── 3. (02) Trajetória em Números Animados (Bloco Escuro) ─── */}
+      {/* ─── 3. (02) Trajetória em Números Animados (Bloco Cobalto/Marinho Oficial) ─── */}
       <section className="px-2.5 sm:px-4 lg:px-5 py-4">
-        <div className="mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-gradient-to-br from-[#0E0920] via-[#160D33] to-[#1E1445] text-white px-6 sm:px-10 lg:px-14 py-14 sm:py-16 relative overflow-hidden shadow-2xl">
-          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-45" />
-          <div className="relative z-10">
+        <div className="mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-[#25174E] text-white relative overflow-hidden shadow-2xl">
+          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-35" />
+          <BrandOrbitalRings className="pointer-events-none absolute -left-24 -top-24 w-[440px] h-[440px] opacity-70" />
+          <div className="relative z-10 px-6 sm:px-10 lg:px-14 py-14 sm:py-16">
             <div className="text-center max-w-xl mx-auto mb-10 space-y-2 reveal-on-scroll">
               <span className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#22ECFF]">
                 (02) Resultados Sólidos
@@ -201,6 +209,7 @@ export function AboutPage() {
               ))}
             </div>
           </div>
+          <BrandPattern variant="strip-horizontal" tone="vivid" opacity={0.9} className="w-full h-5" />
         </div>
       </section>
 
@@ -259,9 +268,10 @@ export function AboutPage() {
       <section className="px-2.5 sm:px-4 lg:px-5 pb-14">
         <div
           {...ctaSpotlight.handlers}
-          className="relative mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-gradient-to-br from-[#120B2B] via-[#1C1654] to-[#284CD4] p-8 sm:p-14 text-white text-center overflow-hidden shadow-2xl"
+          className="relative mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-gradient-to-br from-[#25174E] via-[#281E68] to-[#3568FD] p-8 sm:p-14 text-white text-center overflow-hidden shadow-2xl"
         >
-          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-45" />
+          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-40" />
+          <BrandCornerBrackets color="#2CE3FD" className="opacity-35" />
           <div
             className="pointer-events-none absolute inset-0 transition-opacity duration-500 hidden lg:block"
             style={{

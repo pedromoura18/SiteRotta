@@ -166,8 +166,10 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
 
   return (
     <>
-      {/* ─── Header Principal Limpo & Moderno ─── */}
-      <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl shadow-[0_2px_18px_-8px_rgba(15,23,42,0.12)] transition-all duration-300 pt-safe">
+      {/* ─── Header Principal Limpo & Identidade Visual Rotta ─── */}
+      <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/92 backdrop-blur-xl shadow-[0_2px_18px_-8px_rgba(37,23,78,0.14)] transition-all duration-300 pt-safe">
+        {/* Linha assinatura da tríade oficial Rotta (#25174E → #3568FD → #2CE3FD) */}
+        <div className="h-[3px] w-full bg-gradient-to-r from-[#25174E] via-[#3568FD] to-[#2CE3FD]" />
         <div className="container-shell flex h-16 sm:h-[74px] items-center justify-between gap-2">
           {/* Logotipo Oficial Rotta */}
           <button

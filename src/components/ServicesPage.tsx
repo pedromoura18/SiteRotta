@@ -11,6 +11,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { useSiteData } from '../context/SiteContext'
+import { BrandCornerBrackets, BrandOrbitalRings, BrandPattern } from './BrandPattern'
 import { useScrollReveal } from '../utils/useParallax'
 import { useMouseSpotlight, useStickyCardStack } from '../utils/useMotionEffects'
 
@@ -39,15 +40,20 @@ export function ServicesPage({ onNavigateToProducts }: ServicesPageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#F4F6FA] text-slate-900">
+    <div className="min-h-screen bg-[#EEF2F9] text-slate-900">
       {/* ─── 1. Hero Editorial Arredondado ─── */}
       <section className="p-2.5 sm:p-4 lg:p-5">
         <div
           {...heroSpotlight.handlers}
-          className="relative mx-auto max-w-[1520px] rounded-[24px] sm:rounded-[32px] overflow-hidden bg-gradient-to-br from-[#0E0920] via-[#160D33] to-[#24328A] text-white px-6 sm:px-10 lg:px-14 py-14 sm:py-20 shadow-2xl"
+          className="relative mx-auto max-w-[1520px] rounded-[24px] sm:rounded-[32px] overflow-hidden bg-[#25174E] text-white px-6 sm:px-10 lg:px-14 py-14 sm:py-20 shadow-2xl"
         >
-          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-50" />
-          <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[#22ECFF]/15 blur-3xl" />
+          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-40" />
+          <BrandPattern
+            variant="corner"
+            tone="subtle"
+            opacity={0.95}
+            className="absolute top-0 right-0 w-44 h-44 sm:w-64 sm:h-64"
+          />
           <div
             className="pointer-events-none absolute inset-0 transition-opacity duration-500 hidden lg:block"
             style={{
@@ -62,9 +68,9 @@ export function ServicesPage({ onNavigateToProducts }: ServicesPageProps) {
               <span>Nossos Serviços Oficiais</span>
             </div>
 
-            <h1 className="hero-text-animate-2 text-3xl sm:text-5xl lg:text-[56px] font-black tracking-[-0.03em] leading-[1.06]">
+            <h1 className="hero-text-animate-2 text-3xl sm:text-5xl lg:text-[56px] font-black tracking-[-0.03em] leading-[1.06] [text-wrap:balance]">
               Soluções Completas de{' '}
-              <span className="bg-gradient-to-r from-[#22ECFF] via-[#60A5FA] to-white bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-[#2CE3FD] via-[#7CC4FF] to-white bg-clip-text text-transparent">
                 Tecnologia & Gestão
               </span>
             </h1>
@@ -121,15 +127,18 @@ export function ServicesPage({ onNavigateToProducts }: ServicesPageProps) {
                 <article
                   key={srv.id}
                   style={{ zIndex: 10 + idx }}
-                  className={`rotta-stack-card rotta-service-stack lg:sticky lg:top-24 rounded-[28px] sm:rounded-[32px] border p-6 sm:p-9 lg:p-11 shadow-[0_20px_50px_-20px_rgba(15,23,42,0.18)] overflow-hidden relative ${
+                  className={`rotta-stack-card rotta-service-stack lg:sticky lg:top-24 rounded-[28px] sm:rounded-[32px] border p-6 sm:p-9 lg:p-11 shadow-[0_20px_50px_-20px_rgba(37,23,78,0.2)] overflow-hidden relative ${
                     isDark
-                      ? 'bg-gradient-to-br from-[#120B2B] via-[#19113D] to-[#232066] text-white border-white/10'
-                      : 'bg-white text-[#160D33] border-slate-200/90'
+                      ? 'bg-[#25174E] text-white border-white/10'
+                      : 'bg-white text-[#25174E] border-slate-200/90'
                   }`}
                 >
-                  {isDark && (
-                    <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#22ECFF]/15 blur-3xl" />
-                  )}
+                  <BrandPattern
+                    variant="corner"
+                    tone={isDark ? 'subtle' : 'light'}
+                    opacity={isDark ? 0.85 : 0.7}
+                    className="absolute top-0 right-0 w-40 h-40 sm:w-52 sm:h-52"
+                  />
 
                   <div className="relative z-10 grid gap-8 lg:grid-cols-12 items-start">
                     {/* Esquerda: Título + Descrição + CTAs */}
@@ -251,11 +260,13 @@ export function ServicesPage({ onNavigateToProducts }: ServicesPageProps) {
         </div>
       </section>
 
-      {/* ─── 3. (02) O Que Está Incluso na Locação (Bloco Escuro Bento) ─── */}
+      {/* ─── 3. (02) O Que Está Incluso na Locação (Bloco Oficial #25174E + Anéis Orbitais) ─── */}
       <section className="px-2.5 sm:px-4 lg:px-5 py-6">
-        <div className="mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-gradient-to-br from-[#0E0920] via-[#160D33] to-[#1E1445] text-white px-6 sm:px-10 lg:px-14 py-14 sm:py-20 relative overflow-hidden shadow-2xl">
-          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-45" />
-          <div className="relative z-10">
+        <div className="mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-[#25174E] text-white relative overflow-hidden shadow-2xl">
+          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-35" />
+          <BrandOrbitalRings className="pointer-events-none absolute -right-28 -top-28 w-[520px] h-[520px] opacity-75" />
+          <BrandCornerBrackets color="#2CE3FD" className="opacity-25" />
+          <div className="relative z-10 px-6 sm:px-10 lg:px-14 pt-14 sm:pt-20 pb-12 sm:pb-16">
             <div className="max-w-2xl mx-auto text-center mb-12 space-y-2.5 reveal-on-scroll">
               <span className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#22ECFF]">
                 (02) Benefícios do Outsourcing
@@ -285,6 +296,7 @@ export function ServicesPage({ onNavigateToProducts }: ServicesPageProps) {
               ))}
             </div>
           </div>
+          <BrandPattern variant="strip-horizontal" tone="vivid" opacity={0.9} className="w-full h-5" />
         </div>
       </section>
 

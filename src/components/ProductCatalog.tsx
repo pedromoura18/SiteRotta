@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { useSiteData } from '../context/SiteContext'
+import { BrandPattern } from './BrandPattern'
 import { useScrollReveal } from '../utils/useParallax'
 import { useMouseSpotlight } from '../utils/useMotionEffects'
 import type { ProductCategory, ProductItem } from '../data/site'
@@ -78,15 +79,20 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
   }
 
   return (
-    <section className="min-h-screen bg-[#F4F6FA] text-slate-900 pb-16">
+    <section className="min-h-screen bg-[#EEF2F9] text-slate-900 pb-16">
       {/* ── Hero Editorial do Catálogo ── */}
       <div className="p-2.5 sm:p-4 lg:p-5">
         <div
           {...heroSpotlight.handlers}
-          className="relative mx-auto max-w-[1520px] rounded-[24px] sm:rounded-[32px] overflow-hidden bg-gradient-to-br from-[#0E0920] via-[#160D33] to-[#222B78] text-white px-6 sm:px-10 lg:px-14 py-12 sm:py-16 shadow-2xl"
+          className="relative mx-auto max-w-[1520px] rounded-[24px] sm:rounded-[32px] overflow-hidden bg-[#25174E] text-white px-6 sm:px-10 lg:px-14 py-12 sm:py-16 shadow-2xl"
         >
-          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-50" />
-          <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-[#22ECFF]/15 blur-3xl" />
+          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-40" />
+          <BrandPattern
+            variant="corner"
+            tone="subtle"
+            opacity={0.95}
+            className="absolute top-0 right-0 w-44 h-44 sm:w-64 sm:h-64"
+          />
           <div
             className="pointer-events-none absolute inset-0 transition-opacity duration-500 hidden lg:block"
             style={{
@@ -102,9 +108,9 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
                 <span>Catálogo Oficial Rotta Tecnologia</span>
               </div>
 
-              <h1 className="hero-text-animate-2 text-3xl sm:text-5xl font-black tracking-[-0.03em] leading-[1.06]">
+              <h1 className="hero-text-animate-2 text-3xl sm:text-5xl font-black tracking-[-0.03em] leading-[1.06] [text-wrap:balance]">
                 Produtos &{' '}
-                <span className="bg-gradient-to-r from-[#22ECFF] via-[#60A5FA] to-white bg-clip-text text-transparent">
+                <span className="bg-gradient-to-r from-[#2CE3FD] via-[#7CC4FF] to-white bg-clip-text text-transparent">
                   Soluções Corporativas
                 </span>
               </h1>

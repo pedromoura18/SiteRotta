@@ -8,6 +8,7 @@ import {
   User,
 } from 'lucide-react'
 import { BrandMark } from './BrandMark'
+import { BrandPattern } from './BrandPattern'
 import { FacebookIcon, InstagramIcon, LinkedinIcon } from './SocialIcons'
 import { useSiteData } from '../context/SiteContext'
 import type { NavPage } from './Header'
@@ -23,9 +24,9 @@ export function Footer({ onNavigate }: FooterProps) {
   }
 
   return (
-    <footer className="relative bg-[#120B2B] text-indigo-100/80 border-t border-white/10">
-      {/* Faixa luminosa sutil no topo */}
-      <div className="h-1 w-full bg-gradient-to-r from-[#1E1445] via-[#3568FD] to-[#22ECFF]" />
+    <footer className="relative bg-[#25174E] text-indigo-100/80 border-t border-white/10 overflow-hidden">
+      {/* Faixa geométrica oficial da identidade visual no topo do rodapé */}
+      <BrandPattern variant="strip-horizontal" tone="vivid" opacity={0.95} className="w-full h-3.5 sm:h-4" />
 
       <div className="container-shell py-14 sm:py-16">
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-12">

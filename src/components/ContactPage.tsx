@@ -11,6 +11,7 @@ import {
   User,
 } from 'lucide-react'
 import { FacebookIcon, InstagramIcon, LinkedinIcon } from './SocialIcons'
+import { BrandPattern } from './BrandPattern'
 import { useSiteData } from '../context/SiteContext'
 import { useScrollReveal } from '../utils/useParallax'
 import { useMouseSpotlight } from '../utils/useMotionEffects'
@@ -51,15 +52,20 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#F4F6FA] text-slate-900 pb-16">
+    <div className="min-h-screen bg-[#EEF2F9] text-slate-900 pb-16">
       {/* ─── 1. Hero Editorial Arredondado ─── */}
       <section className="p-2.5 sm:p-4 lg:p-5">
         <div
           {...heroSpotlight.handlers}
-          className="relative mx-auto max-w-[1520px] rounded-[24px] sm:rounded-[32px] overflow-hidden bg-gradient-to-br from-[#0E0920] via-[#160D33] to-[#232066] text-white px-6 sm:px-10 lg:px-14 py-14 sm:py-18 shadow-2xl"
+          className="relative mx-auto max-w-[1520px] rounded-[24px] sm:rounded-[32px] overflow-hidden bg-[#25174E] text-white px-6 sm:px-10 lg:px-14 py-14 sm:py-18 shadow-2xl"
         >
-          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-50" />
-          <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[#22ECFF]/15 blur-3xl" />
+          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-40" />
+          <BrandPattern
+            variant="corner"
+            tone="subtle"
+            opacity={0.95}
+            className="absolute top-0 right-0 w-44 h-44 sm:w-64 sm:h-64"
+          />
           <div
             className="pointer-events-none absolute inset-0 transition-opacity duration-500 hidden lg:block"
             style={{
@@ -74,9 +80,9 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
               <span>Canais de Atendimento</span>
             </div>
 
-            <h1 className="hero-text-animate-2 text-3xl sm:text-5xl font-black tracking-[-0.03em] leading-[1.06]">
+            <h1 className="hero-text-animate-2 text-3xl sm:text-5xl font-black tracking-[-0.03em] leading-[1.06] [text-wrap:balance]">
               Fale com a{' '}
-              <span className="bg-gradient-to-r from-[#22ECFF] via-[#60A5FA] to-white bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-[#2CE3FD] via-[#7CC4FF] to-white bg-clip-text text-transparent">
                 Rotta Tecnologia
               </span>
             </h1>
