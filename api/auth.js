@@ -292,24 +292,46 @@ export default async function handler(req, res) {
           })
         }
 
-        // Exige acesso pela tela de Diretoria com PIN 2FA
-        if (!securityPin) {
-          return sendJson(res, 403, {
-            success: false,
-            error: 'Acesso Master exige PIN de 4 dígitos. Entre pela rota /#/diretoria.',
-          })
-        }
-
-        const pinOk = verifySecretScrypt(securityPin, adminCreds.pinHash)
+        // 1º fator: valida a senha Master com scrypt antes de qualquer etapa de PIN
         const passOk = verifySecretScrypt(rawPassword, adminCreds.passwordHash)
-
-        if (!pinOk || !passOk) {
+        if (!passOk) {
           const fail = recordServerLoginFailure(rateKey)
           return sendJson(res, 401, {
             success: false,
             error: fail.locked
               ? 'Muitas tentativas incorretas. Acesso bloqueado por 2 minutos.'
-              : `Credenciais ou PIN incorretos. Restam ${fail.remainingAttempts} tentativa(s).`,
+              : `Credenciais incorretas. Restam ${fail.remainingAttempts} tentativa(s).`,
+          })
+        }
+
+        // Login unificado pela tela padrão: senha válida, mas PIN ainda não informado → abre desafio de PIN (3 min)
+        if (!securityPin) {
+          const pinChallengeToken = signJwt(
+            {
+              purpose: 'admin_pin_challenge',
+              email: adminCreds.email,
+              name: adminCreds.name,
+            },
+            env.jwtSecret,
+            3 * 60
+          )
+          return sendJson(res, 200, {
+            success: false,
+            requiresPin: true,
+            pinChallengeToken,
+            adminName: adminCreds.name,
+          })
+        }
+
+        // 2º fator: valida PIN Master com scrypt
+        const pinOk = verifySecretScrypt(securityPin, adminCreds.pinHash)
+        if (!pinOk) {
+          const fail = recordServerLoginFailure(rateKey)
+          return sendJson(res, 401, {
+            success: false,
+            error: fail.locked
+              ? 'Muitas tentativas incorretas. Acesso bloqueado por 2 minutos.'
+              : `PIN de segurança incorreto. Restam ${fail.remainingAttempts} tentativa(s).`,
           })
         }
 
@@ -460,6 +482,83 @@ export default async function handler(req, res) {
           name: matchedUserRow.name,
           role: 'client',
           companyId: matchedUserRow.empresa_id,
+        },
+      })
+    }
+
+    // ── 2C. VERIFICAR PIN MASTER (2º FATOR DO LOGIN UNIFICADO) ──
+    if (action === 'verify_admin_pin') {
+      const rateKey = `${clientIp}:admin-pin`
+      const rateCheck = checkServerRateLimit(rateKey)
+      if (rateCheck.locked) {
+        return sendJson(res, 429, {
+          success: false,
+          error: `Muitas tentativas incorretas. Aguarde ${rateCheck.remainingSeconds} segundos.`,
+          remainingSeconds: rateCheck.remainingSeconds,
+        })
+      }
+
+      const pinChallengeToken = String(body.pinChallengeToken || '')
+      const securityPin = String(body.securityPin || '').trim()
+
+      const verified = verifyJwt(pinChallengeToken, env.jwtSecret)
+      if (!verified.valid || verified.payload?.purpose !== 'admin_pin_challenge') {
+        return sendJson(res, 401, {
+          success: false,
+          error: 'Sessão de confirmação expirada. Digite seu e-mail e senha novamente.',
+        })
+      }
+
+      if (!/^\d{4,6}$/.test(securityPin)) {
+        return sendJson(res, 400, {
+          success: false,
+          error: 'Digite o PIN de Segurança Master (4 a 6 dígitos).',
+        })
+      }
+
+      const adminCreds = await loadActiveAdminCredentials(env)
+      if (!adminCreds.pinHash) {
+        return sendJson(res, 500, {
+          success: false,
+          error: 'PIN Master não configurado no servidor.',
+        })
+      }
+
+      const pinOk = verifySecretScrypt(securityPin, adminCreds.pinHash)
+      if (!pinOk) {
+        const fail = recordServerLoginFailure(rateKey)
+        return sendJson(res, 401, {
+          success: false,
+          error: fail.locked
+            ? 'Muitas tentativas incorretas. Acesso bloqueado por 2 minutos.'
+            : `PIN incorreto. Restam ${fail.remainingAttempts} tentativa(s).`,
+        })
+      }
+
+      clearServerLoginFailures(rateKey)
+      clearServerLoginFailures(`${clientIp}:${adminCreds.email}`)
+
+      const token = signJwt(
+        {
+          sub: 'user-douglas',
+          role: 'admin',
+          companyId: 'rotta-admin-context',
+          name: adminCreds.name,
+        },
+        env.jwtSecret,
+        24 * 3600
+      )
+
+      return sendJson(res, 200, {
+        success: true,
+        role: 'admin',
+        token,
+        user: {
+          id: 'user-douglas',
+          identifier: adminCreds.email,
+          name: adminCreds.name,
+          role: 'admin',
+          companyId: 'rotta-admin-context',
         },
       })
     }

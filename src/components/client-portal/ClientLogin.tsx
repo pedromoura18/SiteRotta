@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import {
   Lock,
+  ShieldCheck,
   Building,
   KeyRound,
   ArrowRight,
@@ -29,12 +30,16 @@ import { CityAutocompleteInput } from '../CityAutocompleteInput'
 import { formatCompanyName, formatProperName } from '../../utils/textFormatters'
 import {
   authenticateWithSecurity,
+  verifyAdminPinChallenge,
   evaluatePasswordStrength,
   checkBruteForceLockout,
   saveNewRegisteredUser,
   requestPasswordReset,
   verifyPasswordResetCode,
   completePasswordReset,
+  requestAdminEmailReset,
+  verifyAdminEmailResetCode,
+  completeAdminEmailReset,
   checkFirstAccessEligibility,
   requestFirstAccessCode,
   verifyFirstAccessCode,
@@ -83,8 +88,17 @@ export function ClientLogin({
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
   const [lockoutRemaining, setLockoutRemaining] = useState<number>(0)
 
-  // Modal de Recuperação de Senha Segura (100% Server-Side)
+  // Modal de Verificação em 2 Etapas (PIN Master — abre automaticamente para o e-mail do Douglas)
+  const [showAdminPinModal, setShowAdminPinModal] = useState(false)
+  const [adminPinChallengeToken, setAdminPinChallengeToken] = useState('')
+  const [adminPinName, setAdminPinName] = useState('Douglas Rotta')
+  const [adminPinInput, setAdminPinInput] = useState('')
+  const [adminPinError, setAdminPinError] = useState<string | null>(null)
+  const [adminPinLoading, setAdminPinLoading] = useState(false)
+
+  // Modal de Recuperação de Senha Segura (100% Server-Side — suporta Cliente e Master Admin)
   const [showForgotModal, setShowForgotModal] = useState(false)
+  const [resetIsAdminMode, setResetIsAdminMode] = useState(false)
   const [resetStep, setResetStep] = useState<1 | 2 | 3 | 4>(1)
   const [resetEmail, setResetEmail] = useState('')
   const [resetMaskedEmail, setResetMaskedEmail] = useState('')
@@ -93,6 +107,8 @@ export function ClientLogin({
   const [resetCodeInput, setResetCodeInput] = useState('')
   const [resetNewPassword, setResetNewPassword] = useState('')
   const [resetConfirmPassword, setResetConfirmPassword] = useState('')
+  const [resetNewPin, setResetNewPin] = useState('')
+  const [resetConfirmPin, setResetConfirmPin] = useState('')
   const [resetShowPassword, setResetShowPassword] = useState(false)
   const [resetError, setResetError] = useState<string | null>(null)
   const [resetIsLoading, setResetIsLoading] = useState(false)
@@ -226,6 +242,16 @@ export function ClientLogin({
         'auto'
       )
 
+      if (authResult.requiresPin && authResult.pinChallengeToken) {
+        setAdminPinChallengeToken(authResult.pinChallengeToken)
+        setAdminPinName(authResult.adminName || 'Douglas Rotta')
+        setAdminPinInput('')
+        setAdminPinError(null)
+        setShowAdminPinModal(true)
+        setIsLoading(false)
+        return
+      }
+
       if (!authResult.success) {
         if (authResult.needsFirstAccess) {
           setError(authResult.error || 'Primeiro acesso pendente. Clique em "Ativar com CNPJ/CPF".')
@@ -262,6 +288,43 @@ export function ClientLogin({
       setError('Ocorreu um erro no servidor de autenticação. Tente novamente.')
     } finally {
       setIsLoading(false)
+    }
+  }
+
+  // Submissão da 2ª etapa: Confirmação de PIN Master
+  const handleAdminPinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setAdminPinError(null)
+
+    if (adminPinInput.trim().length < 4) {
+      setAdminPinError('Digite o PIN de Segurança Master (4 a 6 dígitos).')
+      return
+    }
+
+    setAdminPinLoading(true)
+    try {
+      const res = await verifyAdminPinChallenge(adminPinChallengeToken, adminPinInput)
+      if (!res.success || !res.token) {
+        setAdminPinError(res.error || 'PIN incorreto.')
+        const status = checkBruteForceLockout()
+        if (status.isLocked) {
+          setLockoutRemaining(status.remainingSeconds)
+        }
+        setAdminPinLoading(false)
+        return
+      }
+
+      setShowAdminPinModal(false)
+      setSuccessMessage(`Acesso Master confirmado, ${adminPinName}! Abrindo Painel Gerencial...`)
+      setTimeout(() => {
+        if (onLoginAdmin) {
+          onLoginAdmin(res.token)
+        }
+      }, 350)
+    } catch {
+      setAdminPinError('Erro de conexão ao validar o PIN.')
+    } finally {
+      setAdminPinLoading(false)
     }
   }
 
@@ -357,14 +420,23 @@ export function ClientLogin({
   // Preenchimento rápido para demonstração de clientes
   const resetPasswordStrength = evaluatePasswordStrength(resetNewPassword)
 
-  // Handlers do Modal de Recuperação de Senha
-  const handleOpenForgotModal = () => {
+  // Handlers do Modal de Recuperação de Senha (Cliente e Master Admin)
+  const handleOpenForgotModal = (prefillEmail?: string) => {
     setResetStep(1)
-    setResetEmail(identifier.includes('@') ? identifier : '')
+    const initialEmail =
+      typeof prefillEmail === 'string'
+        ? prefillEmail
+        : identifier.includes('@')
+          ? identifier.trim()
+          : ''
+    setResetEmail(initialEmail)
+    setResetIsAdminMode(initialEmail.toLowerCase() === 'douglas@rottatecnologia.com.br')
     setResetError(null)
     setResetCodeInput('')
     setResetNewPassword('')
     setResetConfirmPassword('')
+    setResetNewPin('')
+    setResetConfirmPin('')
     setShowForgotModal(true)
   }
 
@@ -373,7 +445,13 @@ export function ClientLogin({
     setResetError(null)
     setResetIsLoading(true)
 
-    const res = await requestPasswordReset(resetEmail)
+    const clean = resetEmail.trim().toLowerCase()
+    const isAdminMail = clean === 'douglas@rottatecnologia.com.br'
+    setResetIsAdminMode(isAdminMail)
+
+    const res = isAdminMail
+      ? await requestAdminEmailReset(clean)
+      : await requestPasswordReset(clean)
     setResetIsLoading(false)
 
     if (!res.success || !res.challengeToken) {
@@ -397,7 +475,9 @@ export function ClientLogin({
     }
 
     setResetIsLoading(true)
-    const res = await verifyPasswordResetCode(resetChallengeToken, resetCodeInput)
+    const res = resetIsAdminMode
+      ? await verifyAdminEmailResetCode(resetChallengeToken, resetCodeInput)
+      : await verifyPasswordResetCode(resetChallengeToken, resetCodeInput)
     setResetIsLoading(false)
 
     if (!res.success || !res.verifiedToken) {
@@ -412,6 +492,53 @@ export function ClientLogin({
   const handleCompleteReset = async (e: React.FormEvent) => {
     e.preventDefault()
     setResetError(null)
+
+    if (resetIsAdminMode) {
+      const wantsPwd = resetNewPassword.length > 0 || resetConfirmPassword.length > 0
+      const wantsPin = resetNewPin.trim().length > 0 || resetConfirmPin.trim().length > 0
+
+      if (!wantsPwd && !wantsPin) {
+        setResetError('Preencha uma nova senha e/ou um novo PIN para atualizar.')
+        return
+      }
+      if (wantsPwd) {
+        if (resetNewPassword.length < 8) {
+          setResetError('A nova senha Master deve ter no mínimo 8 caracteres.')
+          return
+        }
+        if (resetNewPassword !== resetConfirmPassword) {
+          setResetError('As senhas digitadas não coincidem.')
+          return
+        }
+      }
+      if (wantsPin) {
+        if (!/^\d{4,6}$/.test(resetNewPin.trim())) {
+          setResetError('O novo PIN deve conter entre 4 e 6 dígitos numéricos.')
+          return
+        }
+        if (resetNewPin.trim() !== resetConfirmPin.trim()) {
+          setResetError('Os PINs digitados não coincidem.')
+          return
+        }
+      }
+
+      setResetIsLoading(true)
+      const res = await completeAdminEmailReset(resetVerifiedToken, {
+        newPassword: wantsPwd ? resetNewPassword : undefined,
+        newPin: wantsPin ? resetNewPin.trim() : undefined,
+      })
+      setResetIsLoading(false)
+
+      if (!res.success) {
+        setResetError(res.error || 'Falha ao atualizar credenciais Master.')
+        return
+      }
+
+      setResetStep(4)
+      setIdentifier(resetEmail)
+      if (wantsPwd) setPassword(resetNewPassword)
+      return
+    }
 
     if (resetNewPassword.length < 6) {
       setResetError('A nova senha deve ter no mínimo 6 caracteres.')
@@ -726,7 +853,7 @@ export function ClientLogin({
                   <label className="block text-xs font-semibold text-slate-700">Senha</label>
                   <button
                     type="button"
-                    onClick={handleOpenForgotModal}
+                    onClick={() => handleOpenForgotModal()}
                     className="text-xs font-medium text-[#00A8E8] hover:text-[#3568FD] hover:underline cursor-pointer"
                   >
                     Esqueceu a senha?
@@ -1275,7 +1402,8 @@ export function ClientLogin({
                     {/* Nova Senha */}
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Nova Senha <span className="text-rose-500">*</span>
+                        {resetIsAdminMode ? 'Nova Senha Master (mín. 8 caracteres — opcional)' : 'Nova Senha'}{' '}
+                        {!resetIsAdminMode && <span className="text-rose-500">*</span>}
                       </label>
                       <div className="relative">
                         <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
@@ -1283,10 +1411,10 @@ export function ClientLogin({
                         </div>
                         <input
                           type={resetShowPassword ? 'text' : 'password'}
-                          required
+                          required={!resetIsAdminMode}
                           value={resetNewPassword}
                           onChange={(e) => setResetNewPassword(e.target.value)}
-                          placeholder="Mínimo 6 caracteres"
+                          placeholder={resetIsAdminMode ? 'Deixe vazio para manter a senha atual' : 'Mínimo 6 caracteres'}
                           className="w-full rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white pl-9 pr-9 py-2 text-xs sm:text-sm text-slate-900 focus:border-rotta-blue focus:outline-none focus:ring-2 focus:ring-rotta-blue/10"
                         />
                         <button
@@ -1332,19 +1460,53 @@ export function ClientLogin({
                     </div>
 
                     {/* Confirmar Nova Senha */}
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Confirmar Nova Senha <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        type={resetShowPassword ? 'text' : 'password'}
-                        required
-                        value={resetConfirmPassword}
-                        onChange={(e) => setResetConfirmPassword(e.target.value)}
-                        placeholder="Repita a nova senha"
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-rotta-blue focus:outline-none focus:ring-2 focus:ring-rotta-blue/10"
-                      />
-                    </div>
+                    {(!resetIsAdminMode || resetNewPassword.length > 0) && (
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Confirmar Nova Senha <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          type={resetShowPassword ? 'text' : 'password'}
+                          required={!resetIsAdminMode || resetNewPassword.length > 0}
+                          value={resetConfirmPassword}
+                          onChange={(e) => setResetConfirmPassword(e.target.value)}
+                          placeholder="Repita a nova senha"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-rotta-blue focus:outline-none focus:ring-2 focus:ring-rotta-blue/10"
+                        />
+                      </div>
+                    )}
+
+                    {/* Novo PIN (somente quando for e-mail Master do Douglas) */}
+                    {resetIsAdminMode && (
+                      <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            Novo PIN (4-6 dígitos)
+                          </label>
+                          <input
+                            type="password"
+                            maxLength={6}
+                            value={resetNewPin}
+                            onChange={(e) => setResetNewPin(e.target.value.replace(/\D/g, ''))}
+                            placeholder="Opcional"
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white px-3 py-2 text-xs sm:text-sm font-mono tracking-[0.2em] placeholder:tracking-normal placeholder:font-sans text-slate-900 focus:border-rotta-blue focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            Confirmar PIN
+                          </label>
+                          <input
+                            type="password"
+                            maxLength={6}
+                            value={resetConfirmPin}
+                            onChange={(e) => setResetConfirmPin(e.target.value.replace(/\D/g, ''))}
+                            placeholder="Repita o PIN"
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white px-3 py-2 text-xs sm:text-sm font-mono tracking-[0.2em] placeholder:tracking-normal placeholder:font-sans text-slate-900 focus:border-rotta-blue focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1381,7 +1543,7 @@ export function ClientLogin({
                     Senha Redefinida com Sucesso!
                   </h4>
                   <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-                    Sua nova credencial foi gravada e protegida com SHA-256 e Salt. Os campos de login já foram atualizados.
+                    Sua nova credencial foi gravada e protegida com criptografia scrypt no servidor. Os campos de login já foram atualizados.
                   </p>
                 </div>
                 <div className="pt-2">
@@ -1738,6 +1900,98 @@ export function ClientLogin({
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ── 🔐 MODAL DE VERIFICAÇÃO EM 2 ETAPAS: PIN MASTER (DOUGLAS ROTTA) ── */}
+      {showAdminPinModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 backdrop-blur-xs p-4 animate-fadeIn">
+          <div className="w-full max-w-sm rounded-3xl bg-white shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="bg-[#18154B] px-6 py-5 text-white flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#3568FD]/30 border border-white/15 flex items-center justify-center text-[#00B4F0]">
+                  <ShieldCheck size={20} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold leading-snug">Verificação de Diretoria</h3>
+                  <p className="text-[11px] text-indigo-200/80">Olá, {adminPinName}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAdminPinModal(false)
+                  setAdminPinInput('')
+                  setAdminPinError(null)
+                }}
+                className="p-1.5 rounded-lg text-indigo-200 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                title="Fechar"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleAdminPinSubmit} className="p-6 space-y-4">
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Senha confirmada! Digite seu <strong>PIN de Segurança Master</strong> para acessar o Painel de Gestão.
+              </p>
+
+              {adminPinError && (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs font-semibold text-rose-700 flex items-start gap-2">
+                  <AlertTriangle size={15} className="text-rose-500 shrink-0 mt-0.5" />
+                  <span>{adminPinError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5 text-center">
+                  PIN de Segurança (4 a 6 dígitos)
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoFocus
+                  required
+                  maxLength={6}
+                  value={adminPinInput}
+                  onChange={(e) => setAdminPinInput(e.target.value.replace(/\D/g, ''))}
+                  placeholder="••••"
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 focus:bg-white px-4 py-3 text-center text-2xl font-mono font-black tracking-[0.45em] text-[#18154B] focus:border-[#3568FD] focus:outline-none focus:ring-2 focus:ring-[#3568FD]/20"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={adminPinLoading || adminPinInput.length < 4 || lockoutRemaining > 0}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#3568FD] hover:bg-[#2754d8] py-3 text-xs font-bold text-white shadow-sm transition-all disabled:opacity-50 cursor-pointer"
+              >
+                {adminPinLoading ? (
+                  <>
+                    <RefreshCw size={14} className="animate-spin" />
+                    <span>Validando PIN...</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck size={15} />
+                    <span>Confirmar PIN e Entrar</span>
+                  </>
+                )}
+              </button>
+
+              <div className="pt-2 border-t border-slate-100 text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAdminPinModal(false)
+                    handleOpenForgotModal(identifier.includes('@') ? identifier.trim() : 'douglas@rottatecnologia.com.br')
+                  }}
+                  className="text-xs font-semibold text-[#00A8E8] hover:text-[#3568FD] hover:underline cursor-pointer"
+                >
+                  Alterar senha ou PIN por e-mail?
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

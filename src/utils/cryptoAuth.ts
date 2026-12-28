@@ -292,6 +292,9 @@ export async function authenticateWithSecurity(
   token?: string
   role?: 'client' | 'admin'
   needsFirstAccess?: boolean
+  requiresPin?: boolean
+  pinChallengeToken?: string
+  adminName?: string
 }> {
   const bruteCheck = checkBruteForceLockout()
   if (bruteCheck.isLocked) {
@@ -310,6 +313,9 @@ export async function authenticateWithSecurity(
       user?: RegisteredUser
       company?: ClientCompany
       needsFirstAccess?: boolean
+      requiresPin?: boolean
+      pinChallengeToken?: string
+      adminName?: string
       remainingSeconds?: number
     }>({
       action: 'login',
@@ -318,6 +324,16 @@ export async function authenticateWithSecurity(
       securityPin: securityPin?.trim() || undefined,
       targetRole,
     })
+
+    // Acesso Master identificado com senha válida → solicita o 2º fator (PIN) na mesma tela
+    if (res.ok && res.data?.requiresPin && res.data?.pinChallengeToken) {
+      return {
+        success: false,
+        requiresPin: true,
+        pinChallengeToken: res.data.pinChallengeToken,
+        adminName: res.data.adminName || 'Douglas Rotta',
+      }
+    }
 
     if (!res.ok || !res.data?.success) {
       if (res.status === 429) {
@@ -357,6 +373,65 @@ export async function authenticateWithSecurity(
     return {
       success: false,
       error: 'Não foi possível conectar ao servidor de autenticação seguro. Tente novamente.',
+    }
+  }
+}
+
+/**
+ * Conclui a 2ª etapa (PIN Master) do login unificado após a senha já ter sido validada no servidor
+ */
+export async function verifyAdminPinChallenge(
+  pinChallengeToken: string,
+  securityPin: string
+): Promise<{
+  success: boolean
+  error?: string
+  token?: string
+  user?: RegisteredUser
+}> {
+  const bruteCheck = checkBruteForceLockout()
+  if (bruteCheck.isLocked) {
+    return {
+      success: false,
+      error: `Muitas tentativas incorretas. Acesso bloqueado por segurança por mais ${bruteCheck.remainingSeconds} segundos.`,
+    }
+  }
+
+  try {
+    const res = await callAuthApi<{
+      success?: boolean
+      error?: string
+      token?: string
+      user?: RegisteredUser
+      remainingSeconds?: number
+    }>({
+      action: 'verify_admin_pin',
+      pinChallengeToken,
+      securityPin: securityPin.trim(),
+    })
+
+    if (!res.ok || !res.data?.success || !res.data?.token) {
+      if (res.status === 429) {
+        registerFailedLoginAttempt(res.data?.remainingSeconds || 120)
+      } else {
+        registerFailedLoginAttempt()
+      }
+      return {
+        success: false,
+        error: res.data?.error || 'PIN incorreto ou sessão expirada.',
+      }
+    }
+
+    resetFailedLoginAttempts()
+    return {
+      success: true,
+      token: res.data.token,
+      user: res.data.user,
+    }
+  } catch {
+    return {
+      success: false,
+      error: 'Erro de conexão ao validar o PIN no servidor seguro.',
     }
   }
 }
