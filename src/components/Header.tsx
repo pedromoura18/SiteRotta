@@ -5,8 +5,6 @@ import {
   ChevronRight,
   Home,
   Layers,
-  Mail,
-  MapPin,
   Menu,
   MessageCircle,
   Monitor,
@@ -168,64 +166,17 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
 
   return (
     <>
-      {/* ─── Topbar Institucional com Contato e Área do Cliente ─── */}
-      <div className="hidden border-b border-slate-200/80 bg-slate-50 px-4 py-2 text-xs text-slate-600 md:block">
-        <div className="container-shell flex items-center justify-between gap-4">
-          <div className="flex items-center gap-6">
-            <a
-              href={`tel:${companyInfo.whatsappRaw || '5546988037656'}`}
-              className="inline-flex items-center gap-2 font-semibold text-slate-700 transition-colors hover:text-rotta-blue"
-            >
-              <PhoneCall size={14} className="text-rotta-blue" />
-              <span>{companyInfo.phone}</span>
-            </a>
-
-            <a
-              href={`mailto:${companyInfo.email}`}
-              className="inline-flex items-center gap-2 text-slate-600 transition-colors hover:text-rotta-blue"
-            >
-              <Mail size={14} className="text-rotta-blue" />
-              <span>{companyInfo.email}</span>
-            </a>
-
-            <div className="inline-flex items-center gap-1.5 text-slate-500">
-              <MapPin size={14} className="text-rotta-blue" />
-              <span>{companyInfo.city} - {companyInfo.state}</span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <span className="hidden lg:inline text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Seg - Sex: 8h às 18h
-            </span>
-            <div className="h-3 w-px bg-slate-200 hidden lg:block" />
-            <button
-              type="button"
-              onClick={() => onNavigate('area-cliente')}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 font-bold transition-all shadow-2xs ${
-                currentPage === 'area-cliente'
-                  ? 'bg-rotta-blue text-white border-rotta-blue'
-                  : 'bg-white border-slate-200 text-slate-700 hover:border-rotta-blue hover:text-rotta-blue'
-              }`}
-            >
-              <User size={13} className={currentPage === 'area-cliente' ? 'text-white' : 'text-rotta-blue'} />
-              <span>Área do Cliente</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* ─── Header Principal ─── */}
-      <header className="sticky top-0 z-50 border-b border-slate-200/90 bg-white/95 backdrop-blur-xl shadow-xs transition-all duration-300 pt-safe">
-        <div className="container-shell flex h-16 sm:h-20 items-center justify-between gap-2">
-          {/* Logotipo Rotta */}
+      {/* ─── Header Principal Limpo & Moderno ─── */}
+      <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl shadow-[0_2px_18px_-8px_rgba(15,23,42,0.12)] transition-all duration-300 pt-safe">
+        <div className="container-shell flex h-16 sm:h-[74px] items-center justify-between gap-2">
+          {/* Logotipo Oficial Rotta */}
           <button
             type="button"
             onClick={() => handleNavClick('home')}
-            className="group flex items-center gap-2 sm:gap-3 transition-transform hover:scale-[1.02] text-left focus:outline-none shrink-0"
+            className="group flex items-center gap-2 sm:gap-3 transition-transform hover:scale-[1.02] text-left focus:outline-none shrink-0 cursor-pointer"
             aria-label="Voltar para a página inicial"
           >
-            <BrandMark className="h-9 sm:h-12 w-auto" variant="horizontal" theme="dark" />
+            <BrandMark className="h-9 sm:h-11 w-auto" variant="horizontal" theme="dark" />
           </button>
 
           {/* Menu Desktop */}
@@ -243,7 +194,7 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
                       type="button"
                       onClick={() => handleNavClick('produtos')}
                       onMouseEnter={() => setProdutosOpen(true)}
-                      className={`inline-flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm sm:text-[15px] font-bold transition-all duration-200 ${
+                      className={`rotta-nav-underline inline-flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm sm:text-[15px] font-bold transition-all duration-200 ${
                         isActive || produtosOpen
                           ? 'bg-blue-50 text-rotta-blue shadow-xs'
                           : 'text-slate-700 hover:bg-slate-100/80 hover:text-rotta-navy'
@@ -274,7 +225,7 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
                   key={item.id}
                   type="button"
                   onClick={() => handleNavClick(item.id)}
-                  className={`inline-flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm sm:text-[15px] font-bold transition-all duration-200 ${
+                  className={`rotta-nav-underline inline-flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm sm:text-[15px] font-bold transition-all duration-200 ${
                     isActive
                       ? 'bg-blue-50 text-rotta-blue shadow-xs'
                       : 'text-slate-700 hover:bg-slate-100/80 hover:text-rotta-navy'
@@ -293,17 +244,17 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
           </nav>
 
           {/* Botões de Ação Direta */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={() => onNavigate('area-cliente')}
-              className={`hidden xl:inline-flex items-center gap-1.5 rounded-xl border px-4 py-2.5 text-xs font-bold transition-all ${
+              className={`hidden lg:inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
                 currentPage === 'area-cliente'
-                  ? 'bg-rotta-blue text-white border-rotta-blue shadow-sm'
-                  : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100 hover:text-rotta-blue'
+                  ? 'bg-[#160D33] text-white border-[#160D33] shadow-sm'
+                  : 'border-slate-200 bg-slate-50/90 text-slate-700 hover:border-[#3568FD] hover:bg-blue-50/60 hover:text-[#3568FD]'
               }`}
             >
-              <User size={16} className={currentPage === 'area-cliente' ? 'text-white' : 'text-rotta-blue'} />
+              <User size={14} className={currentPage === 'area-cliente' ? 'text-[#22ECFF]' : 'text-[#3568FD]'} />
               <span>Portal do Cliente</span>
             </button>
 
@@ -311,9 +262,10 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
               href={companyInfo.whatsappUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-rotta-blue to-rotta-blue-dark px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-bold text-white shadow-sm transition-all duration-200 hover:shadow-md hover:brightness-105 active:scale-95"
+              className="rotta-pill bg-[#160D33] hover:bg-[#3568FD] px-4 sm:px-5 py-2.5 text-xs sm:text-sm text-white shadow-sm"
             >
-              <MessageCircle size={17} className="text-white" />
+              <span className="rotta-pill-dot bg-[#22ECFF] hidden sm:inline-block" />
+              <MessageCircle size={15} className="sm:hidden text-[#22ECFF]" />
               <span className="hidden sm:inline">Solicitar Orçamento</span>
               <span className="sm:hidden">Orçamento</span>
             </a>

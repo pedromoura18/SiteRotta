@@ -1,25 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#140C2E"/>
-      <stop offset="1" stop-color="#25174E"/>
-    </linearGradient>
-    <linearGradient id="cyan" x1="12" y1="12" x2="88" y2="88" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#2CE3FD"/>
-      <stop offset="1" stop-color="#3568FD"/>
-    </linearGradient>
-    <linearGradient id="ring" x1="20" y1="20" x2="80" y2="80" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#C7D2FE"/>
-    </linearGradient>
-  </defs>
-  <rect width="100" height="100" rx="22" fill="url(#bg)"/>
-  <g transform="translate(12, 12) scale(0.76)">
-    <path d="M6 30V10C6 7.79 7.79 6 10 6H30L22 14H14V22L6 30Z" fill="url(#cyan)"/>
-    <path d="M94 30V10C94 7.79 92.21 6 90 6H70L78 14H86V22L94 30Z" fill="url(#cyan)"/>
-    <path d="M6 70V90C6 92.21 7.79 94 10 94H30L22 86H14V78L6 70Z" fill="url(#cyan)"/>
-    <path d="M94 70V90C94 92.21 92.21 94 90 94H70L78 86H86V78L94 70Z" fill="url(#cyan)"/>
-    <path d="M34 20L20 34V66L34 80H66L80 66V34L66 20H34ZM39 33H61L67 39V61L61 67H39L33 61V39L39 33Z" fill="url(#ring)"/>
-    <rect x="42" y="42" width="16" height="16" rx="2" fill="url(#cyan)"/>
+  <rect width="100" height="100" rx="22" fill="#1E1445"/>
+  <g transform="translate(12, 12) scale(0.76)" fill="#22ECFF">
+    <path d="M6 6 H35 L48 19 H19 V48 L6 35 Z"/>
+    <path d="M94 6 H65 L52 19 H81 V48 L94 35 Z"/>
+    <path d="M6 94 H35 L48 81 H19 V52 L6 65 Z"/>
+    <path d="M94 94 H65 L52 81 H81 V52 L94 65 Z"/>
+    <path fill-rule="evenodd" d="M39 27 H61 L73 39 V61 L61 73 H39 L27 61 V39 Z M40 40 V60 H60 V40 Z"/>
   </g>
 </svg>

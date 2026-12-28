@@ -1,4 +1,5 @@
 import {
+  ArrowUpRight,
   Building2,
   CheckCircle2,
   Compass,
@@ -11,193 +12,285 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { useSiteData } from '../context/SiteContext'
+import { useScrollReveal } from '../utils/useParallax'
+import { useAnimatedMetric, useMouseSpotlight } from '../utils/useMotionEffects'
+
+function AnimatedAboutMetric({
+  value,
+  label,
+  delayClass,
+}: {
+  value: string
+  label: string
+  delayClass: string
+}) {
+  const { ref, display } = useAnimatedMetric(value, 1150)
+
+  return (
+    <div
+      ref={ref}
+      className={`rounded-3xl border border-white/10 bg-white/[0.05] hover:bg-white/[0.09] hover:border-[#22ECFF]/40 p-6 text-center transition-all duration-300 hover:-translate-y-1 reveal-on-scroll ${delayClass}`}
+    >
+      <span className="block text-3xl sm:text-4xl font-black text-[#22ECFF] tabular-nums">
+        {display}
+      </span>
+      <p className="mt-2 text-xs sm:text-sm font-semibold text-indigo-100/80">{label}</p>
+    </div>
+  )
+}
 
 export function AboutPage() {
   const { aboutData, companyInfo, metrics } = useSiteData()
-  return (
-    <div className="min-h-screen bg-slate-50 py-12 lg:py-16 animate-fadeIn">
-      <div className="container-shell">
-        {/* ─── Topo / Header da Página ─── */}
-        <div className="max-w-3xl mb-12">
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-100 px-3 py-1 text-xs font-bold uppercase tracking-wider text-rotta-blue">
-            <Building2 size={14} />
-            Institucional
-          </span>
-          <h1 className="mt-3 text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-slate-900">
-            Sobre a <span className="text-gradient-brand">Rotta Tecnologia</span>
-          </h1>
-          <p className="mt-4 text-base sm:text-lg leading-relaxed text-slate-600">
-            Desde 2016 apoiando empresas no Sudoeste do Paraná com soluções customizadas em locação de equipamentos, automação e infraestrutura de TI.
-          </p>
-        </div>
+  useScrollReveal()
+  const heroSpotlight = useMouseSpotlight()
+  const ctaSpotlight = useMouseSpotlight()
 
-        {/* ─── Bloco Principal: História & Propósito ─── */}
-        <div className="grid gap-10 lg:grid-cols-12 items-center">
-          <div className="lg:col-span-7 space-y-6">
-            <div className="rounded-3xl border border-slate-200 bg-white p-8 sm:p-10 shadow-sm space-y-6">
-              <h2 className="text-2xl font-black text-slate-900 flex items-center gap-2">
-                <Sparkles size={22} className="text-rotta-blue" />
+  return (
+    <div className="min-h-screen bg-[#F4F6FA] text-slate-900">
+      {/* ─── 1. Hero Editorial Arredondado ─── */}
+      <section className="p-2.5 sm:p-4 lg:p-5">
+        <div
+          {...heroSpotlight.handlers}
+          className="relative mx-auto max-w-[1520px] rounded-[24px] sm:rounded-[32px] overflow-hidden bg-gradient-to-br from-[#0E0920] via-[#160D33] to-[#23195A] text-white px-6 sm:px-10 lg:px-14 py-14 sm:py-20 shadow-2xl"
+        >
+          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-50" />
+          <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[#22ECFF]/15 blur-3xl" />
+          <div
+            className="pointer-events-none absolute inset-0 transition-opacity duration-500 hidden lg:block"
+            style={{
+              opacity: heroSpotlight.pos.active ? 1 : 0,
+              background: `radial-gradient(520px circle at ${heroSpotlight.pos.x}% ${heroSpotlight.pos.y}%, rgba(34, 236, 255, 0.16), transparent 70%)`,
+            }}
+          />
+
+          <div className="relative z-10 max-w-3xl space-y-5">
+            <div className="hero-text-animate inline-flex items-center gap-2 rounded-full border border-[#22ECFF]/35 bg-[#22ECFF]/10 px-4 py-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#22ECFF]">
+              <Building2 size={13} />
+              <span>Institucional • Desde 2016</span>
+            </div>
+
+            <h1 className="hero-text-animate-2 text-3xl sm:text-5xl lg:text-[56px] font-black tracking-[-0.03em] leading-[1.06]">
+              Sobre a{' '}
+              <span className="bg-gradient-to-r from-[#22ECFF] via-[#60A5FA] to-white bg-clip-text text-transparent">
+                Rotta Tecnologia
+              </span>
+            </h1>
+
+            <p className="hero-text-animate-3 text-sm sm:text-base lg:text-lg leading-relaxed text-indigo-100/80 max-w-2xl">
+              Desde 2016 apoiando empresas no Sudoeste do Paraná com soluções sob medida em outsourcing de impressão, automação comercial e infraestrutura de TI.
+            </p>
+
+            <div className="hero-text-animate-3 flex flex-wrap gap-2.5 pt-2">
+              {['Fundada em 2016', 'Sede Própria em Francisco Beltrão - PR', 'Laboratório Técnico Próprio'].map(
+                (chip) => (
+                  <span
+                    key={chip}
+                    className="rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-indigo-100 backdrop-blur-xs"
+                  >
+                    {chip}
+                  </span>
+                )
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ─── 2. (01) História + Missão, Visão e Valores ─── */}
+      <section className="py-12 sm:py-20">
+        <div className="container-shell">
+          <div className="grid gap-8 lg:grid-cols-12 items-start">
+            {/* História */}
+            <div className="lg:col-span-7 rounded-[28px] border border-slate-200/90 bg-white p-7 sm:p-10 shadow-sm space-y-6 reveal-on-scroll">
+              <div className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#3568FD]">
+                <span>(01)</span>
+                <span className="h-px w-6 bg-[#3568FD]/40" />
                 <span>Nossa História</span>
+              </div>
+
+              <h2 className="text-2xl sm:text-3xl font-black tracking-[-0.025em] text-[#160D33] flex items-center gap-2.5">
+                <Sparkles size={22} className="text-[#3568FD] shrink-0" />
+                <span>Compromisso técnico desde o primeiro dia</span>
               </h2>
 
-              <p className="text-base leading-relaxed text-slate-700">
+              <p className="text-sm sm:text-base leading-relaxed text-slate-700">
                 A <strong>Rotta Tecnologia</strong> foi fundada em 2016, com foco voltado para o ramo de locação de equipamentos de impressão e TI, onde possuímos uma gama completa de hardwares e serviços alinhados para apoiar o cliente em seus negócios.
               </p>
 
-              <p className="text-base leading-relaxed text-slate-700">
+              <p className="text-sm sm:text-base leading-relaxed text-slate-700">
                 Cada negócio tem suas particularidades e para isso fazemos uma análise técnica profunda onde mensuramos seu projeto — seja ele de impressão corporativa, cópia, digitalização ou automação do ponto de venda — garantindo equipamentos adequados para a sua necessidade diária de forma simples e única.
               </p>
 
               <div className="pt-4 border-t border-slate-100 grid grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-2xl font-black text-rotta-blue">2016</span>
+                <div className="p-5 rounded-2xl bg-[#F4F6FA] border border-slate-200/70">
+                  <span className="text-2xl sm:text-3xl font-black text-[#3568FD]">2016</span>
                   <p className="text-xs font-bold text-slate-600 mt-1">Ano de Fundação</p>
                 </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-2xl font-black text-rotta-blue">Francisco Beltrão</span>
+                <div className="p-5 rounded-2xl bg-[#F4F6FA] border border-slate-200/70">
+                  <span className="text-xl sm:text-2xl font-black text-[#160D33]">Francisco Beltrão</span>
                   <p className="text-xs font-bold text-slate-600 mt-1">Sede Própria no PR</p>
                 </div>
               </div>
             </div>
-          </div>
 
-          <div className="lg:col-span-5 space-y-6">
-            {/* Card Missão */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-2">
-              <div className="flex items-center gap-3 text-rotta-blue">
-                <div className="p-2.5 rounded-xl bg-blue-50">
-                  <Compass size={22} />
+            {/* Missão, Visão, Valores */}
+            <div className="lg:col-span-5 space-y-5">
+              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-2xs hover-parallax-card reveal-on-scroll reveal-delay-1 space-y-2.5">
+                <div className="flex items-center gap-3 text-[#3568FD]">
+                  <div className="p-2.5 rounded-2xl bg-blue-50">
+                    <Compass size={22} />
+                  </div>
+                  <h3 className="text-lg font-extrabold text-[#160D33]">Missão</h3>
                 </div>
-                <h3 className="text-lg font-bold text-slate-900">Missão</h3>
+                <p className="text-sm text-slate-600 leading-relaxed">{aboutData.mission}</p>
               </div>
-              <p className="text-sm text-slate-600 leading-relaxed pt-1">
-                {aboutData.mission}
-              </p>
-            </div>
 
-            {/* Card Visão */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-2">
-              <div className="flex items-center gap-3 text-rotta-blue">
-                <div className="p-2.5 rounded-xl bg-blue-50">
-                  <Eye size={22} />
+              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-2xs hover-parallax-card reveal-on-scroll reveal-delay-2 space-y-2.5">
+                <div className="flex items-center gap-3 text-[#3568FD]">
+                  <div className="p-2.5 rounded-2xl bg-blue-50">
+                    <Eye size={22} />
+                  </div>
+                  <h3 className="text-lg font-extrabold text-[#160D33]">Visão</h3>
                 </div>
-                <h3 className="text-lg font-bold text-slate-900">Visão</h3>
+                <p className="text-sm text-slate-600 leading-relaxed">{aboutData.vision}</p>
               </div>
-              <p className="text-sm text-slate-600 leading-relaxed pt-1">
-                {aboutData.vision}
-              </p>
-            </div>
 
-            {/* Card Valores */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-3">
-              <div className="flex items-center gap-3 text-rotta-blue">
-                <div className="p-2.5 rounded-xl bg-blue-50">
-                  <HeartHandshake size={22} />
+              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-2xs hover-parallax-card reveal-on-scroll reveal-delay-3 space-y-3">
+                <div className="flex items-center gap-3 text-[#3568FD]">
+                  <div className="p-2.5 rounded-2xl bg-blue-50">
+                    <HeartHandshake size={22} />
+                  </div>
+                  <h3 className="text-lg font-extrabold text-[#160D33]">Valores</h3>
                 </div>
-                <h3 className="text-lg font-bold text-slate-900">Valores</h3>
+                <ul className="space-y-2">
+                  {aboutData.values.map((val) => (
+                    <li key={val} className="flex items-center gap-2.5 text-xs sm:text-sm font-medium text-slate-700">
+                      <CheckCircle2 size={16} className="text-[#3568FD] shrink-0" />
+                      <span>{val}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <ul className="space-y-2 pt-1">
-                {aboutData.values.map((val) => (
-                  <li key={val} className="flex items-center gap-2 text-xs font-medium text-slate-700">
-                    <CheckCircle2 size={16} className="text-rotta-blue shrink-0" />
-                    <span>{val}</span>
-                  </li>
-                ))}
-              </ul>
             </div>
           </div>
         </div>
+      </section>
 
-        {/* ─── Números Oficiais ─── */}
-        <div className="mt-16 rounded-3xl border border-slate-200 bg-white p-8 sm:p-12 shadow-sm">
-          <div className="text-center max-w-xl mx-auto mb-10">
-            <span className="text-xs font-bold uppercase tracking-wider text-rotta-blue">
-              Resultados Sólidos
+      {/* ─── 3. (02) Trajetória em Números Animados (Bloco Escuro) ─── */}
+      <section className="px-2.5 sm:px-4 lg:px-5 py-4">
+        <div className="mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-gradient-to-br from-[#0E0920] via-[#160D33] to-[#1E1445] text-white px-6 sm:px-10 lg:px-14 py-14 sm:py-16 relative overflow-hidden shadow-2xl">
+          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-45" />
+          <div className="relative z-10">
+            <div className="text-center max-w-xl mx-auto mb-10 space-y-2 reveal-on-scroll">
+              <span className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#22ECFF]">
+                (02) Resultados Sólidos
+              </span>
+              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-[-0.03em]">
+                Nossa Trajetória em Números
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-4">
+              {metrics.map((m, idx) => (
+                <AnimatedAboutMetric
+                  key={m.label}
+                  value={m.value}
+                  label={m.label}
+                  delayClass={`reveal-delay-${(idx % 4) + 1}`}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ─── 4. (03) Por que Confiar na Rotta ─── */}
+      <section className="py-16 sm:py-24">
+        <div className="container-shell space-y-10">
+          <div className="text-center max-w-2xl mx-auto space-y-2 reveal-on-scroll">
+            <span className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#3568FD]">
+              (03) Nossos Pilares
             </span>
-            <h2 className="mt-2 text-2xl sm:text-3xl font-black text-slate-900">
-              Nossa Trajetória em Números
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-2 gap-6 md:grid-cols-4 text-center">
-            {metrics.map((m) => (
-              <div key={m.label} className="p-4 rounded-2xl bg-slate-50 border border-slate-100">
-                <span className="text-3xl sm:text-4xl font-black text-rotta-blue">
-                  {m.value}
-                </span>
-                <p className="mt-2 text-xs sm:text-sm font-bold text-slate-700">
-                  {m.label}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* ─── Por que Escolher a Rotta ─── */}
-        <div className="mt-16 space-y-8">
-          <div className="text-center max-w-2xl mx-auto">
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900">
+            <h2 className="text-3xl sm:text-4xl font-black tracking-[-0.03em] text-[#160D33]">
               Por que Confiar na Rotta Tecnologia?
             </h2>
-            <p className="mt-2 text-sm text-slate-600">
+            <p className="text-sm sm:text-base text-slate-600">
               Pilares que garantem a continuidade e a tranquilidade da sua operação diária.
             </p>
           </div>
 
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-3">
-              <div className="h-12 w-12 rounded-xl bg-blue-50 text-rotta-blue flex items-center justify-center">
-                <MapPin size={24} />
-              </div>
-              <h3 className="text-base font-bold text-slate-900">Presença Regional Próxima</h3>
-              <p className="text-xs leading-relaxed text-slate-600">
-                Técnicos próprios com base em Francisco Beltrão atendendo presencialmente toda a região sem intermediários ou longas esperas.
-              </p>
-            </div>
+            {[
+              {
+                icon: MapPin,
+                title: 'Presença Regional Próxima',
+                desc: 'Técnicos próprios com base em Francisco Beltrão atendendo presencialmente toda a região sem intermediários ou longas esperas.',
+              },
+              {
+                icon: Shield,
+                title: 'Máquina Reserva Swap',
+                desc: 'Se uma impressora ou computador apresentar falha, realizamos a substituição ágil para evitar paradas na sua empresa.',
+              },
+              {
+                icon: Lightbulb,
+                title: 'Soluções Sob Medida',
+                desc: 'Dimensionamos a quantidade exata de equipamentos para sua demanda, gerando economia real e sem desperdícios.',
+              },
+            ].map((item, idx) => {
+              const Icon = item.icon
+              return (
+                <div
+                  key={item.title}
+                  className={`rounded-3xl border border-slate-200/90 bg-white p-7 shadow-2xs hover-parallax-card space-y-3.5 reveal-on-scroll reveal-delay-${idx + 1}`}
+                >
+                  <div className="h-12 w-12 rounded-2xl bg-[#160D33] text-[#22ECFF] flex items-center justify-center shadow-sm">
+                    <Icon size={22} />
+                  </div>
+                  <h3 className="text-lg font-extrabold text-[#160D33]">{item.title}</h3>
+                  <p className="text-xs sm:text-sm leading-relaxed text-slate-600">{item.desc}</p>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </section>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-3">
-              <div className="h-12 w-12 rounded-xl bg-blue-50 text-rotta-blue flex items-center justify-center">
-                <Shield size={24} />
-              </div>
-              <h3 className="text-base font-bold text-slate-900">Máquina Reserva Swap</h3>
-              <p className="text-xs leading-relaxed text-slate-600">
-                Se uma impressora ou computador apresentar falha, realizamos a substituição no mesmo dia para evitar paradas na sua empresa.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-3">
-              <div className="h-12 w-12 rounded-xl bg-blue-50 text-rotta-blue flex items-center justify-center">
-                <Lightbulb size={24} />
-              </div>
-              <h3 className="text-base font-bold text-slate-900">Soluções Sob Medida</h3>
-              <p className="text-xs leading-relaxed text-slate-600">
-                Dimensionamos a quantidade exata de equipamentos para sua demanda, gerando economia real e sem desperdícios.
-              </p>
+      {/* ─── 5. CTA Final com Spotlight ─── */}
+      <section className="px-2.5 sm:px-4 lg:px-5 pb-14">
+        <div
+          {...ctaSpotlight.handlers}
+          className="relative mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-gradient-to-br from-[#120B2B] via-[#1C1654] to-[#284CD4] p-8 sm:p-14 text-white text-center overflow-hidden shadow-2xl"
+        >
+          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-45" />
+          <div
+            className="pointer-events-none absolute inset-0 transition-opacity duration-500 hidden lg:block"
+            style={{
+              opacity: ctaSpotlight.pos.active ? 1 : 0,
+              background: `radial-gradient(460px circle at ${ctaSpotlight.pos.x}% ${ctaSpotlight.pos.y}%, rgba(34, 236, 255, 0.2), transparent 70%)`,
+            }}
+          />
+          <div className="relative z-10 max-w-2xl mx-auto space-y-5 reveal-on-scroll">
+            <h2 className="text-2xl sm:text-4xl font-black tracking-[-0.03em]">
+              Vamos conversar sobre a infraestrutura da sua empresa?
+            </h2>
+            <p className="text-sm sm:text-base text-indigo-100/80">
+              Agende uma conversa técnica sem custo com Douglas Rotta e conheça as melhores opções em locação e tecnologia.
+            </p>
+            <div className="pt-2">
+              <a
+                href={companyInfo.whatsappUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="rotta-pill bg-white text-[#120B2B] hover:bg-[#22ECFF] px-7 py-4 text-sm sm:text-base shadow-xl"
+              >
+                <MessageCircle size={18} className="text-emerald-600" />
+                <span>Falar no WhatsApp com o Douglas</span>
+                <ArrowUpRight size={17} />
+              </a>
             </div>
           </div>
         </div>
-
-        {/* ─── CTA de Contato ─── */}
-        <div className="mt-16 rounded-3xl bg-gradient-to-r from-rotta-navy to-rotta-blue p-8 sm:p-12 text-white text-center">
-          <h2 className="text-2xl sm:text-3xl font-black">
-            Vamos conversar sobre a infraestrutura da sua empresa?
-          </h2>
-          <p className="mt-3 text-sm sm:text-base text-slate-200 max-w-xl mx-auto">
-            Agende uma conversa técnica sem custo com Douglas Rotta e conheça as melhores opções em locação e tecnologia.
-          </p>
-          <div className="mt-6">
-            <a
-              href={companyInfo.whatsappUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-bold text-rotta-navy shadow-md hover:bg-slate-100 transition-all"
-            >
-              <MessageCircle size={18} className="text-emerald-600" />
-              <span>Falar no WhatsApp com o Douglas</span>
-            </a>
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
   )
 }

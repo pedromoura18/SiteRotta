@@ -899,8 +899,8 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
       {/* Logo Rotta Cliente */}
       <div className="h-16 px-4 flex items-center justify-between border-b border-white/10">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#3568FD] to-[#2CE3FD] p-1.5 flex items-center justify-center shadow-glow shrink-0">
-            <BrandMark className="h-full w-auto" variant="symbol" />
+          <div className="w-9 h-9 rounded-xl bg-[#1E1445] border border-[#22ECFF]/35 p-1.5 flex items-center justify-center shadow-glow shrink-0">
+            <BrandMark className="h-full w-auto" variant="symbol" theme="cyan" />
           </div>
           <div className="min-w-0">
             <div className="text-sm font-black tracking-tight text-white leading-none truncate">

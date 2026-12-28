@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   ArrowRight,
+  ArrowUpRight,
   Award,
   CalendarCheck,
-  ChevronLeft,
   ChevronRight,
   Cpu,
   Headset,
@@ -11,15 +11,25 @@ import {
   MapPin,
   MessageCircle,
   Package,
+  Plus,
   Printer,
+  Radio,
   RefreshCw,
   Scissors,
   ShieldCheck,
+  Sparkles,
   Tag,
+  User,
+  Wrench,
 } from 'lucide-react'
 import { PartnerLogos } from './PartnerLogos'
 import { useSiteData } from '../context/SiteContext'
-import { useScrollReveal, useParallax } from '../utils/useParallax'
+import { useScrollReveal } from '../utils/useParallax'
+import {
+  useAnimatedMetric,
+  useMouseSpotlight,
+  useStickyCardStack,
+} from '../utils/useMotionEffects'
 import type { NavPage } from './Header'
 import type { ProductCategory } from '../data/site'
 
@@ -28,21 +38,79 @@ interface HomePageProps {
   onSelectProduct: (productId: string) => void
 }
 
+function AnimatedMetricCard({
+  value,
+  label,
+  delayClass,
+}: {
+  value: string
+  label: string
+  delayClass: string
+}) {
+  const { ref, display } = useAnimatedMetric(value, 1150)
+
+  return (
+    <div
+      ref={ref}
+      className={`group relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-6 shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:border-[#3568FD]/40 hover:shadow-lg reveal-on-scroll ${delayClass}`}
+    >
+      <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-[#3568FD]/5 transition-transform duration-500 group-hover:scale-150" />
+      <span className="block text-3xl sm:text-4xl font-black tracking-tight text-[#160D33] group-hover:text-[#3568FD] transition-colors tabular-nums">
+        {display}
+      </span>
+      <p className="mt-2 text-xs sm:text-sm font-semibold text-slate-600 leading-snug">
+        {label}
+      </p>
+    </div>
+  )
+}
+
+const HOME_FAQ_ITEMS = [
+  {
+    q: 'O que está incluso na mensalidade do Outsourcing de Impressão?',
+    a: 'Tudo o que a sua empresa precisa para imprimir sem dor de cabeça: equipamento homologado, instalação e configuração em rede, toners e cilindros originais, manutenção preventiva e corretiva no local, peças e máquina reserva (swap) caso algum equipamento precise ir para laboratório.',
+  },
+  {
+    q: 'Como funciona o monitoramento automático de contadores e toners?',
+    a: 'Utilizamos telemetria inteligente integrada ao PrintWayy e ao Portal do Cliente Rotta. Acompanhamos os níveis de toner e contadores em tempo real para agir de forma proativa — muitas vezes antes mesmo de o suprimento acabar.',
+  },
+  {
+    q: 'Quais cidades a Rotta Tecnologia atende presencialmente?',
+    a: 'Nossa matriz e laboratório próprio ficam em Francisco Beltrão - PR, atendendo presencialmente empresas de toda a região Sudoeste do Paraná e cidades vizinhas com agilidade e suporte técnico dedicado.',
+  },
+  {
+    q: 'Posso comprar equipamentos ou contratar apenas assistência técnica avulsa?',
+    a: 'Sim! Além dos contratos de locação (outsourcing), vendemos impressoras, scanners, etiquetadoras Zebra/Elgin/Brother, automação comercial (PDV) e oferecemos manutenção avulsa em laboratório próprio.',
+  },
+  {
+    q: 'Como os clientes da Rotta acompanham chamados, máquinas e faturas?',
+    a: 'Cada empresa contratante ganha acesso exclusivo ao Portal do Cliente Rotta (inclusive pelo celular), onde pode abrir chamados, pedir toners, consultar status das impressoras, acessar o contrato e baixar a 2ª via de faturas.',
+  },
+]
+
 export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
   const { companyInfo, metrics, productsData } = useSiteData()
   useScrollReveal()
-  const parallaxOffsetY = useParallax(0.15)
+  useStickyCardStack('.rotta-stack-card')
+
+  const heroSpotlight = useMouseSpotlight()
+  const ctaSpotlight = useMouseSpotlight()
+
   // Aba de produtos em destaque na Home
   const [homeProductCategory, setHomeProductCategory] = useState<ProductCategory>('impressoras')
+  // FAQ Accordion (um aberto por vez)
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0)
 
   // Produtos filtrados na home (limitado a 4 em destaque)
   const featuredProducts = productsData
     .filter((p) => {
       if (homeProductCategory === 'impressoras') return p.category === 'impressoras'
       if (homeProductCategory === 'scanners') return p.category === 'scanners'
-      if (homeProductCategory === 'etiquetas') return p.category === 'etiquetas' || p.category === 'rotuladores'
+      if (homeProductCategory === 'etiquetas')
+        return p.category === 'etiquetas' || p.category === 'rotuladores'
       if (homeProductCategory === 'scanncut') return p.category === 'scanncut'
-      if (homeProductCategory === 'perifericos') return p.category === 'perifericos' || p.category === 'automacao'
+      if (homeProductCategory === 'perifericos')
+        return p.category === 'perifericos' || p.category === 'automacao'
       return true
     })
     .slice(0, 4)
@@ -51,52 +119,62 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
   const heroSlides = [
     {
       id: 0,
-      img: '/hero_impressoras.jpg',
-      badge: 'Impressoras Corporativas',
-      title: 'Impressão de alto volume com total controle de custos',
+      shortLabel: 'Outsourcing',
+      img: '/hero_outsourcing.jpg',
+      badge: 'Outsourcing de Impressão',
+      titleStart: 'Terceirize sua impressão e',
+      titleAccent: 'reduza até 40% dos custos.',
       subtitle:
-        'Brother, HP e Epson multifuncionais para ambientes corporativos exigentes. Toners, peças e máquina reserva inclusos no contrato.',
-      cta: { label: 'Solicitar Orçamento', href: companyInfo.whatsappUrl, external: true },
+        'Contrato completo sob medida: equipamento homologado, toners inclusos, telemetria em tempo real e máquina reserva no local.',
+      cta: { label: 'Solicitar Orçamento', href: companyInfo.whatsappUrl },
       cta2: { label: 'Ver Catálogo', page: 'produtos' as NavPage },
     },
     {
       id: 1,
-      img: '/hero_outsourcing.jpg',
-      badge: 'Outsourcing de Impressão',
-      title: 'Terceirize sua impressão e reduza até 40% dos custos',
+      shortLabel: 'Impressoras',
+      img: '/hero_impressoras.jpg',
+      badge: 'Impressoras Corporativas',
+      titleStart: 'Alto volume com',
+      titleAccent: 'controle total de frota.',
       subtitle:
-        'Contrato completo: equipamento, suporte on-site, manutenção preventiva e reposição imediata. Sua empresa foca no que importa.',
-      cta: { label: 'Conhecer o Serviço', href: companyInfo.whatsappUrl, external: true },
-      cta2: { label: 'Sobre a Rotta', page: 'sobre' as NavPage },
+        'Multifuncionais Brother, Epson, HP, Canon e Konica Minolta prontas para ambientes corporativos exigentes.',
+      cta: { label: 'Falar com Especialista', href: companyInfo.whatsappUrl },
+      cta2: { label: 'Ver Modelos', page: 'produtos' as NavPage },
     },
     {
       id: 2,
+      shortLabel: 'Automação PDV',
       img: '/hero_automacao.jpg',
       badge: 'Automação Comercial',
-      title: 'PDV, SAT Fiscal e NFC-e para o seu negócio',
+      titleStart: 'PDV, NFC-e e leitores',
+      titleAccent: 'prontos para vender mais.',
       subtitle:
-        'Terminais de ponto de venda, leitores de código de barras e impressoras fiscais integradas. Soluções homologadas e com suporte local.',
-      cta: { label: 'Falar com Especialista', href: companyInfo.whatsappUrl, external: true },
-      cta2: { label: 'Ver Produtos', page: 'produtos' as NavPage },
+        'Terminais de ponto de venda, impressoras térmicas e leitores 2D das marcas líderes Elgin, Zebra e Honeywell.',
+      cta: { label: 'Montar meu PDV', href: companyInfo.whatsappUrl },
+      cta2: { label: 'Ver Automação', page: 'produtos' as NavPage },
     },
     {
       id: 3,
+      shortLabel: 'Assistência',
       img: '/hero_assistencia.jpg',
       badge: 'Assistência Técnica Especializada',
-      title: 'Laboratório próprio com técnicos certificados',
+      titleStart: 'Laboratório próprio com',
+      titleAccent: 'técnicos certificados.',
       subtitle:
-        'Manutenção corretiva e preventiva presencial ou remota. Peças originais, agilidade no atendimento e garantia de serviço.',
-      cta: { label: 'Agendar Visita Técnica', href: companyInfo.whatsappUrl, external: true },
+        'Manutenção preventiva e corretiva presencial ou remota com peças originais, agilidade e garantia de serviço.',
+      cta: { label: 'Agendar Visita', href: companyInfo.whatsappUrl },
       cta2: { label: 'Nossos Serviços', page: 'servicos' as NavPage },
     },
     {
       id: 4,
+      shortLabel: 'Etiquetas',
       img: '/hero_etiquetas.jpg',
       badge: 'Etiquetas & Scanners Industriais',
-      title: 'Impressoras de etiquetas Zebra, Brother e Elgin',
+      titleStart: 'Rastreamento ágil com',
+      titleAccent: 'Zebra, Brother e Elgin.',
       subtitle:
-        'Soluções completas de rastreamento e identificação: impressoras térmicas, scanners corporativos e rotuladores eletrônicos P-touch.',
-      cta: { label: 'Solicitar Orçamento', href: companyInfo.whatsappUrl, external: true },
+        'Impressoras térmicas de etiquetas, rotuladores eletrônicos P-touch e scanners corporativos de alta velocidade.',
+      cta: { label: 'Solicitar Orçamento', href: companyInfo.whatsappUrl },
       cta2: { label: 'Ver Etiquetadoras', page: 'produtos' as NavPage },
     },
   ]
@@ -118,305 +196,641 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
     goToSlide((activeSlide + 1) % heroSlides.length)
   }, [activeSlide, goToSlide, heroSlides.length])
 
-  // Auto-advance every 6s
   useEffect(() => {
     const timer = setInterval(() => {
       setActiveSlide((s) => (s + 1) % heroSlides.length)
       setAnimKey((k) => k + 1)
-    }, 15000)
+    }, 10000)
     return () => clearInterval(timer)
   }, [heroSlides.length])
 
   const slide = heroSlides[activeSlide]
 
+  // ── 4 Cartões 3D Empilháveis de Soluções ──
+  const solutionCards = [
+    {
+      num: '01',
+      eyebrow: 'Locação & Gestão Completa',
+      title: 'Outsourcing de Impressão',
+      description:
+        'Elimine a compra de impressoras, gastos inesperados com manutenção e falta de toner. Monitoramos todo o seu parque em tempo real com suporte local e máquina reserva garantida.',
+      tags: [
+        'Toners & peças inclusos',
+        'Máquina reserva (Swap)',
+        'Monitoramento PrintWayy',
+        'Portal do Cliente 24h',
+        'Redução de até 40%',
+        'Suporte on-site',
+      ],
+      theme: 'dark' as const,
+      highlightTitle: 'Gestão Inteligente em Tempo Real',
+      highlightSubtitle: 'Telemetria contínua • Contadores automáticos • Reposição proativa',
+      stats: [
+        { label: 'Economia média', val: 'até 40%' },
+        { label: 'Disponibilidade', val: '99.9% SLA' },
+      ],
+      ctaLabel: 'Solicitar proposta de locação',
+      ctaHref: companyInfo.whatsappUrl,
+      secondaryLabel: 'Ver impressoras',
+      secondaryPage: 'produtos' as NavPage,
+    },
+    {
+      num: '02',
+      eyebrow: 'Frente de Caixa & Varejo',
+      title: 'Automação Comercial & PDV',
+      description:
+        'Equipamentos robustos para acelerar o atendimento no balcão, estoque e expedição. Soluções homologadas para NFC-e, SAT Fiscal, códigos 1D/2D e impressão térmica de alta velocidade.',
+      tags: [
+        'Impressoras térmicas',
+        'Leitores de código 2D',
+        'Terminais PDV',
+        'Elgin • Zebra • Honeywell',
+        'Instalação completa',
+        'Suporte local',
+      ],
+      theme: 'light' as const,
+      highlightTitle: 'Agilidade no Balcão & Estoque',
+      highlightSubtitle: 'Hardware homologado para varejo, indústrias e distribuidoras',
+      stats: [
+        { label: 'Marcas líderes', val: 'Elgin / Zebra' },
+        { label: 'Atendimento', val: 'Presencial' },
+      ],
+      ctaLabel: 'Montar solução de PDV',
+      ctaHref: companyInfo.whatsappUrl,
+      secondaryLabel: 'Explorar catálogo',
+      secondaryPage: 'produtos' as NavPage,
+    },
+    {
+      num: '03',
+      eyebrow: 'Laboratório Especializado',
+      title: 'Assistência Técnica & Preventiva',
+      description:
+        'Equipe técnica certificada em Francisco Beltrão pronta para atendimento no endereço da sua empresa ou reparo especializado em laboratório próprio com peças originais e garantia.',
+      tags: [
+        'Técnicos certificados',
+        'Laboratório próprio',
+        'Revisão preventiva',
+        'Peças originais',
+        'Atendimento remoto & local',
+        'Diagnóstico ágil',
+      ],
+      theme: 'indigo' as const,
+      highlightTitle: 'Sua Operação Nunca Fica Parada',
+      highlightSubtitle: 'Preventivas programadas + atendimento corretivo ágil na região',
+      stats: [
+        { label: 'Base técnica', val: 'F. Beltrão - PR' },
+        { label: 'Experiência', val: 'Desde 2016' },
+      ],
+      ctaLabel: 'Agendar suporte técnico',
+      ctaHref: companyInfo.whatsappUrl,
+      secondaryLabel: 'Conhecer serviços',
+      secondaryPage: 'servicos' as NavPage,
+    },
+    {
+      num: '04',
+      eyebrow: 'Produtividade Corporativa',
+      title: 'Etiquetas, Scanners & TI',
+      description:
+        'Do scanner corporativo de alta velocidade à etiquetadora térmica industrial, rotuladores P-touch, ScanNCut e estações de trabalho. Equipamentos certos para cada setor da empresa.',
+      tags: [
+        'Scanners corporativos',
+        'Etiquetas Zebra & Elgin',
+        'Rotuladores Brother',
+        'ScanNCut',
+        'Periféricos Dell',
+        'Venda & Locação',
+      ],
+      theme: 'ice' as const,
+      highlightTitle: 'Hardware Certo para Cada Setor',
+      highlightSubtitle: 'Consultoria técnica para escolher o modelo ideal sem desperdício',
+      stats: [
+        { label: 'Portfólio', val: 'Multi-marcas' },
+        { label: 'Modalidade', val: 'Locação / Venda' },
+      ],
+      ctaLabel: 'Falar com consultor',
+      ctaHref: companyInfo.whatsappUrl,
+      secondaryLabel: 'Ver todos os produtos',
+      secondaryPage: 'produtos' as NavPage,
+    },
+  ]
+
   return (
-    <div className="animate-fadeIn">
+    <div className="bg-[#F4F6FA] text-slate-900">
       {/* =========================================
-          1. HERO FULLSCREEN SLIDESHOW
+          1. HERO EDITORIAL ARREDONDADO (DARK CANVAS + SPOTLIGHT)
          ========================================= */}
-      <section
-        className="relative w-full overflow-hidden h-[min(86dvh,720px)] min-h-[540px] sm:min-h-[560px]"
-        onTouchStart={(e) => setTouchStartX(e.touches[0]?.clientX ?? null)}
-        onTouchEnd={(e) => {
-          if (touchStartX === null) return
-          const endX = e.changedTouches[0]?.clientX ?? touchStartX
-          const diff = touchStartX - endX
-          if (Math.abs(diff) > 45) {
-            if (diff > 0) nextSlide()
-            else prevSlide()
-          }
-          setTouchStartX(null)
-        }}
-      >
-        {/* Background images stack – only active one is visible */}
-        {heroSlides.map((s, i) => (
-          <div
-            key={s.id}
-            className={`absolute inset-0 transition-opacity duration-1000 ${
-              i === activeSlide ? 'opacity-100 z-10' : 'opacity-0 z-0'
-            }`}
-          >
-            <img
-              src={s.img}
-              alt={s.badge}
-              className={`hero-bg-img w-full h-full object-cover object-center ${
-                i === activeSlide ? 'hero-slide-active' : ''
+      <section className="p-2.5 sm:p-4 lg:p-5 bg-[#F4F6FA]">
+        <div
+          {...heroSpotlight.handlers}
+          onTouchStart={(e) => setTouchStartX(e.touches[0]?.clientX ?? null)}
+          onTouchEnd={(e) => {
+            if (touchStartX === null) return
+            const endX = e.changedTouches[0]?.clientX ?? touchStartX
+            const diff = touchStartX - endX
+            if (Math.abs(diff) > 45) {
+              if (diff > 0) nextSlide()
+              else prevSlide()
+            }
+            setTouchStartX(null)
+          }}
+          className="relative mx-auto max-w-[1520px] min-h-[560px] sm:min-h-[620px] lg:min-h-[680px] rounded-[24px] sm:rounded-[32px] overflow-hidden bg-[#0C071E] text-white shadow-2xl flex flex-col justify-between isolation-auto"
+        >
+          {/* Fotos de fundo com Ken Burns suave */}
+          {heroSlides.map((s, i) => (
+            <div
+              key={s.id}
+              className={`absolute inset-0 transition-opacity duration-1000 ${
+                i === activeSlide ? 'opacity-100 z-0' : 'opacity-0 z-0 pointer-events-none'
               }`}
-              key={i === activeSlide ? `img-${animKey}` : `img-${i}`}
-            />
+            >
+              <img
+                src={s.img}
+                alt={s.badge}
+                className={`hero-bg-img w-full h-full object-cover object-center ${
+                  i === activeSlide ? 'hero-slide-active' : ''
+                }`}
+                key={i === activeSlide ? `img-${animKey}` : `img-${i}`}
+              />
+            </div>
+          ))}
+
+          {/* Overlays direcionais cinematográficos */}
+          <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#0C071E]/95 via-[#140C2E]/80 to-[#0C071E]/35" />
+          <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#0C071E]/90 via-transparent to-[#0C071E]/40" />
+          <div className="pointer-events-none absolute inset-0 z-10 bg-rotta-grid opacity-55" />
+
+          {/* Spotlight dinâmico seguindo o cursor (desktop) */}
+          <div
+            className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-500 hidden lg:block"
+            style={{
+              opacity: heroSpotlight.pos.active ? 1 : 0,
+              background: `radial-gradient(560px circle at ${heroSpotlight.pos.x}% ${heroSpotlight.pos.y}%, rgba(44, 227, 253, 0.16), rgba(53, 104, 253, 0.08) 40%, transparent 72%)`,
+            }}
+          />
+
+          {/* Topo Editorial dentro do Hero */}
+          <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 px-5 sm:px-9 lg:px-12 pt-6 sm:pt-8">
+            <span className="font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.2em] text-indigo-200/80">
+              OUTSOURCING • AUTOMAÇÃO • TI CORPORATIVA
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] text-[#2CE3FD] backdrop-blur-md">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#2CE3FD] animate-pulse" />
+              Francisco Beltrão — PR
+            </span>
           </div>
-        ))}
 
-        {/* Dark gradient overlay */}
-        <div className="absolute inset-0 z-20 bg-gradient-to-r from-rotta-darkest/90 via-rotta-navy/70 to-transparent" />
-        <div className="absolute inset-0 z-20 bg-gradient-to-t from-rotta-darkest/60 via-transparent to-transparent" />
-
-        {/* Content */}
-        <div className="relative z-30 flex h-full items-center">
-          <div className="container-shell">
-            <div className="max-w-2xl xl:max-w-3xl space-y-5 py-12">
-              {/* Badge */}
+          {/* Conteúdo Central */}
+          <div className="relative z-20 px-5 sm:px-9 lg:px-12 py-10 sm:py-12 my-auto">
+            <div className="max-w-3xl space-y-5 sm:space-y-6">
+              {/* Badge animado */}
               <div
                 key={`badge-${animKey}`}
-                className="hero-text-animate inline-flex items-center gap-2 rounded-full border border-rotta-cyan/40 bg-rotta-cyan/10 px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-rotta-cyan backdrop-blur-sm"
+                className="hero-text-animate inline-flex items-center gap-2 rounded-full border border-[#2CE3FD]/35 bg-[#2CE3FD]/10 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#2CE3FD] backdrop-blur-md"
               >
-                <span className="flex h-2 w-2 rounded-full bg-rotta-cyan animate-pulse" />
-                {slide.badge}
+                <Sparkles size={13} />
+                <span>{slide.badge}</span>
               </div>
 
-              {/* Title */}
+              {/* Título de Alto Impacto */}
               <h1
                 key={`title-${animKey}`}
-                className="hero-text-animate-2 text-2xl font-black leading-[1.12] tracking-tight text-white sm:text-4xl lg:text-5xl xl:text-6xl"
+                className="hero-text-animate-2 text-[32px] sm:text-5xl lg:text-[62px] font-black leading-[1.04] tracking-[-0.03em] text-white"
               >
-                {slide.title}
+                {slide.titleStart}{' '}
+                <span className="bg-gradient-to-r from-[#2CE3FD] via-[#60A5FA] to-white bg-clip-text text-transparent">
+                  {slide.titleAccent}
+                </span>
               </h1>
 
-              {/* Subtitle */}
+              {/* Subtítulo */}
               <p
                 key={`sub-${animKey}`}
-                className="hero-text-animate-3 text-sm sm:text-base lg:text-lg leading-relaxed text-slate-200 max-w-xl"
+                className="hero-text-animate-3 text-sm sm:text-base lg:text-lg leading-relaxed text-indigo-100/80 max-w-xl"
               >
                 {slide.subtitle}
               </p>
 
-              {/* CTAs */}
-              <div key={`cta-${animKey}`} className="hero-text-animate-3 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-2">
+              {/* CTAs em Estilo Pill com ponto animado */}
+              <div
+                key={`cta-${animKey}`}
+                className="hero-text-animate-3 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-2"
+              >
                 <a
                   href={slide.cta.href}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rotta-cyan to-rotta-blue px-5 sm:px-6 py-3.5 text-sm sm:text-base font-bold text-white shadow-lg transition-all hover:brightness-110 hover:-translate-y-0.5 hover:shadow-rotta-blue/40"
+                  className="rotta-pill bg-white text-[#120B2B] hover:bg-[#2CE3FD] hover:text-[#0C071E] px-6 py-3.5 text-sm shadow-xl"
                 >
-                  <MessageCircle size={18} />
+                  <span className="rotta-pill-dot bg-[#3568FD]" />
                   <span>{slide.cta.label}</span>
-                  <ArrowRight size={16} />
+                  <ArrowUpRight size={16} />
                 </a>
+
                 <button
                   type="button"
                   onClick={() => onNavigate(slide.cta2.page)}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 sm:px-6 py-3.5 text-sm sm:text-base font-bold text-white backdrop-blur-sm transition-all hover:bg-white/20 hover:-translate-y-0.5"
+                  className="rotta-pill border border-white/25 bg-white/10 hover:bg-white/20 text-white backdrop-blur-md px-6 py-3.5 text-sm cursor-pointer"
                 >
-                  <Layers size={17} />
-                  {slide.cta2.label}
+                  <span className="rotta-pill-dot bg-[#2CE3FD]" />
+                  <span>{slide.cta2.label}</span>
                 </button>
-              </div>
 
-              {/* Trust badges */}
-              <div key={`trust-${animKey}`} className="hero-text-animate-3 hidden sm:flex flex-wrap items-center gap-5 pt-1">
-                {[
-                  { icon: ShieldCheck, label: 'Equipamentos Homologados' },
-                  { icon: Award,       label: 'Máquina Reserva (Swap)' },
-                  { icon: Headset,     label: 'Suporte On-Site Ágil' },
-                ].map(({ icon: Icon, label }) => (
-                  <div key={label} className="flex items-center gap-2 text-xs font-semibold text-slate-300">
-                    <Icon size={15} className="text-rotta-cyan" />
-                    <span>{label}</span>
-                  </div>
-                ))}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('area-cliente')}
+                  className="rotta-pill border border-white/15 bg-black/25 hover:border-[#2CE3FD]/50 hover:bg-white/10 text-indigo-100 backdrop-blur-md px-5 py-3.5 text-xs sm:text-sm cursor-pointer"
+                >
+                  <User size={15} className="text-[#2CE3FD]" />
+                  <span>Portal do Cliente</span>
+                </button>
               </div>
             </div>
           </div>
-        </div>
 
-        {/* ── Navigation arrows (ocultas no mobile para não cobrir texto; use swipe) ── */}
-        <button
-          type="button"
-          onClick={prevSlide}
-          aria-label="Slide anterior"
-          className="hidden sm:flex absolute left-4 top-1/2 z-40 -translate-y-1/2 h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 hover:scale-110 sm:left-6"
-        >
-          <ChevronLeft size={22} />
-        </button>
-        <button
-          type="button"
-          onClick={nextSlide}
-          aria-label="Próximo slide"
-          className="hidden sm:flex absolute right-4 top-1/2 z-40 -translate-y-1/2 h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 hover:scale-110 sm:right-6"
-        >
-          <ChevronRight size={22} />
-        </button>
-
-        {/* ── Dot indicators ── */}
-        <div className="absolute bottom-6 left-1/2 z-40 flex -translate-x-1/2 gap-2">
-          {heroSlides.map((_, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() => goToSlide(i)}
-              aria-label={`Ir para slide ${i + 1}`}
-              className={`transition-all duration-300 rounded-full ${
-                i === activeSlide
-                  ? 'w-8 h-2.5 bg-rotta-cyan'
-                  : 'w-2.5 h-2.5 bg-white/40 hover:bg-white/70'
-              }`}
-            />
-          ))}
-        </div>
-
-        {/* Progress bar */}
-        <div className="absolute bottom-0 left-0 z-40 h-0.5 w-full bg-white/10">
-          <div
-            key={`progress-${animKey}`}
-            className="h-full bg-rotta-cyan"
-            style={{ animation: 'heroProgress 15s linear forwards' }}
-          />
-        </div>
-      </section>
-
-      {/* =========================================
-          2. NÚMEROS & MÉTRICAS COMPROVADAS
-         ========================================= */}
-      <section className="bg-white py-12 border-b border-slate-200">
-        <div className="container-shell">
-          <div className="grid grid-cols-2 gap-6 md:grid-cols-4">
-            {metrics.map((m) => (
-              <div
-                key={m.label}
-                className="text-center p-4 rounded-2xl bg-slate-50/60 border border-slate-100"
-              >
-                <span className="text-3xl sm:text-4xl font-black text-rotta-blue">
-                  {m.value}
-                </span>
-                <p className="mt-1.5 text-xs sm:text-sm font-bold text-slate-700">
-                  {m.label}
-                </p>
+          {/* Barra Inferior Translúcida de Navegação de Slides + Trust Strip */}
+          <div className="relative z-20 border-t border-white/10 bg-black/30 backdrop-blur-md px-5 sm:px-9 lg:px-12 py-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              {/* Seletores interativos de slide */}
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                {heroSlides.map((s, i) => {
+                  const isActive = i === activeSlide
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => goToSlide(i)}
+                      className={`shrink-0 inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] font-bold transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-white text-[#120B2B] shadow-sm'
+                          : 'bg-white/10 text-indigo-100/75 hover:bg-white/20 hover:text-white'
+                      }`}
+                    >
+                      <span className="font-mono text-[10px] opacity-70">0{i + 1}</span>
+                      <span>{s.shortLabel}</span>
+                    </button>
+                  )
+                })}
               </div>
-            ))}
+
+              {/* Selos rápidos */}
+              <div className="hidden md:flex items-center gap-5 text-[11px] font-semibold text-indigo-100/80 shrink-0">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck size={14} className="text-[#2CE3FD]" />
+                  Equipamentos Homologados
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Award size={14} className="text-[#2CE3FD]" />
+                  Máquina Reserva
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Headset size={14} className="text-[#2CE3FD]" />
+                  Suporte On-Site
+                </span>
+              </div>
+            </div>
+
+            {/* Barra de progresso do slide atual */}
+            <div className="mt-3 h-0.5 w-full rounded-full bg-white/10 overflow-hidden">
+              <div
+                key={`progress-${animKey}`}
+                className="h-full bg-gradient-to-r from-[#3568FD] to-[#2CE3FD]"
+                style={{ animation: 'heroProgress 10s linear forwards' }}
+              />
+            </div>
           </div>
         </div>
       </section>
 
       {/* =========================================
-          3. VITRINE DE PRODUTOS NA HOME (CATEGORIZADA)
+          2. (01) POR QUE A ROTTA + NÚMEROS ANIMADOS
          ========================================= */}
-      <section className="relative py-16 sm:py-20 bg-slate-50 border-b border-slate-200 overflow-hidden">
-        <div
-          className="pointer-events-none absolute -top-10 right-0 h-96 w-96 rounded-full bg-blue-300/20 blur-3xl"
-          style={{ transform: `translateY(${parallaxOffsetY * 0.5}px)` }}
-        />
-        <div className="container-shell relative z-10">
-          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-10">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-100 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-rotta-blue">
-                <Package size={14} />
-                Equipamentos em Destaque
-              </span>
-              <h2 className="mt-3 text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900">
-                Produtos Homologados para sua Empresa
+      <section className="py-16 sm:py-24">
+        <div className="container-shell">
+          <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
+            {/* Editorial esquerdo */}
+            <div className="lg:col-span-5 space-y-5 reveal-on-scroll">
+              <div className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#3568FD]">
+                <span>(01)</span>
+                <span className="h-px w-6 bg-[#3568FD]/40" />
+                <span>Por que a Rotta</span>
+              </div>
+
+              <h2 className="text-3xl sm:text-4xl lg:text-[42px] font-black tracking-[-0.03em] text-[#160D33] leading-[1.08]">
+                Sua empresa imprime.{' '}
+                <span className="text-slate-400">Nós cuidamos de todo o resto.</span>
               </h2>
-              <p className="mt-2 text-sm sm:text-base text-slate-600">
-                Selecione uma categoria abaixo para conferir modelos Brother, Epson, Dell e Zebra disponíveis para locação e venda.
+
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                Comprar impressoras, correr atrás de toner compatível e ficar parado esperando técnico custa caro e tira o foco do seu negócio. Com a Rotta Tecnologia você transforma um problema diário em um serviço previsível, monitorado e com suporte local de verdade.
+              </p>
+
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('sobre')}
+                  className="rotta-pill border border-slate-300 bg-white hover:border-[#160D33] text-[#160D33] px-5 py-3 text-xs sm:text-sm cursor-pointer"
+                >
+                  <span className="rotta-pill-dot bg-[#3568FD]" />
+                  <span>Conhecer nossa história desde 2016</span>
+                  <ArrowRight size={15} />
+                </button>
+              </div>
+            </div>
+
+            {/* Grid 2x2 de métricas animadas */}
+            <div className="lg:col-span-7 grid grid-cols-2 gap-4 sm:gap-5">
+              {metrics.map((m, idx) => (
+                <AnimatedMetricCard
+                  key={m.label}
+                  value={m.value}
+                  label={m.label}
+                  delayClass={`reveal-delay-${(idx % 4) + 1}`}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =========================================
+          3. (02) CARTÕES 3D EMPILHÁVEIS — SOLUÇÕES ROTTA
+             (Efeito de profundidade perspective + rotateX no scroll!)
+         ========================================= */}
+      <section className="py-12 sm:py-20">
+        <div className="container-shell">
+          {/* Cabeçalho da seção */}
+          <div className="max-w-2xl mb-10 sm:mb-14 space-y-3 reveal-on-scroll">
+            <div className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#3568FD]">
+              <span>(02)</span>
+              <span className="h-px w-6 bg-[#3568FD]/40" />
+              <span>Nossas Soluções</span>
+            </div>
+            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-[-0.03em] text-[#160D33] leading-[1.06]">
+              Tecnologia sob medida para trabalhar por você.
+            </h2>
+            <p className="text-sm sm:text-base text-slate-600">
+              Role a página para explorar nossas 4 frentes de atuação — cada solução é desenhada para reduzir custos e dar previsibilidade à sua empresa.
+            </p>
+          </div>
+
+          {/* Pilha 3D de Cartões */}
+          <div className="space-y-6 lg:space-y-10 pb-6">
+            {solutionCards.map((card, index) => {
+              const isDark = card.theme === 'dark' || card.theme === 'indigo'
+              const cardClasses =
+                card.theme === 'dark'
+                  ? 'bg-gradient-to-br from-[#120B2B] via-[#181038] to-[#241654] text-white border-white/10'
+                  : card.theme === 'indigo'
+                    ? 'bg-gradient-to-br from-[#16154A] via-[#1F246B] to-[#2641A8] text-white border-white/15'
+                    : card.theme === 'ice'
+                      ? 'bg-gradient-to-br from-[#ECF3FF] via-white to-[#F5F8FF] text-[#160D33] border-blue-200/80'
+                      : 'bg-white text-[#160D33] border-slate-200/90'
+
+              return (
+                <article
+                  key={card.num}
+                  style={{ zIndex: 10 + index }}
+                  className={`rotta-stack-card lg:sticky lg:top-24 rounded-[28px] sm:rounded-[32px] border p-6 sm:p-9 lg:p-12 shadow-[0_20px_50px_-20px_rgba(15,23,42,0.18)] overflow-hidden relative ${cardClasses}`}
+                >
+                  {/* Brilho ambiente sutil */}
+                  {isDark && (
+                    <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#2CE3FD]/15 blur-3xl" />
+                  )}
+
+                  <div className="relative z-10 grid gap-8 lg:grid-cols-12 lg:items-center">
+                    {/* Lado Esquerdo: Conteúdo */}
+                    <div className="lg:col-span-7 space-y-5">
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`inline-flex h-10 w-10 items-center justify-center rounded-2xl font-mono text-sm font-black ${
+                            isDark
+                              ? 'bg-[#2CE3FD]/15 text-[#2CE3FD] border border-[#2CE3FD]/30'
+                              : 'bg-[#160D33] text-[#2CE3FD]'
+                          }`}
+                        >
+                          {card.num}
+                        </span>
+                        <span
+                          className={`text-xs font-bold uppercase tracking-[0.16em] ${
+                            isDark ? 'text-indigo-200/80' : 'text-[#3568FD]'
+                          }`}
+                        >
+                          {card.eyebrow}
+                        </span>
+                      </div>
+
+                      <h3 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-[-0.025em] leading-tight">
+                        {card.title}
+                      </h3>
+
+                      <p
+                        className={`text-sm sm:text-base leading-relaxed max-w-xl ${
+                          isDark ? 'text-indigo-100/80' : 'text-slate-600'
+                        }`}
+                      >
+                        {card.description}
+                      </p>
+
+                      {/* Chips de recursos */}
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {card.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+                              isDark
+                                ? 'bg-white/10 text-indigo-100 border border-white/10'
+                                : 'bg-slate-100 text-slate-700 border border-slate-200/80'
+                            }`}
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+
+                      {/* Ações */}
+                      <div className="flex flex-wrap items-center gap-3 pt-3">
+                        <a
+                          href={card.ctaHref}
+                          target="_blank"
+                          rel="noreferrer"
+                          className={`rotta-pill px-5 py-3 text-xs sm:text-sm ${
+                            isDark
+                              ? 'bg-white text-[#120B2B] hover:bg-[#2CE3FD]'
+                              : 'bg-[#160D33] text-white hover:bg-[#3568FD]'
+                          }`}
+                        >
+                          <span
+                            className={`rotta-pill-dot ${
+                              isDark ? 'bg-[#3568FD]' : 'bg-[#2CE3FD]'
+                            }`}
+                          />
+                          <span>{card.ctaLabel}</span>
+                          <ArrowUpRight size={15} />
+                        </a>
+
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(card.secondaryPage)}
+                          className={`rotta-pill px-5 py-3 text-xs sm:text-sm cursor-pointer ${
+                            isDark
+                              ? 'border border-white/20 bg-white/5 text-white hover:bg-white/15'
+                              : 'border border-slate-300 bg-white text-[#160D33] hover:border-[#3568FD] hover:text-[#3568FD]'
+                          }`}
+                        >
+                          <span>{card.secondaryLabel}</span>
+                          <ChevronRight size={15} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Lado Direito: Painel Visual Arquitetônico */}
+                    <div className="lg:col-span-5">
+                      <div
+                        className={`rounded-3xl border p-6 space-y-5 ${
+                          isDark
+                            ? 'bg-white/[0.06] border-white/15 backdrop-blur-md'
+                            : 'bg-slate-50/90 border-slate-200/90'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span
+                            className={`inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider ${
+                              isDark ? 'text-[#2CE3FD]' : 'text-[#3568FD]'
+                            }`}
+                          >
+                            <Radio size={13} />
+                            Rotta Tecnologia
+                          </span>
+                          <span
+                            className={`font-mono text-[11px] font-bold ${
+                              isDark ? 'text-indigo-200/70' : 'text-slate-400'
+                            }`}
+                          >
+                            rotta.app/{card.num}
+                          </span>
+                        </div>
+
+                        <div>
+                          <h4 className="text-lg font-extrabold leading-snug">
+                            {card.highlightTitle}
+                          </h4>
+                          <p
+                            className={`mt-1.5 text-xs leading-relaxed ${
+                              isDark ? 'text-indigo-100/70' : 'text-slate-500'
+                            }`}
+                          >
+                            {card.highlightSubtitle}
+                          </p>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3 pt-1">
+                          {card.stats.map((st) => (
+                            <div
+                              key={st.label}
+                              className={`rounded-2xl p-3.5 border ${
+                                isDark
+                                  ? 'bg-black/25 border-white/10'
+                                  : 'bg-white border-slate-200/80'
+                              }`}
+                            >
+                              <span
+                                className={`block text-[10px] font-bold uppercase tracking-wider ${
+                                  isDark ? 'text-indigo-200/70' : 'text-slate-400'
+                                }`}
+                              >
+                                {st.label}
+                              </span>
+                              <span
+                                className={`mt-1 block text-base font-black ${
+                                  isDark ? 'text-[#2CE3FD]' : 'text-[#160D33]'
+                                }`}
+                              >
+                                {st.val}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* =========================================
+          4. (03) VITRINE DE PRODUTOS HOMOLOGADOS (SANITY CMS)
+         ========================================= */}
+      <section className="py-16 sm:py-24 bg-white border-y border-slate-200/80">
+        <div className="container-shell">
+          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-5 mb-9 reveal-on-scroll">
+            <div className="max-w-2xl space-y-2.5">
+              <div className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#3568FD]">
+                <span>(03)</span>
+                <span className="h-px w-6 bg-[#3568FD]/40" />
+                <span>Equipamentos em Destaque</span>
+              </div>
+              <h2 className="text-3xl sm:text-4xl font-black tracking-[-0.03em] text-[#160D33]">
+                Catálogo Homologado para sua Empresa
+              </h2>
+              <p className="text-sm sm:text-base text-slate-600">
+                Selecione uma categoria para conferir equipamentos Brother, Epson, Canon, Dell e Zebra disponíveis para locação e venda.
               </p>
             </div>
 
             <button
               type="button"
               onClick={() => onNavigate('produtos')}
-              className="inline-flex items-center gap-2 rounded-xl bg-rotta-blue px-5 py-2.5 text-xs sm:text-sm font-bold text-white shadow-sm hover:bg-rotta-blue-dark transition-colors"
+              className="rotta-pill bg-[#160D33] hover:bg-[#3568FD] text-white px-5 py-3 text-xs sm:text-sm self-start md:self-auto cursor-pointer"
             >
+              <span className="rotta-pill-dot bg-[#2CE3FD]" />
               <span>Ver Catálogo Completo</span>
-              <ArrowRight size={16} />
+              <ArrowRight size={15} />
             </button>
           </div>
 
-          {/* Abas Rápidas da Home */}
-          <div className="flex flex-wrap gap-2 mb-8">
-            <button
-              type="button"
-              onClick={() => setHomeProductCategory('impressoras')}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all ${
-                homeProductCategory === 'impressoras'
-                  ? 'bg-rotta-navy text-white shadow-sm'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              <Printer size={16} />
-              <span>Impressoras & Multifuncionais</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setHomeProductCategory('scanners')}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all ${
-                homeProductCategory === 'scanners'
-                  ? 'bg-rotta-navy text-white shadow-sm'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              <Package size={16} />
-              <span>Scanners Corporativos</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setHomeProductCategory('etiquetas')}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all ${
-                homeProductCategory === 'etiquetas'
-                  ? 'bg-rotta-navy text-white shadow-sm'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              <Tag size={16} />
-              <span>Rotuladores & Etiquetas</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setHomeProductCategory('scanncut')}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all ${
-                homeProductCategory === 'scanncut'
-                  ? 'bg-rotta-navy text-white shadow-sm'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              <Scissors size={16} />
-              <span>ScanNCut (Corte)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setHomeProductCategory('perifericos')}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all ${
-                homeProductCategory === 'perifericos'
-                  ? 'bg-rotta-navy text-white shadow-sm'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              <Cpu size={16} />
-              <span>Periféricos & Automação</span>
-            </button>
+          {/* Abas Rápidas (scroll horizontal limpo no mobile) */}
+          <div className="flex flex-nowrap sm:flex-wrap gap-2 mb-8 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-1">
+            {(
+              [
+                { id: 'impressoras', label: 'Impressoras & Multifuncionais', icon: Printer },
+                { id: 'scanners', label: 'Scanners Corporativos', icon: Package },
+                { id: 'etiquetas', label: 'Rotuladores & Etiquetas', icon: Tag },
+                { id: 'scanncut', label: 'ScanNCut (Corte)', icon: Scissors },
+                { id: 'perifericos', label: 'Periféricos & Automação', icon: Cpu },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon
+              const isActive = homeProductCategory === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setHomeProductCategory(tab.id)}
+                  className={`shrink-0 inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-[#160D33] text-white shadow-md'
+                      : 'bg-slate-100/90 text-slate-700 hover:bg-slate-200/80'
+                  }`}
+                >
+                  <Icon size={15} className={isActive ? 'text-[#2CE3FD]' : 'text-slate-500'} />
+                  <span>{tab.label}</span>
+                </button>
+              )
+            })}
           </div>
 
-          {/* Cards dos Produtos da Home */}
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Cards dos Produtos */}
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {featuredProducts.map((prod, idx) => (
               <div
                 key={prod.id}
                 onClick={() => onSelectProduct(prod.id)}
-                className={`group cursor-pointer flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs transition-all hover-parallax-card reveal-on-scroll reveal-delay-${(idx % 4) + 1}`}
+                className={`group cursor-pointer flex flex-col justify-between rounded-3xl border border-slate-200/90 bg-[#FAFBFD] hover:bg-white p-4 shadow-2xs hover-parallax-card reveal-on-scroll reveal-delay-${(idx % 4) + 1}`}
               >
-                <div className="relative h-48 w-full overflow-hidden rounded-xl bg-white border border-slate-100 flex items-center justify-center p-3">
+                <div className="relative h-48 w-full overflow-hidden rounded-2xl bg-white border border-slate-100 flex items-center justify-center p-4">
                   <img
                     src={prod.images && prod.images.length > 0 ? prod.images[0] : '/placeholder.svg'}
                     alt={prod.name}
@@ -427,32 +841,36 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
                         target.src = '/placeholder.svg'
                       }
                     }}
-                    className="max-h-full max-w-full h-auto w-auto object-contain transition-transform duration-300 group-hover:scale-105 select-none"
+                    className="max-h-full max-w-full h-auto w-auto object-contain transition-transform duration-500 group-hover:scale-108 select-none"
                   />
-                  <span className="absolute top-2 left-2 rounded-md bg-rotta-blue px-2 py-0.5 text-[10px] font-black uppercase text-white shadow-2xs">
+                  <span className="absolute top-2.5 left-2.5 rounded-full bg-[#160D33] px-2.5 py-0.5 text-[10px] font-black uppercase text-white">
                     {prod.brand}
                   </span>
-                  <span className="absolute bottom-2 right-2 rounded-md bg-black/60 px-2 py-0.5 text-[10px] font-bold text-white">
-                    {prod.images.length} fotos
-                  </span>
+                  {prod.images.length > 0 && (
+                    <span className="absolute bottom-2.5 right-2.5 rounded-full bg-slate-900/75 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
+                      {prod.images.length} {prod.images.length === 1 ? 'foto' : 'fotos'}
+                    </span>
+                  )}
                 </div>
 
-                <div className="mt-4 flex-1 flex flex-col justify-between">
+                <div className="mt-4 flex-1 flex flex-col justify-between px-1">
                   <div>
                     <span className="text-[11px] font-semibold text-slate-400 block mb-1">
                       {prod.categoryLabel}
                     </span>
-                    <h3 className="text-sm font-bold text-slate-900 group-hover:text-rotta-blue transition-colors line-clamp-2">
+                    <h3 className="text-sm font-extrabold text-[#160D33] group-hover:text-[#3568FD] transition-colors line-clamp-2">
                       {prod.name}
                     </h3>
-                    <p className="mt-1.5 text-xs text-slate-500 line-clamp-2">
+                    <p className="mt-1.5 text-xs text-slate-500 line-clamp-2 leading-relaxed">
                       {prod.description}
                     </p>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-rotta-blue">
-                    <span>Ver fotos e detalhes</span>
-                    <ChevronRight size={16} className="transition-transform group-hover:translate-x-1" />
+                  <div className="mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between text-xs font-bold text-[#3568FD]">
+                    <span>Ver detalhes</span>
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-blue-50 group-hover:bg-[#3568FD] group-hover:text-white transition-colors">
+                      <ArrowUpRight size={14} />
+                    </span>
                   </div>
                 </div>
               </div>
@@ -462,112 +880,213 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
       </section>
 
       {/* =========================================
-          4. O QUE ESTÁ INCLUSO NA LOCAÇÃO ROTTA
+          5. (04) PROCESSO & TRANQUILIDADE TOTAL (DARK BENTO)
          ========================================= */}
-      <section className="py-16 bg-white border-b border-slate-200">
-        <div className="container-shell">
-          <div className="max-w-2xl mx-auto text-center mb-12">
-            <span className="text-xs font-bold uppercase tracking-wider text-rotta-blue">
-              Tranquilidade Total
-            </span>
-            <h2 className="mt-2 text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900">
-              O que está incluso na Locação de Equipamentos?
-            </h2>
-            <p className="mt-3 text-sm sm:text-base text-slate-600">
-              Ao contratar o Outsourcing da Rotta Tecnologia, você não se preocupa com toners, peças ou equipamentos parados.
-            </p>
-          </div>
+      <section className="py-16 sm:py-24 px-2.5 sm:px-4 lg:px-5">
+        <div className="mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-gradient-to-br from-[#0E0920] via-[#160D33] to-[#1E1445] text-white px-5 sm:px-10 lg:px-14 py-14 sm:py-20 relative overflow-hidden shadow-2xl">
+          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-50" />
+          <div className="pointer-events-none absolute -top-24 left-1/3 h-80 w-80 rounded-full bg-[#3568FD]/20 blur-3xl" />
 
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-6 text-center space-y-3">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-100 text-rotta-blue">
-                <MapPin size={26} />
+          <div className="relative z-10 space-y-12">
+            {/* Cabeçalho */}
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 reveal-on-scroll">
+              <div className="max-w-2xl space-y-3">
+                <div className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#2CE3FD]">
+                  <span>(04)</span>
+                  <span className="h-px w-6 bg-[#2CE3FD]/40" />
+                  <span>Processo & Garantias</span>
+                </div>
+                <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-[-0.03em] leading-[1.08]">
+                  Do diagnóstico ao suporte contínuo, sem burocracia.
+                </h2>
               </div>
-              <h3 className="text-base font-bold text-slate-900">Suporte no Local</h3>
-              <p className="text-xs leading-relaxed text-slate-600">
-                Atendimento presencial rápido no endereço da sua empresa em Francisco Beltrão e região.
-              </p>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('area-cliente')}
+                className="rotta-pill border border-white/20 bg-white/10 hover:bg-white/20 text-white px-5 py-3 text-xs sm:text-sm self-start lg:self-auto cursor-pointer"
+              >
+                <span className="rotta-pill-dot bg-[#2CE3FD]" />
+                <span>Conhecer Portal do Cliente</span>
+                <ArrowUpRight size={15} />
+              </button>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-6 text-center space-y-3">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-100 text-rotta-blue">
-                <RefreshCw size={26} />
-              </div>
-              <h3 className="text-base font-bold text-slate-900">Máquina de Back-up (Swap)</h3>
-              <p className="text-xs leading-relaxed text-slate-600">
-                Se for necessário reparo em laboratório, substituímos por outra máquina reserva imediatamente.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-6 text-center space-y-3">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-100 text-rotta-blue">
-                <Package size={26} />
-              </div>
-              <h3 className="text-base font-bold text-slate-900">Suprimentos e Peças</h3>
-              <p className="text-xs leading-relaxed text-slate-600">
-                Toners originais, peças e manutenção preventiva 100% inclusos na sua mensalidade.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-6 text-center space-y-3">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-100 text-rotta-blue">
-                <CalendarCheck size={26} />
-              </div>
-              <h3 className="text-base font-bold text-slate-900">Revisões Preventivas</h3>
-              <p className="text-xs leading-relaxed text-slate-600">
-                Limpezas periódicas e inspeções técnicas para manter a qualidade contínua de impressão.
-              </p>
+            {/* 4 Passos Conectados */}
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                {
+                  step: '01',
+                  icon: MapPin,
+                  title: 'Suporte no Local',
+                  text: 'Atendimento presencial rápido no endereço da sua empresa em Francisco Beltrão e região.',
+                },
+                {
+                  step: '02',
+                  icon: RefreshCw,
+                  title: 'Máquina Reserva (Swap)',
+                  text: 'Se algum equipamento precisar ir para laboratório, substituímos por uma máquina reserva.',
+                },
+                {
+                  step: '03',
+                  icon: Package,
+                  title: 'Suprimentos Inclusos',
+                  text: 'Toners originais, cilindros, peças e manutenção preventiva 100% inclusos no contrato.',
+                },
+                {
+                  step: '04',
+                  icon: CalendarCheck,
+                  title: 'Preventivas & Telemetria',
+                  text: 'Inspeções periódicas e acompanhamento inteligente de contadores e níveis de toner.',
+                },
+              ].map((item, idx) => {
+                const Icon = item.icon
+                return (
+                  <div
+                    key={item.step}
+                    className={`group rounded-3xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] hover:border-[#2CE3FD]/40 p-6 transition-all duration-300 hover:-translate-y-1.5 reveal-on-scroll reveal-delay-${(idx % 4) + 1}`}
+                  >
+                    <div className="flex items-center justify-between mb-5">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#3568FD]/20 text-[#2CE3FD] border border-[#2CE3FD]/20 group-hover:scale-110 transition-transform">
+                        <Icon size={22} />
+                      </div>
+                      <span className="font-mono text-xs font-black text-indigo-300/60">
+                        /{item.step}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-extrabold text-white">{item.title}</h3>
+                    <p className="mt-2 text-xs sm:text-sm leading-relaxed text-indigo-100/70">
+                      {item.text}
+                    </p>
+                  </div>
+                )
+              })}
             </div>
           </div>
         </div>
       </section>
 
       {/* =========================================
-          5. PARCEIROS E FABRICANTES HOMOLOGADOS
+          6. MARCAS PARCEIRAS + (05) DÚVIDAS FREQUENTES (ACCORDION SUAVE)
          ========================================= */}
-      <section className="py-14 bg-slate-50 border-b border-slate-200">
-        <div className="container-shell text-center mb-6">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-            Marcas Parceiras & Distribuidores
+      <section className="py-12 bg-[#F4F6FA]">
+        <div className="container-shell text-center mb-6 reveal-on-scroll">
+          <span className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
+            Marcas Parceiras & Fabricantes Homologados
           </span>
-          <h2 className="text-xl sm:text-2xl font-black text-slate-800">
-            Trabalhamos com os Melhores Fabricantes do Mundo
-          </h2>
         </div>
         <PartnerLogos />
       </section>
 
+      <section className="py-16 sm:py-24 bg-white border-t border-slate-200/80">
+        <div className="container-shell">
+          <div className="grid gap-10 lg:grid-cols-12 items-start">
+            <div className="lg:col-span-4 space-y-3 reveal-on-scroll">
+              <div className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#3568FD]">
+                <span>(05)</span>
+                <span className="h-px w-6 bg-[#3568FD]/40" />
+                <span>Dúvidas Frequentes</span>
+              </div>
+              <h2 className="text-3xl sm:text-4xl font-black tracking-[-0.03em] text-[#160D33] leading-tight">
+                Tudo claro antes de começar.
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Ainda tem alguma dúvida sobre locação, franquia de páginas ou atendimento? Nossa equipe responde na hora pelo WhatsApp.
+              </p>
+            </div>
+
+            <div className="lg:col-span-8 divide-y divide-slate-200 border-y border-slate-200 reveal-on-scroll">
+              {HOME_FAQ_ITEMS.map((item, idx) => {
+                const isOpen = openFaqIdx === idx
+                return (
+                  <div key={item.q} className="py-1">
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                      aria-expanded={isOpen}
+                      className="w-full py-5 flex items-center justify-between gap-4 text-left group cursor-pointer"
+                    >
+                      <span className="text-sm sm:text-base font-extrabold text-[#160D33] group-hover:text-[#3568FD] transition-colors">
+                        {item.q}
+                      </span>
+                      <span
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-all duration-300 ${
+                          isOpen
+                            ? 'bg-[#160D33] border-[#160D33] text-[#2CE3FD] rotate-45'
+                            : 'bg-slate-50 border-slate-200 text-slate-500 group-hover:border-[#3568FD] group-hover:text-[#3568FD]'
+                        }`}
+                      >
+                        <Plus size={16} />
+                      </span>
+                    </button>
+
+                    <div className="rotta-accordion-content" data-open={isOpen}>
+                      <div className="rotta-accordion-inner">
+                        <p className="pb-5 pr-8 text-xs sm:text-sm leading-relaxed text-slate-600">
+                          {item.a}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* =========================================
-          6. BANNER CTA FINAL
+          7. BANNER CTA FINAL ARQUITETÔNICO (COM SPOTLIGHT)
          ========================================= */}
-      <section className="py-16 bg-gradient-to-r from-rotta-navy via-rotta-blue-dark to-rotta-blue text-white">
-        <div className="container-shell text-center max-w-3xl space-y-6">
-          <span className="inline-block rounded-full bg-white/10 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-cyan-300">
-            Atendimento Personalizado
-          </span>
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight">
-            Controle e automatize seus processos empresariais.
-          </h2>
-          <p className="text-base sm:text-lg text-slate-200 leading-relaxed">
-            Fale diretamente com nossa equipe técnica e descubra como reduzir custos e modernizar sua infraestrutura de TI.
-          </p>
-          <div className="pt-2 flex flex-wrap justify-center gap-4">
-            <a
-              href={companyInfo.whatsappUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm sm:text-base font-bold text-rotta-navy shadow-md hover:bg-slate-100 transition-all"
-            >
-              <MessageCircle size={18} className="text-emerald-600" />
-              <span>Falar no WhatsApp com a Rotta</span>
-            </a>
-            <button
-              type="button"
-              onClick={() => onNavigate('contato')}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-6 py-3.5 text-sm sm:text-base font-bold text-white hover:bg-white/20 transition-all"
-            >
-              <span>Ver Dados de Contato e Mapa</span>
-            </button>
+      <section className="py-12 sm:py-16 px-2.5 sm:px-4 lg:px-5 bg-white">
+        <div
+          {...ctaSpotlight.handlers}
+          className="relative mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-gradient-to-br from-[#120B2B] via-[#1C1654] to-[#284CD4] text-white px-6 sm:px-12 py-14 sm:py-20 text-center overflow-hidden shadow-2xl"
+        >
+          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-45" />
+          <div
+            className="pointer-events-none absolute inset-0 transition-opacity duration-500 hidden lg:block"
+            style={{
+              opacity: ctaSpotlight.pos.active ? 1 : 0,
+              background: `radial-gradient(480px circle at ${ctaSpotlight.pos.x}% ${ctaSpotlight.pos.y}%, rgba(44, 227, 253, 0.22), transparent 70%)`,
+            }}
+          />
+
+          <div className="relative z-10 max-w-3xl mx-auto space-y-6 reveal-on-scroll">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#2CE3FD] backdrop-blur-sm">
+              <Wrench size={13} />
+              Atendimento Personalizado • Francisco Beltrão e Região
+            </span>
+
+            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-[-0.03em] leading-[1.08]">
+              Pronto para modernizar a impressão e a TI da sua empresa?
+            </h2>
+
+            <p className="text-sm sm:text-lg text-indigo-100/80 leading-relaxed max-w-2xl mx-auto">
+              Converse diretamente com a equipe técnica da Rotta Tecnologia e receba uma proposta clara, sem compromisso.
+            </p>
+
+            <div className="pt-2 flex flex-col sm:flex-row justify-center items-stretch sm:items-center gap-3.5">
+              <a
+                href={companyInfo.whatsappUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="rotta-pill bg-white text-[#120B2B] hover:bg-[#2CE3FD] px-7 py-4 text-sm sm:text-base shadow-xl"
+              >
+                <MessageCircle size={18} className="text-emerald-600" />
+                <span>Falar no WhatsApp com a Rotta</span>
+                <ArrowUpRight size={17} />
+              </a>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('produtos')}
+                className="rotta-pill border border-white/25 bg-white/10 hover:bg-white/20 text-white backdrop-blur-md px-6 py-4 text-sm sm:text-base cursor-pointer"
+              >
+                <Layers size={17} className="text-[#2CE3FD]" />
+                <span>Ver Catálogo</span>
+              </button>
+            </div>
           </div>
         </div>
       </section>
