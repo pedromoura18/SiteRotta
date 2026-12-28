@@ -103,6 +103,7 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
 
   const [activeSlide, setActiveSlide] = useState(0)
   const [animKey, setAnimKey] = useState(0)
+  const [touchStartX, setTouchStartX] = useState<number | null>(null)
 
   const goToSlide = useCallback((idx: number) => {
     setActiveSlide(idx)
@@ -133,7 +134,20 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
       {/* =========================================
           1. HERO FULLSCREEN SLIDESHOW
          ========================================= */}
-      <section className="relative w-full overflow-hidden" style={{ height: 'min(90vh, 720px)', minHeight: '520px' }}>
+      <section
+        className="relative w-full overflow-hidden h-[min(86dvh,720px)] min-h-[540px] sm:min-h-[560px]"
+        onTouchStart={(e) => setTouchStartX(e.touches[0]?.clientX ?? null)}
+        onTouchEnd={(e) => {
+          if (touchStartX === null) return
+          const endX = e.changedTouches[0]?.clientX ?? touchStartX
+          const diff = touchStartX - endX
+          if (Math.abs(diff) > 45) {
+            if (diff > 0) nextSlide()
+            else prevSlide()
+          }
+          setTouchStartX(null)
+        }}
+      >
         {/* Background images stack – only active one is visible */}
         {heroSlides.map((s, i) => (
           <div
@@ -173,7 +187,7 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
               {/* Title */}
               <h1
                 key={`title-${animKey}`}
-                className="hero-text-animate-2 text-3xl font-black leading-[1.1] tracking-tight text-white sm:text-4xl lg:text-5xl xl:text-6xl"
+                className="hero-text-animate-2 text-2xl font-black leading-[1.12] tracking-tight text-white sm:text-4xl lg:text-5xl xl:text-6xl"
               >
                 {slide.title}
               </h1>
@@ -181,18 +195,18 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
               {/* Subtitle */}
               <p
                 key={`sub-${animKey}`}
-                className="hero-text-animate-3 text-sm sm:text-base lg:text-lg leading-relaxed text-slate-300 max-w-xl"
+                className="hero-text-animate-3 text-sm sm:text-base lg:text-lg leading-relaxed text-slate-200 max-w-xl"
               >
                 {slide.subtitle}
               </p>
 
               {/* CTAs */}
-              <div key={`cta-${animKey}`} className="hero-text-animate-3 flex flex-wrap items-center gap-3.5 pt-2">
+              <div key={`cta-${animKey}`} className="hero-text-animate-3 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-2">
                 <a
                   href={slide.cta.href}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-rotta-cyan to-rotta-blue px-6 py-3.5 text-sm sm:text-base font-bold text-white shadow-lg transition-all hover:brightness-110 hover:-translate-y-0.5 hover:shadow-rotta-blue/40"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rotta-cyan to-rotta-blue px-5 sm:px-6 py-3.5 text-sm sm:text-base font-bold text-white shadow-lg transition-all hover:brightness-110 hover:-translate-y-0.5 hover:shadow-rotta-blue/40"
                 >
                   <MessageCircle size={18} />
                   <span>{slide.cta.label}</span>
@@ -201,7 +215,7 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
                 <button
                   type="button"
                   onClick={() => onNavigate(slide.cta2.page)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-6 py-3.5 text-sm sm:text-base font-bold text-white backdrop-blur-sm transition-all hover:bg-white/20 hover:-translate-y-0.5"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 sm:px-6 py-3.5 text-sm sm:text-base font-bold text-white backdrop-blur-sm transition-all hover:bg-white/20 hover:-translate-y-0.5"
                 >
                   <Layers size={17} />
                   {slide.cta2.label}
@@ -225,12 +239,12 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
           </div>
         </div>
 
-        {/* ── Navigation arrows ── */}
+        {/* ── Navigation arrows (ocultas no mobile para não cobrir texto; use swipe) ── */}
         <button
           type="button"
           onClick={prevSlide}
           aria-label="Slide anterior"
-          className="absolute left-4 top-1/2 z-40 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 hover:scale-110 sm:left-6"
+          className="hidden sm:flex absolute left-4 top-1/2 z-40 -translate-y-1/2 h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 hover:scale-110 sm:left-6"
         >
           <ChevronLeft size={22} />
         </button>
@@ -238,7 +252,7 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
           type="button"
           onClick={nextSlide}
           aria-label="Próximo slide"
-          className="absolute right-4 top-1/2 z-40 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 hover:scale-110 sm:right-6"
+          className="hidden sm:flex absolute right-4 top-1/2 z-40 -translate-y-1/2 h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 hover:scale-110 sm:right-6"
         >
           <ChevronRight size={22} />
         </button>

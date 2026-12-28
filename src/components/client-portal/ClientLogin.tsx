@@ -698,7 +698,7 @@ export function ClientLogin({
   }
 
   return (
-    <div className="min-h-screen grid lg:grid-cols-2 bg-white text-slate-800 selection:bg-[#3568FD] selection:text-white">
+    <div className="min-h-[100dvh] grid lg:grid-cols-2 bg-white text-slate-800 selection:bg-[#3568FD] selection:text-white">
       {/* ════════════════════════════════════════════════════════════════
           PAINEL ESQUERDO — IDENTIDADE INSTITUCIONAL ROTTA (NAVY + CYAN)
          ════════════════════════════════════════════════════════════════ */}
@@ -760,7 +760,7 @@ export function ClientLogin({
       {/* ════════════════════════════════════════════════════════════════
           PAINEL DIREITO — FORMULÁRIO LIMPO SOBRE FUNDO BRANCO
          ════════════════════════════════════════════════════════════════ */}
-      <main className="flex flex-col justify-center items-center px-6 sm:px-10 py-10 bg-white min-h-screen">
+      <main className="flex flex-col justify-center items-center px-4 sm:px-10 py-8 sm:py-10 bg-white min-h-[100dvh] pb-safe">
         <div
           className={`w-full ${
             authMode === 'register' ? 'max-w-lg' : 'max-w-[385px]'
@@ -1182,8 +1182,8 @@ export function ClientLogin({
 
       {/* ── Modal Seguro de Redefinição de Senha (Multi-Etapas) ── */}
       {showForgotModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-fadeIn">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 sm:p-7 shadow-2xl border border-slate-200 relative overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-4 animate-fadeIn">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-3xl bg-white p-5 sm:p-7 shadow-2xl border border-slate-200 relative">
             <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-rotta-blue via-cyan-500 to-indigo-600" />
 
             {/* Cabeçalho do Modal */}
@@ -1567,8 +1567,8 @@ export function ClientLogin({
 
       {/* ── 🌟 NOVO MODAL DE PRIMEIRO ACESSO / ATIVAÇÃO DE CONTA POR CNPJ/CPF ── */}
       {showFirstAccessModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-fadeIn">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 sm:p-7 shadow-2xl border border-slate-200 relative overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-4 animate-fadeIn">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-3xl bg-white p-5 sm:p-7 shadow-2xl border border-slate-200 relative">
             <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-amber-500 via-orange-500 to-emerald-500" />
 
             {/* Cabeçalho do Modal */}
@@ -1906,8 +1906,8 @@ export function ClientLogin({
 
       {/* ── 🔐 MODAL DE VERIFICAÇÃO EM 2 ETAPAS: PIN MASTER (DOUGLAS ROTTA) ── */}
       {showAdminPinModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 backdrop-blur-xs p-4 animate-fadeIn">
-          <div className="w-full max-w-sm rounded-3xl bg-white shadow-2xl border border-slate-200 overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 backdrop-blur-xs p-3 sm:p-4 animate-fadeIn">
+          <div className="w-full max-w-sm max-h-[92dvh] overflow-y-auto rounded-3xl bg-white shadow-2xl border border-slate-200">
             <div className="bg-[#18154B] px-6 py-5 text-white flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[#3568FD]/30 border border-white/15 flex items-center justify-center text-[#00B4F0]">
@@ -1996,8 +1996,8 @@ export function ClientLogin({
         </div>
       )}
 
-      {/* ── Rodapé Simples e Limpo ── */}
-      <footer className="w-full max-w-5xl mx-auto px-4 py-4 text-center text-xs text-slate-400">
+      {/* ── Rodapé Simples e Limpo (Mobile) ── */}
+      <footer className="lg:hidden w-full px-4 py-4 text-center text-xs text-slate-400 pb-safe">
         © 2016-{new Date().getFullYear()} Rotta Tecnologia • Francisco Beltrão - PR
       </footer>
     </div>

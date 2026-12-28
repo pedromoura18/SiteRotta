@@ -621,10 +621,10 @@ export function InventoryModule({
 
       {/* MODAL: CADASTRAR / EDITAR ITEM */}
       {isItemModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-4">
           <form
             onSubmit={handleSaveItem}
-            className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-slate-200 overflow-hidden"
+            className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl bg-white shadow-2xl border border-slate-200"
           >
             <div className="bg-[#160D33] px-6 py-4 text-white flex items-center justify-between">
               <h3 className="text-sm font-black">
@@ -753,10 +753,10 @@ export function InventoryModule({
 
       {/* MODAL: ENTRADA / SAÍDA RÁPIDA */}
       {movModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-4">
           <form
             onSubmit={handleSubmitMovement}
-            className="w-full max-w-md rounded-3xl bg-white shadow-2xl border border-slate-200 overflow-hidden"
+            className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-3xl bg-white shadow-2xl border border-slate-200"
           >
             <div
               className={`px-6 py-4 text-white flex items-center justify-between ${

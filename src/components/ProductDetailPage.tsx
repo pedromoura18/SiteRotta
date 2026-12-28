@@ -31,6 +31,7 @@ export function ProductDetailPage({
   const product = productsData.find((p) => p.id === productId) || productsData[0]
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
   const [copied, setCopied] = useState(false)
+  const [touchStartX, setTouchStartX] = useState<number | null>(null)
 
   // Reset image index when product changes
   useEffect(() => {
@@ -109,7 +110,20 @@ export function ProductDetailPage({
         <div className="mt-8 grid gap-10 lg:grid-cols-12 lg:gap-12 items-start">
           {/* ── Coluna Esquerda: Galeria de Fotos Passando (Slider / Carrossel) ── */}
           <div className="lg:col-span-6 space-y-4 lg:sticky lg:top-28">
-            <div className="relative h-72 sm:h-96 w-full overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm flex items-center justify-center p-4 sm:p-6 group">
+            <div
+              className="relative h-72 sm:h-96 w-full overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm flex items-center justify-center p-4 sm:p-6 group"
+              onTouchStart={(e) => setTouchStartX(e.touches[0]?.clientX ?? null)}
+              onTouchEnd={(e) => {
+                if (touchStartX === null || images.length <= 1) return
+                const endX = e.changedTouches[0]?.clientX ?? touchStartX
+                const diff = touchStartX - endX
+                if (Math.abs(diff) > 40) {
+                  if (diff > 0) nextImage()
+                  else prevImage()
+                }
+                setTouchStartX(null)
+              }}
+            >
               {hasRealImages ? (
                 <img
                   key={currentImageIndex}

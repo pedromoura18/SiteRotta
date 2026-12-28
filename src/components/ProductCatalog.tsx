@@ -133,8 +133,8 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
             )}
           </div>
 
-          {/* Abas de Categorias */}
-          <div className="flex flex-wrap gap-2 pt-2">
+          {/* Abas de Categorias (carrossel horizontal fluido no mobile, wrap no desktop) */}
+          <div className="flex flex-nowrap sm:flex-wrap gap-2 pt-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-1">
             {categoriesList.map((cat) => {
               const Icon = cat.icon
               const isActive = selectedCategory === cat.id
@@ -144,9 +144,9 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all ${
+                  className={`shrink-0 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all ${
                     isActive
-                      ? 'bg-rotta-blue text-white shadow-sm scale-102'
+                      ? 'bg-rotta-blue text-white shadow-sm'
                       : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:border-slate-300'
                   }`}
                 >

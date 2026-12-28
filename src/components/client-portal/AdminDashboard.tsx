@@ -920,13 +920,16 @@ export function AdminDashboard({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setIsWizardContractOpen(true)}
-              className="hidden md:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#25174E] to-[#3568FD] hover:opacity-95 text-white px-3.5 py-2 text-xs font-bold shadow-sm transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#25174E] to-[#3568FD] hover:opacity-95 text-white px-2.5 sm:px-3.5 py-2 text-xs font-bold shadow-sm transition-all cursor-pointer"
+              title="Criar Novo Contrato"
             >
-              <Plus size={14} /> Novo Contrato
+              <Plus size={14} />
+              <span className="hidden md:inline">Novo Contrato</span>
+              <span className="md:hidden">Contrato</span>
             </button>
 
             {onSyncPrintWayy && (
@@ -987,7 +990,7 @@ export function AdminDashboard({
           </div>
         )}
 
-        <main className="p-4 sm:p-8 flex-1 space-y-6 max-w-[1400px] w-full mx-auto">
+        <main className="p-4 sm:p-8 pb-24 lg:pb-8 flex-1 space-y-6 max-w-[1400px] w-full mx-auto">
           {/* ════════════════════════════════════════════════════════════════ */}
           {/* 1. VISÃO GERAL (BANNER ROTTA + KPIs COLORIDOS + PRA RESOLVER + GRÁFICOS) */}
           {/* ════════════════════════════════════════════════════════════════ */}
@@ -1697,80 +1700,146 @@ export function AdminDashboard({
                 </button>
               </div>
 
-              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
-                      <tr>
-                        <th className="py-3.5 px-4">Cliente / Razão Social</th>
-                        <th className="py-3.5 px-4">CNPJ / CPF</th>
-                        <th className="py-3.5 px-4">Cidade / UF</th>
-                        <th className="py-3.5 px-4 text-center">Máquinas</th>
-                        <th className="py-3.5 px-4 text-right">Mensalidade</th>
-                        <th className="py-3.5 px-4 text-right">Ações</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {companies
-                        .filter((c) => (clientStatusFilter === 'active' ? c.status !== 'inactive' : true))
-                        .filter((c) => {
-                          if (!clientSearch.trim()) return true
-                          const q = clientSearch.toLowerCase().trim()
-                          const qNum = q.replace(/\D/g, '')
-                          return (
-                            c.tradeName.toLowerCase().includes(q) ||
-                            c.name.toLowerCase().includes(q) ||
-                            c.city.toLowerCase().includes(q) ||
-                            (qNum.length >= 3 && c.cnpj.replace(/\D/g, '').includes(qNum))
-                          )
-                        })
-                        .map((comp) => {
+              {(() => {
+                const visibleCompanies = companies
+                  .filter((c) => (clientStatusFilter === 'active' ? c.status !== 'inactive' : true))
+                  .filter((c) => {
+                    if (!clientSearch.trim()) return true
+                    const q = clientSearch.toLowerCase().trim()
+                    const qNum = q.replace(/\D/g, '')
+                    return (
+                      c.tradeName.toLowerCase().includes(q) ||
+                      c.name.toLowerCase().includes(q) ||
+                      c.city.toLowerCase().includes(q) ||
+                      (qNum.length >= 3 && c.cnpj.replace(/\D/g, '').includes(qNum))
+                    )
+                  })
+
+                return (
+                  <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card overflow-hidden">
+                    {/* Visão Cards Mobile (< md) */}
+                    <div className="md:hidden divide-y divide-slate-100">
+                      {visibleCompanies.length === 0 ? (
+                        <div className="p-8 text-center text-xs text-slate-400">
+                          Nenhum cliente encontrado neste filtro.
+                        </div>
+                      ) : (
+                        visibleCompanies.map((comp) => {
                           const compEqCount = equipments.filter((e) => e.companyId === comp.id).length
                           return (
-                            <tr key={comp.id} className="hover:bg-indigo-50/25 transition-colors">
-                              <td className="py-3 px-4">
-                                <span className="font-extrabold text-[#160D33] block">{comp.tradeName}</span>
-                                {comp.name !== comp.tradeName && (
-                                  <span className="text-[11px] text-slate-500 block">{comp.name}</span>
-                                )}
-                              </td>
-                              <td className="py-3 px-4 font-mono text-slate-700">
-                                {comp.cnpj || <span className="text-slate-400">—</span>}
-                              </td>
-                              <td className="py-3 px-4 text-slate-600">
-                                {comp.city ? `${comp.city}${comp.state ? ` - ${comp.state}` : ''}` : '—'}
-                              </td>
-                              <td className="py-3 px-4 text-center font-mono font-bold text-[#25174E]">
-                                {compEqCount}
-                              </td>
-                              <td className="py-3 px-4 text-right font-mono font-black text-[#160D33]">
-                                {formatBRL(comp.monthlyContractValue)}
-                              </td>
-                              <td className="py-3 px-4 text-right">
-                                <div className="inline-flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedCompanyForDetail(comp)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#3568FD] font-bold text-[11px] cursor-pointer"
-                                  >
-                                    <FileText size={12} /> Ficha
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => onImpersonateCompany(comp)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#25174E] hover:bg-[#3568FD] text-white font-bold text-[11px] cursor-pointer"
-                                  >
-                                    <Eye size={12} /> Portal
-                                  </button>
+                            <div key={comp.id} className="p-4 space-y-3">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <h4 className="font-extrabold text-sm text-[#160D33] leading-snug">
+                                    {comp.tradeName}
+                                  </h4>
+                                  {comp.name !== comp.tradeName && (
+                                    <p className="text-[11px] text-slate-500 truncate">{comp.name}</p>
+                                  )}
                                 </div>
-                              </td>
-                            </tr>
+                                <span className="font-mono font-black text-sm text-[#160D33] shrink-0">
+                                  {formatBRL(comp.monthlyContractValue)}
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                                {comp.cnpj && <span className="font-mono">{comp.cnpj}</span>}
+                                {comp.city && (
+                                  <span>
+                                    {comp.city}
+                                    {comp.state ? ` - ${comp.state}` : ''}
+                                  </span>
+                                )}
+                                <span className="font-bold text-[#25174E]">
+                                  {compEqCount} {compEqCount === 1 ? 'máquina' : 'máquinas'}
+                                </span>
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedCompanyForDetail(comp)}
+                                  className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-blue-50 active:bg-blue-100 text-[#3568FD] font-bold text-xs cursor-pointer"
+                                >
+                                  <FileText size={14} /> Ficha
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onImpersonateCompany(comp)}
+                                  className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#25174E] active:bg-[#3568FD] text-white font-bold text-xs cursor-pointer"
+                                >
+                                  <Eye size={14} /> Ver Portal
+                                </button>
+                              </div>
+                            </div>
                           )
-                        })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                        })
+                      )}
+                    </div>
+
+                    {/* Visão Tabela Desktop (md+) */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                          <tr>
+                            <th className="py-3.5 px-4">Cliente / Razão Social</th>
+                            <th className="py-3.5 px-4">CNPJ / CPF</th>
+                            <th className="py-3.5 px-4">Cidade / UF</th>
+                            <th className="py-3.5 px-4 text-center">Máquinas</th>
+                            <th className="py-3.5 px-4 text-right">Mensalidade</th>
+                            <th className="py-3.5 px-4 text-right">Ações</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {visibleCompanies.map((comp) => {
+                            const compEqCount = equipments.filter((e) => e.companyId === comp.id).length
+                            return (
+                              <tr key={comp.id} className="hover:bg-indigo-50/25 transition-colors">
+                                <td className="py-3 px-4">
+                                  <span className="font-extrabold text-[#160D33] block">{comp.tradeName}</span>
+                                  {comp.name !== comp.tradeName && (
+                                    <span className="text-[11px] text-slate-500 block">{comp.name}</span>
+                                  )}
+                                </td>
+                                <td className="py-3 px-4 font-mono text-slate-700">
+                                  {comp.cnpj || <span className="text-slate-400">—</span>}
+                                </td>
+                                <td className="py-3 px-4 text-slate-600">
+                                  {comp.city ? `${comp.city}${comp.state ? ` - ${comp.state}` : ''}` : '—'}
+                                </td>
+                                <td className="py-3 px-4 text-center font-mono font-bold text-[#25174E]">
+                                  {compEqCount}
+                                </td>
+                                <td className="py-3 px-4 text-right font-mono font-black text-[#160D33]">
+                                  {formatBRL(comp.monthlyContractValue)}
+                                </td>
+                                <td className="py-3 px-4 text-right">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedCompanyForDetail(comp)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#3568FD] font-bold text-[11px] cursor-pointer"
+                                    >
+                                      <FileText size={12} /> Ficha
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => onImpersonateCompany(comp)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#25174E] hover:bg-[#3568FD] text-white font-bold text-[11px] cursor-pointer"
+                                    >
+                                      <Eye size={12} /> Portal
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )
+              })()}
             </div>
           )}
 
@@ -1895,133 +1964,204 @@ export function AdminDashboard({
                 </div>
               </div>
 
-              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
-                      <tr>
-                        <th className="py-3.5 px-3.5 text-center">Situação</th>
-                        <th className="py-3.5 px-3 text-center">Cor</th>
-                        <th className="py-3.5 px-3.5">Fabricante / Modelo</th>
-                        <th className="py-3.5 px-3.5">Número de Série</th>
-                        <th className="py-3.5 px-3.5">Conexão</th>
-                        <th className="py-3.5 px-3.5">Cliente</th>
-                        <th className="py-3.5 px-3.5 text-right">Contador P&B</th>
-                        <th className="py-3.5 px-3.5 text-center">Toner</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {equipments
-                        .filter((eq) => {
-                          if (equipmentFilter === 'online' && eq.printwayyStatus !== 'online') return false
-                          if (equipmentFilter === 'offline' && eq.printwayyStatus !== 'offline') return false
-                          if (equipmentFilter === 'estoque' && eq.printwayyStatus !== 'inDealer' && eq.companyId) return false
-                          if (
-                            equipmentFilter === 'toner_baixo' &&
-                            (!eq.hasSupplyReading || eq.tonerBlack < 0 || eq.tonerBlack > 20)
-                          ) {
-                            return false
-                          }
-                          if (!equipmentSearch.trim()) return true
-                          const q = equipmentSearch.toLowerCase().trim()
-                          return (
-                            eq.brand.toLowerCase().includes(q) ||
-                            eq.model.toLowerCase().includes(q) ||
-                            eq.serialNumber.toLowerCase().includes(q) ||
-                            (eq.companyName || '').toLowerCase().includes(q) ||
-                            (eq.ipAddress || '').toLowerCase().includes(q)
-                          )
-                        })
-                        .map((eq) => (
-                          <tr
+              {(() => {
+                const visibleEquipments = equipments.filter((eq) => {
+                  if (equipmentFilter === 'online' && eq.printwayyStatus !== 'online') return false
+                  if (equipmentFilter === 'offline' && eq.printwayyStatus !== 'offline') return false
+                  if (equipmentFilter === 'estoque' && eq.printwayyStatus !== 'inDealer' && eq.companyId) return false
+                  if (
+                    equipmentFilter === 'toner_baixo' &&
+                    (!eq.hasSupplyReading || eq.tonerBlack < 0 || eq.tonerBlack > 20)
+                  ) {
+                    return false
+                  }
+                  if (!equipmentSearch.trim()) return true
+                  const q = equipmentSearch.toLowerCase().trim()
+                  return (
+                    eq.brand.toLowerCase().includes(q) ||
+                    eq.model.toLowerCase().includes(q) ||
+                    eq.serialNumber.toLowerCase().includes(q) ||
+                    (eq.companyName || '').toLowerCase().includes(q) ||
+                    (eq.ipAddress || '').toLowerCase().includes(q)
+                  )
+                })
+
+                return (
+                  <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card overflow-hidden">
+                    {/* Visão Cards Mobile (< md) */}
+                    <div className="md:hidden divide-y divide-slate-100">
+                      {visibleEquipments.length === 0 ? (
+                        <div className="p-8 text-center text-xs text-slate-400">
+                          Nenhuma impressora encontrada neste filtro.
+                        </div>
+                      ) : (
+                        visibleEquipments.map((eq) => (
+                          <button
                             key={eq.id}
+                            type="button"
                             onClick={() => setSelectedPrinterDrawer(eq)}
-                            className="hover:bg-indigo-50/30 transition-colors cursor-pointer"
+                            className="w-full text-left p-4 hover:bg-indigo-50/30 active:bg-indigo-50/60 transition-colors space-y-2.5 cursor-pointer"
                           >
-                            <td className="py-3 px-3.5 text-center">
-                              {eq.printwayyStatus === 'online' && (
-                                <span title="Online" className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-                                  <CheckCircle2 size={14} />
-                                </span>
-                              )}
-                              {eq.printwayyStatus === 'offline' && (
-                                <span title="Sem comunicação" className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-rose-100 text-rose-600">
-                                  <WifiOff size={13} />
-                                </span>
-                              )}
-                              {eq.printwayyStatus === 'countManual' && (
-                                <span title="Manual" className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-blue-100 text-blue-600">
-                                  <Clock size={13} />
-                                </span>
-                              )}
-                              {(eq.printwayyStatus === 'inDealer' || !eq.printwayyStatus) && (
-                                <span title="Estoque" className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-indigo-100 text-indigo-700">
-                                  <Box size={13} />
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-3 px-3 text-center">
-                              {eq.colorMode === 'colorful' ? (
-                                <span className="inline-flex items-center gap-0.5" title="Colorida">
-                                  <span className="w-2 h-2 rounded-full bg-cyan-400" />
-                                  <span className="w-2 h-2 rounded-full bg-fuchsia-500" />
-                                  <span className="w-2 h-2 rounded-full bg-amber-400" />
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-0.5" title="Monocromática">
-                                  <span className="w-2 h-2 rounded-full bg-slate-800" />
-                                  <span className="w-2 h-2 rounded-full bg-slate-400" />
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-3 px-3.5">
-                              <span className="font-extrabold text-[#160D33] block">{eq.model}</span>
-                              <span className="text-[11px] text-slate-500">{eq.brand}</span>
-                            </td>
-                            <td className="py-3 px-3.5 font-mono text-slate-600">{eq.serialNumber || '—'}</td>
-                            <td className="py-3 px-3.5 text-slate-600">
-                              {eq.connectionType && eq.connectionType !== 'Desconhecido' ? (
-                                <>
-                                  <span>{eq.connectionType}</span>
-                                  {eq.ipAddress && (
-                                    <span className="block font-mono text-[10px] text-[#3568FD]">{eq.ipAddress}</span>
-                                  )}
-                                </>
-                              ) : (
-                                <span className="text-slate-400">—</span>
-                              )}
-                            </td>
-                            <td className="py-3 px-3.5 font-bold text-slate-800">
-                              {!eq.companyId ? (
-                                <span className="text-indigo-500 italic font-semibold">Estoque Rotta</span>
-                              ) : (
-                                eq.companyName
-                              )}
-                            </td>
-                            <td className="py-3 px-3.5 text-right font-mono font-bold text-[#160D33]">
-                              {eq.currentCounterMono > 0 ? eq.currentCounterMono.toLocaleString('pt-BR') : '—'}
-                            </td>
-                            <td className="py-3 px-3.5 text-center">
-                              {eq.hasSupplyReading && eq.tonerBlack >= 0 ? (
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={`w-2 h-2 rounded-full shrink-0 ${
+                                      eq.printwayyStatus === 'online'
+                                        ? 'bg-emerald-500'
+                                        : eq.printwayyStatus === 'offline'
+                                          ? 'bg-rose-500'
+                                          : 'bg-indigo-500'
+                                    }`}
+                                  />
+                                  <span className="font-extrabold text-sm text-[#160D33] truncate">
+                                    {eq.model}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-slate-500 mt-0.5">
+                                  {eq.brand} • S/N <span className="font-mono">{eq.serialNumber || '—'}</span>
+                                </p>
+                              </div>
+                              {eq.hasSupplyReading && eq.tonerBlack >= 0 && (
                                 <span
-                                  className={`inline-block px-2 py-0.5 rounded-full font-mono font-bold text-[11px] ${
+                                  className={`shrink-0 px-2 py-0.5 rounded-full font-mono font-bold text-[11px] ${
                                     eq.tonerBlack <= 20
                                       ? 'bg-rose-100 text-rose-700'
                                       : 'bg-emerald-50 text-emerald-700'
                                   }`}
                                 >
-                                  {eq.tonerBlack}%
+                                  Toner {eq.tonerBlack}%
                                 </span>
-                              ) : (
-                                <span className="text-slate-400">—</span>
                               )}
-                            </td>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <span className="font-bold text-slate-700 truncate">
+                                {!eq.companyId ? (
+                                  <span className="text-indigo-500 italic">Estoque Rotta</span>
+                                ) : (
+                                  eq.companyName
+                                )}
+                              </span>
+                              <span className="font-mono font-bold text-[#160D33] shrink-0">
+                                {eq.currentCounterMono > 0
+                                  ? `${eq.currentCounterMono.toLocaleString('pt-BR')} págs`
+                                  : 'Sem contador'}
+                              </span>
+                            </div>
+                          </button>
+                        ))
+                      )}
+                    </div>
+
+                    {/* Visão Tabela Desktop (md+) */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                          <tr>
+                            <th className="py-3.5 px-3.5 text-center">Situação</th>
+                            <th className="py-3.5 px-3 text-center">Cor</th>
+                            <th className="py-3.5 px-3.5">Fabricante / Modelo</th>
+                            <th className="py-3.5 px-3.5">Número de Série</th>
+                            <th className="py-3.5 px-3.5">Conexão</th>
+                            <th className="py-3.5 px-3.5">Cliente</th>
+                            <th className="py-3.5 px-3.5 text-right">Contador P&B</th>
+                            <th className="py-3.5 px-3.5 text-center">Toner</th>
                           </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {visibleEquipments.map((eq) => (
+                            <tr
+                              key={eq.id}
+                              onClick={() => setSelectedPrinterDrawer(eq)}
+                              className="hover:bg-indigo-50/30 transition-colors cursor-pointer"
+                            >
+                              <td className="py-3 px-3.5 text-center">
+                                {eq.printwayyStatus === 'online' && (
+                                  <span title="Online" className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+                                    <CheckCircle2 size={14} />
+                                  </span>
+                                )}
+                                {eq.printwayyStatus === 'offline' && (
+                                  <span title="Sem comunicação" className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-rose-100 text-rose-600">
+                                    <WifiOff size={13} />
+                                  </span>
+                                )}
+                                {eq.printwayyStatus === 'countManual' && (
+                                  <span title="Manual" className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-blue-100 text-blue-600">
+                                    <Clock size={13} />
+                                  </span>
+                                )}
+                                {(eq.printwayyStatus === 'inDealer' || !eq.printwayyStatus) && (
+                                  <span title="Estoque" className="inline-flex w-6 h-6 items-center justify-center rounded-full bg-indigo-100 text-indigo-700">
+                                    <Box size={13} />
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3 px-3 text-center">
+                                {eq.colorMode === 'colorful' ? (
+                                  <span className="inline-flex items-center gap-0.5" title="Colorida">
+                                    <span className="w-2 h-2 rounded-full bg-cyan-400" />
+                                    <span className="w-2 h-2 rounded-full bg-fuchsia-500" />
+                                    <span className="w-2 h-2 rounded-full bg-amber-400" />
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-0.5" title="Monocromática">
+                                    <span className="w-2 h-2 rounded-full bg-slate-800" />
+                                    <span className="w-2 h-2 rounded-full bg-slate-400" />
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3 px-3.5">
+                                <span className="font-extrabold text-[#160D33] block">{eq.model}</span>
+                                <span className="text-[11px] text-slate-500">{eq.brand}</span>
+                              </td>
+                              <td className="py-3 px-3.5 font-mono text-slate-600">{eq.serialNumber || '—'}</td>
+                              <td className="py-3 px-3.5 text-slate-600">
+                                {eq.connectionType && eq.connectionType !== 'Desconhecido' ? (
+                                  <>
+                                    <span>{eq.connectionType}</span>
+                                    {eq.ipAddress && (
+                                      <span className="block font-mono text-[10px] text-[#3568FD]">{eq.ipAddress}</span>
+                                    )}
+                                  </>
+                                ) : (
+                                  <span className="text-slate-400">—</span>
+                                )}
+                              </td>
+                              <td className="py-3 px-3.5 font-bold text-slate-800">
+                                {!eq.companyId ? (
+                                  <span className="text-indigo-500 italic font-semibold">Estoque Rotta</span>
+                                ) : (
+                                  eq.companyName
+                                )}
+                              </td>
+                              <td className="py-3 px-3.5 text-right font-mono font-bold text-[#160D33]">
+                                {eq.currentCounterMono > 0 ? eq.currentCounterMono.toLocaleString('pt-BR') : '—'}
+                              </td>
+                              <td className="py-3 px-3.5 text-center">
+                                {eq.hasSupplyReading && eq.tonerBlack >= 0 ? (
+                                  <span
+                                    className={`inline-block px-2 py-0.5 rounded-full font-mono font-bold text-[11px] ${
+                                      eq.tonerBlack <= 20
+                                        ? 'bg-rose-100 text-rose-700'
+                                        : 'bg-emerald-50 text-emerald-700'
+                                    }`}
+                                  >
+                                    {eq.tonerBlack}%
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400">—</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )
+              })()}
             </div>
           )}
 
@@ -3148,6 +3288,61 @@ export function AdminDashboard({
           </div>
         </div>
       )}
+      {/* ─── Barra de Navegação Inferior Mobile (Painel Master — Estilo App) ─── */}
+      <nav
+        aria-label="Navegação mobile do Painel Master"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-lg border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] pb-safe"
+      >
+        <div className="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
+          {(
+            [
+              { id: 'painel', label: 'Painel', icon: LayoutDashboard },
+              { id: 'impressoras', label: 'Máquinas', icon: Printer },
+              { id: 'chamados', label: 'Chamados', icon: Wrench, badge: openTickets.length },
+              { id: 'clientes', label: 'Clientes', icon: Users },
+            ] as Array<{ id: AdminSection; label: string; icon: typeof LayoutDashboard; badge?: number }>
+          ).map((item) => {
+            const Icon = item.icon
+            const isActive = section === item.id
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigateTo(item.id)}
+                className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+                  isActive ? 'text-[#3568FD]' : 'text-slate-500 active:text-[#160D33]'
+                }`}
+              >
+                {isActive && (
+                  <span className="absolute top-0 w-8 h-0.5 rounded-full bg-[#3568FD]" />
+                )}
+                <div className="relative">
+                  <Icon size={20} strokeWidth={isActive ? 2.4 : 2} />
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center">
+                      {item.badge > 9 ? '9+' : item.badge}
+                    </span>
+                  )}
+                </div>
+                <span className="truncate max-w-full px-0.5">{item.label}</span>
+              </button>
+            )
+          })}
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+              !['painel', 'impressoras', 'chamados', 'clientes'].includes(section)
+                ? 'text-[#3568FD]'
+                : 'text-slate-500 active:text-[#160D33]'
+            }`}
+          >
+            <Menu size={20} />
+            <span>Menu</span>
+          </button>
+        </div>
+      </nav>
     </div>
   )
 }

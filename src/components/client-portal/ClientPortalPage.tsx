@@ -801,8 +801,8 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
         />
 
         {toastMessage && (
-          <div className="fixed bottom-6 right-6 z-50">
-            <div className="rounded-2xl bg-slate-900 text-white px-5 py-3 shadow-2xl border border-slate-700 flex items-center gap-3 text-xs font-semibold">
+          <div className="fixed bottom-20 lg:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-50 pointer-events-none flex justify-center sm:justify-end">
+            <div className="rounded-2xl bg-slate-900 text-white px-4 sm:px-5 py-3 shadow-2xl border border-slate-700 flex items-center gap-3 text-xs font-semibold max-w-md">
               <CheckCircle2 size={18} className="text-emerald-400 shrink-0" />
               <span>{toastMessage}</span>
             </div>
@@ -1087,17 +1087,18 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
                 setPreselectedEqForSupply(undefined)
                 setIsNewSupplyOpen(true)
               }}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#160D33] px-3 py-2 text-xs font-bold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#160D33] px-2.5 sm:px-3 py-2 text-xs font-bold transition-colors cursor-pointer"
+              title="Pedir Toner / Suprimento"
             >
-              <Package size={14} className="text-[#3568FD]" />
-              <span>Pedir Toner</span>
+              <Package size={15} className="text-[#3568FD]" />
+              <span className="hidden sm:inline">Pedir Toner</span>
             </button>
 
             <button
@@ -1106,16 +1107,17 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
                 setPreselectedEqForTicket(undefined)
                 setIsNewTicketOpen(true)
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#25174E] to-[#3568FD] hover:opacity-95 text-white px-3.5 py-2 text-xs font-bold shadow-sm transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#25174E] to-[#3568FD] hover:opacity-95 text-white px-3 sm:px-3.5 py-2 text-xs font-bold shadow-sm transition-all cursor-pointer"
             >
               <Plus size={14} />
-              <span>Abrir Chamado</span>
+              <span className="hidden sm:inline">Abrir Chamado</span>
+              <span className="sm:hidden">Chamado</span>
             </button>
           </div>
         </header>
 
         {/* Conteúdo Principal da Aba */}
-        <main className="p-4 sm:p-8 flex-1 space-y-6 max-w-[1400px] w-full mx-auto">
+        <main className="p-4 sm:p-8 pb-24 lg:pb-8 flex-1 space-y-6 max-w-[1400px] w-full mx-auto">
           {activeTab === 'dashboard' && (
             <ClientDashboard
               company={company}
@@ -1205,10 +1207,66 @@ export function ClientPortalPage({ onNavigateHome, initialRole }: ClientPortalPa
         onSubmit={handleCreateSupplyOrder}
       />
 
+      {/* ─── Barra de Navegação Inferior Mobile (Estilo App Nativo) ─── */}
+      <nav
+        aria-label="Navegação mobile do Portal do Cliente"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-lg border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] pb-safe"
+      >
+        <div className="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
+          {(
+            [
+              { id: 'dashboard', label: 'Início', icon: LayoutDashboard },
+              { id: 'equipamentos', label: 'Máquinas', icon: Printer },
+              { id: 'chamados', label: 'Chamados', icon: Wrench, badge: openTicketsCount },
+              { id: 'financeiro', label: 'Faturas', icon: DollarSign, badge: openInvoicesCount },
+            ] as Array<{ id: PortalTab; label: string; icon: typeof LayoutDashboard; badge?: number }>
+          ).map((item) => {
+            const Icon = item.icon
+            const isActive = activeTab === item.id
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigateClientTab(item.id)}
+                className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+                  isActive ? 'text-[#3568FD]' : 'text-slate-500 active:text-[#160D33]'
+                }`}
+              >
+                {isActive && (
+                  <span className="absolute top-0 w-8 h-0.5 rounded-full bg-[#3568FD]" />
+                )}
+                <div className="relative">
+                  <Icon size={20} strokeWidth={isActive ? 2.4 : 2} />
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[9px] font-black flex items-center justify-center">
+                      {item.badge > 9 ? '9+' : item.badge}
+                    </span>
+                  )}
+                </div>
+                <span className="truncate max-w-full px-0.5">{item.label}</span>
+              </button>
+            )
+          })}
+
+          <button
+            type="button"
+            onClick={() => setClientMobileMenuOpen(true)}
+            className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+              activeTab === 'contrato' || activeTab === 'suprimentos'
+                ? 'text-[#3568FD]'
+                : 'text-slate-500 active:text-[#160D33]'
+            }`}
+          >
+            <Menu size={20} />
+            <span>Menu</span>
+          </button>
+        </div>
+      </nav>
+
       {/* ─── Notificação Toast Flutuante ─── */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 animate-bounce duration-300">
-          <div className="rounded-2xl bg-slate-900 text-white px-5 py-3 shadow-2xl border border-slate-700 flex items-center gap-3 text-xs font-semibold">
+        <div className="fixed bottom-20 lg:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-50 pointer-events-none flex justify-center sm:justify-end">
+          <div className="rounded-2xl bg-slate-900 text-white px-4 sm:px-5 py-3 shadow-2xl border border-slate-700 flex items-center gap-3 text-xs font-semibold max-w-md">
             <CheckCircle2 size={18} className="text-emerald-400 shrink-0" />
             <span>{toastMessage}</span>
           </div>

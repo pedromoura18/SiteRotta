@@ -145,14 +145,26 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // Close dropdown on Escape
+  // Close dropdown on Escape & lock background scroll when mobile menu is open
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setProdutosOpen(false)
+      if (e.key === 'Escape') {
+        setProdutosOpen(false)
+        setMobileMenuOpen(false)
+      }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [])
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prev
+    }
+  }, [mobileMenuOpen])
 
   return (
     <>
@@ -204,16 +216,16 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
       </div>
 
       {/* ─── Header Principal ─── */}
-      <header className="sticky top-0 z-50 border-b border-slate-200/90 bg-white/95 backdrop-blur-xl shadow-xs transition-all duration-300">
-        <div className="container-shell flex h-20 items-center justify-between">
+      <header className="sticky top-0 z-50 border-b border-slate-200/90 bg-white/95 backdrop-blur-xl shadow-xs transition-all duration-300 pt-safe">
+        <div className="container-shell flex h-16 sm:h-20 items-center justify-between gap-2">
           {/* Logotipo Rotta */}
           <button
             type="button"
             onClick={() => handleNavClick('home')}
-            className="group flex items-center gap-3 transition-transform hover:scale-[1.02] text-left focus:outline-none"
+            className="group flex items-center gap-2 sm:gap-3 transition-transform hover:scale-[1.02] text-left focus:outline-none shrink-0"
             aria-label="Voltar para a página inicial"
           >
-            <BrandMark className="h-11 sm:h-12 w-auto" variant="horizontal" theme="dark" />
+            <BrandMark className="h-9 sm:h-12 w-auto" variant="horizontal" theme="dark" />
           </button>
 
           {/* Menu Desktop */}
@@ -406,7 +418,7 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
 
         {/* ─── Drawer Mobile Responsivo ─── */}
         {mobileMenuOpen && (
-          <div className="border-b border-slate-200 bg-white px-6 py-6 shadow-xl lg:hidden animate-fadeIn">
+          <div className="border-b border-slate-200 bg-white px-4 sm:px-6 py-5 shadow-xl lg:hidden animate-fadeIn max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain pb-safe">
             <nav className="flex flex-col space-y-2">
               {navItems.map((item) => {
                 const Icon = item.icon

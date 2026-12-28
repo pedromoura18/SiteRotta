@@ -374,7 +374,59 @@ export function FinanceModule({
       {/* SUB-ABA 1: CONTAS A RECEBER */}
       {subTab === 'receber' && (
         <div className="rounded-3xl bg-white border border-slate-200/80 shadow-card overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* Visão Cards Mobile (< md) */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {filteredInvoices.length === 0 ? (
+              <div className="py-10 px-4 text-center text-xs text-slate-400">
+                Nenhuma conta a receber encontrada neste filtro.
+              </div>
+            ) : (
+              filteredInvoices.slice(0, 120).map((inv) => (
+                <div key={inv.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold mb-1 ${
+                          inv.status === 'pago'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : inv.status === 'vencido'
+                              ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                              : 'bg-amber-50 text-amber-800 border border-amber-200'
+                        }`}
+                      >
+                        {inv.status === 'pago'
+                          ? `Pago${inv.paidAt ? ` (${inv.paidAt})` : ''}`
+                          : inv.status === 'vencido'
+                            ? 'Vencido'
+                            : 'Em Aberto'}
+                      </span>
+                      <div className="font-extrabold text-sm text-[#160D33] leading-snug">{inv.companyName}</div>
+                      <div className="font-mono text-[10px] text-slate-400">{inv.invoiceNumber}</div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-mono font-black text-sm text-[#160D33]">{formatBRL(inv.value)}</div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">Venc. {inv.dueDate}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-slate-500">
+                    <span>Ref: {inv.period}</span>
+                    {onOpenInvoice2aVia && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenInvoice2aVia(inv)}
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <FileSpreadsheet size={13} /> 2ª Via
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Visão Tabela Desktop (md+) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
                 <tr>
@@ -467,7 +519,70 @@ export function FinanceModule({
               </button>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Visão Cards Mobile (< md) */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {filteredExpenses.map((exp) => (
+                  <div key={exp.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold mb-1 ${
+                            exp.status === 'pago'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-amber-50 text-amber-800 border border-amber-200'
+                          }`}
+                        >
+                          {exp.status === 'pago' ? `Pago${exp.paidAt ? ` (${exp.paidAt})` : ''}` : 'Pendente'}
+                        </span>
+                        <div className="font-extrabold text-sm text-[#160D33] leading-snug">{exp.description}</div>
+                        <div className="text-[11px] text-slate-400">
+                          {exp.supplier || 'Fornecedor não informado'}
+                          {exp.companyName ? ` • ${exp.companyName}` : ''}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-mono font-black text-sm text-rose-700">− {formatBRL(exp.value)}</div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">{formatDateBr(exp.dueDate)}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold truncate max-w-[48%]">
+                        {EXPENSE_CATEGORIES[exp.category]}
+                      </span>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleExpensePaid(exp)}
+                          className={`px-2.5 py-1.5 rounded-lg font-bold text-xs inline-flex items-center gap-1 cursor-pointer ${
+                            exp.status === 'pago' ? 'bg-slate-100 text-slate-700' : 'bg-emerald-600 text-white'
+                          }`}
+                        >
+                          <CheckCircle2 size={12} />
+                          {exp.status === 'pago' ? 'Reabrir' : 'Pagar'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditExpense(exp)}
+                          className="p-2 rounded-lg border border-slate-200 text-slate-500 cursor-pointer"
+                        >
+                          <Edit2 size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteExpense(exp)}
+                          className="p-2 rounded-lg border border-slate-200 text-slate-400 cursor-pointer"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Visão Tabela Desktop (md+) */}
+              <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
                   <tr>
@@ -544,16 +659,17 @@ export function FinanceModule({
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       )}
 
       {/* MODAL: LANÇAR / EDITAR DESPESA */}
       {isExpModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-4">
           <form
             onSubmit={handleSaveExpense}
-            className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-slate-200 overflow-hidden"
+            className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl bg-white shadow-2xl border border-slate-200"
           >
             <div className="bg-[#160D33] px-6 py-4 text-white flex items-center justify-between">
               <h3 className="text-sm font-black">{editingExp ? 'Editar Despesa' : 'Lançar Nova Despesa'}</h3>
