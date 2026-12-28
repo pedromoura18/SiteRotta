@@ -19,7 +19,6 @@ import {
   ShieldCheck,
   Sparkles,
   Tag,
-  User,
   Wrench,
 } from 'lucide-react'
 import { PartnerLogos } from './PartnerLogos'
@@ -53,9 +52,9 @@ function AnimatedMetricCard({
   return (
     <div
       ref={ref}
-      className={`group relative overflow-hidden rounded-3xl border border-white/15 bg-[#25174E] p-6 shadow-lg transition-all duration-300 hover:-translate-y-1 hover:border-[#2CE3FD]/60 hover:shadow-xl reveal-on-scroll ${delayClass}`}
+      className={`group relative overflow-hidden rounded-3xl border border-white/15 bg-white/[0.06] hover:bg-white/[0.11] backdrop-blur-md p-6 shadow-lg transition-all duration-300 hover:-translate-y-1 hover:border-[#2CE3FD]/55 hover:shadow-xl reveal-on-scroll ${delayClass}`}
     >
-      <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-[#2CE3FD]/10 transition-transform duration-500 group-hover:scale-150" />
+      <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-[#2CE3FD]/12 transition-transform duration-500 group-hover:scale-150" />
       <span className="block text-3xl sm:text-4xl font-black tracking-tight text-[#2CE3FD] tabular-nums">
         {display}
       </span>
@@ -442,15 +441,6 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
                   <span className="rotta-pill-dot bg-[#2CE3FD]" />
                   <span>{slide.cta2.label}</span>
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigate('area-cliente')}
-                  className="rotta-pill border border-white/15 bg-black/25 hover:border-[#2CE3FD]/50 hover:bg-white/10 text-indigo-100 backdrop-blur-md px-5 py-3.5 text-xs sm:text-sm cursor-pointer"
-                >
-                  <User size={15} className="text-[#2CE3FD]" />
-                  <span>Portal do Cliente</span>
-                </button>
               </div>
             </div>
           </div>
@@ -511,15 +501,17 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
 
       {/* =========================================
           2. (01) POR QUE A ROTTA + NÚMEROS ANIMADOS
-             (Bloco Azul Cobalto #3568FD enquadrado pelas 4 cantoneiras oficiais — Pág. 2 do Manual!)
+             (Degradê oficial multi-tom #1B113D → #25174E → #2C4FD0 + cantoneiras sutis)
          ========================================= */}
       <section className="px-2.5 sm:px-4 lg:px-5 py-6 sm:py-10">
-        <div className="relative mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-[#3568FD] text-white px-6 sm:px-12 lg:px-16 py-14 sm:py-20 shadow-xl overflow-hidden">
-          <BrandCornerBrackets color="#25174E" />
+        <div className="relative mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-gradient-to-br from-[#1B113D] via-[#25174E] to-[#2C4FD0] text-white px-6 sm:px-12 lg:px-16 py-14 sm:py-20 shadow-2xl overflow-hidden">
+          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-35" />
+          <div className="pointer-events-none absolute -right-24 -bottom-24 h-80 w-80 rounded-full bg-[#2CE3FD]/15 blur-3xl" />
+          <BrandCornerBrackets color="#2CE3FD" className="opacity-30" />
 
           <div className="relative z-10">
             <div className="text-center mb-10 sm:mb-12 reveal-on-scroll">
-              <span className="font-mono text-[11px] sm:text-xs font-black uppercase tracking-[0.26em] text-white/90">
+              <span className="font-mono text-[11px] sm:text-xs font-black uppercase tracking-[0.26em] text-[#2CE3FD]/90">
                 SOLUÇÃO . INOVAÇÃO . COMPROMISSO
               </span>
             </div>
@@ -535,10 +527,12 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
 
                 <h2 className="text-3xl sm:text-4xl lg:text-[42px] font-black tracking-[-0.03em] text-white leading-[1.08] [text-wrap:balance]">
                   Sua empresa imprime.{' '}
-                  <span className="text-[#2CE3FD]">Nós cuidamos de todo o resto.</span>
+                  <span className="bg-gradient-to-r from-[#2CE3FD] via-[#7CC4FF] to-white bg-clip-text text-transparent">
+                    Nós cuidamos de todo o resto.
+                  </span>
                 </h2>
 
-                <p className="text-sm sm:text-base text-blue-50/90 leading-relaxed">
+                <p className="text-sm sm:text-base text-indigo-100/80 leading-relaxed">
                   Comprar impressoras, correr atrás de toner compatível e ficar parado esperando técnico custa caro e tira o foco do seu negócio. Com a Rotta Tecnologia você transforma um problema diário em um serviço previsível, monitorado e com suporte local de verdade.
                 </p>
 
@@ -546,9 +540,9 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
                   <button
                     type="button"
                     onClick={() => onNavigate('sobre')}
-                    className="rotta-pill bg-[#25174E] hover:bg-white hover:text-[#25174E] text-white px-6 py-3.5 text-xs sm:text-sm shadow-lg cursor-pointer"
+                    className="rotta-pill bg-white text-[#25174E] hover:bg-[#2CE3FD] hover:text-[#120B2B] px-6 py-3.5 text-xs sm:text-sm shadow-lg cursor-pointer"
                   >
-                    <span className="rotta-pill-dot bg-[#2CE3FD]" />
+                    <span className="rotta-pill-dot bg-[#3568FD]" />
                     <span>Conhecer nossa história desde 2016</span>
                     <ArrowRight size={15} />
                   </button>

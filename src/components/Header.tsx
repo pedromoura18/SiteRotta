@@ -175,10 +175,10 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
           <button
             type="button"
             onClick={() => handleNavClick('home')}
-            className="group flex items-center gap-2 sm:gap-3 transition-transform hover:scale-[1.02] text-left focus:outline-none shrink-0 cursor-pointer"
+            className="group flex items-center transition-transform hover:scale-[1.02] text-left focus:outline-none shrink-0 cursor-pointer"
             aria-label="Voltar para a página inicial"
           >
-            <BrandMark className="h-9 sm:h-11 w-auto" variant="horizontal" theme="dark" />
+            <BrandMark className="h-10 sm:h-12 w-auto" variant="horizontal" theme="dark" />
           </button>
 
           {/* Menu Desktop */}

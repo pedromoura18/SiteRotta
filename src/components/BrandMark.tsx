@@ -1,3 +1,5 @@
+import { useId } from 'react'
+
 type BrandMarkProps = {
   className?: string
   variant?: 'symbol' | 'horizontal' | 'vertical'
@@ -16,33 +18,40 @@ export function BrandMark({
   variant = 'horizontal',
   theme = 'gradient',
 }: BrandMarkProps) {
+  const uid = useId().replace(/:/g, '')
+  const wordGradId = `rotta-word-grad-${uid}`
+
+  const isLightSurface = theme === 'dark'
+
   const getColors = () => {
     switch (theme) {
       case 'white':
         return {
           symbol: '#2CE3FD',
-          wordmark: '#FFFFFF',
+          wordStart: '#FFFFFF',
+          wordEnd: '#E0E7FF',
           subtitle: '#2CE3FD',
         }
       case 'dark':
-        // Fundo claro (Header): símbolo ciano/azul vibrante, "rotta" em #25174E, "TECNOLOGIA" em #3568FD
         return {
-          symbol: '#00C8EC',
-          wordmark: '#25174E',
+          symbol: '#00C4EB',
+          wordStart: '#25174E',
+          wordEnd: '#3568FD',
           subtitle: '#3568FD',
         }
       case 'cyan':
         return {
           symbol: '#2CE3FD',
-          wordmark: '#2CE3FD',
+          wordStart: '#2CE3FD',
+          wordEnd: '#FFFFFF',
           subtitle: '#FFFFFF',
         }
       case 'gradient':
       default:
-        // Fundo escuro #25174E (Página 13/16 do Manual): símbolo #2CE3FD + "rotta" #3568FD + "TECNOLOGIA" #2CE3FD
         return {
           symbol: '#2CE3FD',
-          wordmark: '#3568FD',
+          wordStart: '#5282FF',
+          wordEnd: '#2CE3FD',
           subtitle: '#2CE3FD',
         }
     }
@@ -66,7 +75,7 @@ export function BrandMark({
 
   // Letreiro Oficial "rotta" (Pág. 9 do Manual)
   const WordmarkRotta = () => (
-    <g id="rotta-official-wordmark" fill={colors.wordmark}>
+    <g id="rotta-official-wordmark" fill={`url(#${wordGradId})`}>
       {/* r */}
       <path d="M0 39 L13 26 H44 L31 39 H13 V80 H0 Z" />
       {/* o */}
@@ -104,27 +113,33 @@ export function BrandMark({
   if (variant === 'vertical') {
     return (
       <svg
-        viewBox="0 0 220 205"
+        viewBox="0 0 260 236"
         className={className}
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         role="img"
         aria-label="Rotta Tecnologia"
       >
-        <g transform="translate(62, 4) scale(0.96)">
+        <defs>
+          <linearGradient id={wordGradId} x1="0" y1="0" x2="220" y2="80" gradientUnits="userSpaceOnUse">
+            <stop stopColor={colors.wordStart} />
+            <stop offset="1" stopColor={colors.wordEnd} />
+          </linearGradient>
+        </defs>
+        <g transform="translate(82, 4) scale(0.96)">
           <SymbolIcon />
         </g>
-        <g transform="translate(3, 102)">
+        <g transform="translate(8, 102) scale(1.14)">
           <WordmarkRotta />
         </g>
         <text
-          x="110"
-          y="198"
+          x="130"
+          y="224"
           textAnchor="middle"
-          fill={colors.subtitle}
+          fill={isLightSurface ? '#3568FD' : colors.subtitle}
           fontFamily="'Montserrat', sans-serif"
-          fontWeight="700"
-          fontSize="11.5"
+          fontWeight="800"
+          fontSize="15"
           letterSpacing="6.5"
         >
           TECNOLOGIA
@@ -133,35 +148,46 @@ export function BrandMark({
     )
   }
 
-  // Variant Horizontal com complemento "TECNOLOGIA" alinhado à direita sob "tta" (Página 14 do Manual)
+  // Variant Horizontal — Símbolo limpo sem moldura + "rotta" grande + "TECNOLOGIA" bem espaçado abaixo
   return (
     <svg
-      viewBox="0 0 338 106"
+      viewBox="0 0 388 124"
       className={className}
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
       aria-label="Rotta Tecnologia"
     >
-      <g transform="translate(0, 3) scale(0.98)">
+      <defs>
+        <linearGradient id={wordGradId} x1="0" y1="10" x2="214" y2="80" gradientUnits="userSpaceOnUse">
+          <stop stopColor={colors.wordStart} />
+          <stop offset="1" stopColor={colors.wordEnd} />
+        </linearGradient>
+      </defs>
+
+      {/* Símbolo oficial livre (sem caixa/moldura) */}
+      <g transform="translate(0, 10) scale(1.02)">
         <SymbolIcon />
       </g>
 
-      <g transform="translate(114, 3)">
+      {/* Escrita "rotta" ampliada */}
+      <g transform="translate(118, -6) scale(1.22)">
         <WordmarkRotta />
-        <text
-          x="213"
-          y="99"
-          textAnchor="end"
-          fill={colors.subtitle}
-          fontFamily="'Montserrat', sans-serif"
-          fontWeight="700"
-          fontSize="11"
-          letterSpacing="5.6"
-        >
-          TECNOLOGIA
-        </text>
       </g>
+
+      {/* "TECNOLOGIA" com respiro confortável abaixo de "rotta" */}
+      <text
+        x="379"
+        y="117"
+        textAnchor="end"
+        fill={colors.subtitle}
+        fontFamily="'Montserrat', sans-serif"
+        fontWeight="800"
+        fontSize="15.5"
+        letterSpacing="5.8"
+      >
+        TECNOLOGIA
+      </text>
     </svg>
   )
 }
