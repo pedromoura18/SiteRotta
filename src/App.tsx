@@ -79,6 +79,9 @@ export default function App() {
   }
 
   const handleBackToCatalog = () => {
+    ;(window as unknown as Record<string, unknown>).__rottaCatalogIntent = {
+      type: 'restore-or-listing',
+    }
     setSelectedProductId(null)
     window.location.hash = '#/catalogo'
     window.scrollTo({ top: 0, behavior: 'smooth' })

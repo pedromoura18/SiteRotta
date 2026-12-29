@@ -197,6 +197,19 @@ function matchesNeed(p: ProductItem, need: NeedFilter): boolean {
   }
 }
 
+interface SavedCatalogState {
+  viewMode: 'hub' | 'listing'
+  portfolioUnit: PortfolioUnitId
+  selectedCategory: ProductCategory
+  selectedBrands: string[]
+  selectedApplication: ApplicationFilter | null
+  selectedNeed: NeedFilter | null
+  searchQuery: string
+  sortBy: SortOption
+}
+
+let savedCatalogState: SavedCatalogState | null = null
+
 export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: ProductCatalogProps) {
   const { companyInfo, productsData } = useSiteData()
 
@@ -206,18 +219,55 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
     [productsData]
   )
 
-  // View 1 ('hub'): tela limpa de escolha por fabricante / frente; View 2 ('listing'): catálogo completo com filtros laterais
+  // View 1 ('hub'): tela de escolha por fabricante; View 2 ('listing'): catálogo com filtros laterais
+  // Preserva automaticamente a última listagem/filtros ao voltar da página de um equipamento
   const [viewMode, setViewMode] = useState<'hub' | 'listing'>(
-    initialCategory !== 'all' ? 'listing' : 'hub'
+    () =>
+      initialCategory !== 'all'
+        ? 'listing'
+        : savedCatalogState?.viewMode ?? 'hub'
   )
-  const [portfolioUnit, setPortfolioUnit] = useState<PortfolioUnitId>('all')
-  const [selectedCategory, setSelectedCategory] = useState<ProductCategory>(initialCategory)
-  const [selectedBrands, setSelectedBrands] = useState<string[]>([])
-  const [selectedApplication, setSelectedApplication] = useState<ApplicationFilter | null>(null)
-  const [selectedNeed, setSelectedNeed] = useState<NeedFilter | null>(null)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [sortBy, setSortBy] = useState<SortOption>('relevancia')
+  const [portfolioUnit, setPortfolioUnit] = useState<PortfolioUnitId>(
+    () => savedCatalogState?.portfolioUnit ?? 'all'
+  )
+  const [selectedCategory, setSelectedCategory] = useState<ProductCategory>(
+    () => (initialCategory !== 'all' ? initialCategory : savedCatalogState?.selectedCategory ?? 'all')
+  )
+  const [selectedBrands, setSelectedBrands] = useState<string[]>(
+    () => savedCatalogState?.selectedBrands ?? []
+  )
+  const [selectedApplication, setSelectedApplication] = useState<ApplicationFilter | null>(
+    () => savedCatalogState?.selectedApplication ?? null
+  )
+  const [selectedNeed, setSelectedNeed] = useState<NeedFilter | null>(
+    () => savedCatalogState?.selectedNeed ?? null
+  )
+  const [searchQuery, setSearchQuery] = useState(() => savedCatalogState?.searchQuery ?? '')
+  const [sortBy, setSortBy] = useState<SortOption>(() => savedCatalogState?.sortBy ?? 'relevancia')
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+
+  // Persiste o estado atual do catálogo em memória durante a navegação
+  useEffect(() => {
+    savedCatalogState = {
+      viewMode,
+      portfolioUnit,
+      selectedCategory,
+      selectedBrands,
+      selectedApplication,
+      selectedNeed,
+      searchQuery,
+      sortBy,
+    }
+  }, [
+    viewMode,
+    portfolioUnit,
+    selectedCategory,
+    selectedBrands,
+    selectedApplication,
+    selectedNeed,
+    searchQuery,
+    sortBy,
+  ])
 
   // Comparador real (até 3 equipamentos)
   const [compareIds, setCompareIds] = useState<string[]>([])
@@ -278,6 +328,7 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
       if (pending.type === 'brand' && pending.brand) applyBrand(pending.brand)
       else if (pending.type === 'category' && pending.category) applyCategory(pending.category)
       else if (pending.type === 'listing') applyFullListing()
+      else if (pending.type === 'restore-or-listing') setViewMode('listing')
       else if (pending.type === 'hub') applyHub()
     }
 
