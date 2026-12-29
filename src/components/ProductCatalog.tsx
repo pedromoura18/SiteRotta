@@ -18,7 +18,6 @@ import {
 import { useSiteData } from '../context/SiteContext'
 import { BrandPattern } from './BrandPattern'
 import { useScrollReveal } from '../utils/useParallax'
-import { useMouseSpotlight } from '../utils/useMotionEffects'
 import type { ProductCategory, ProductItem } from '../data/site'
 
 interface ProductCatalogProps {
@@ -40,7 +39,6 @@ const categoriesList: { id: ProductCategory; label: string; icon: React.ElementT
 export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: ProductCatalogProps) {
   const { companyInfo, productsData } = useSiteData()
   useScrollReveal()
-  const heroSpotlight = useMouseSpotlight()
   const [selectedCategory, setSelectedCategory] = useState<ProductCategory>(initialCategory)
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -79,57 +77,44 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
   }
 
   return (
-    <section className="min-h-screen bg-[#EEF2F9] text-slate-900 pb-16">
-      {/* ── Hero Editorial do Catálogo ── */}
-      <div className="p-2.5 sm:p-4 lg:p-5">
-        <div
-          {...heroSpotlight.handlers}
-          className="relative mx-auto max-w-[1520px] rounded-[24px] sm:rounded-[32px] overflow-hidden bg-[#25174E] text-white px-6 sm:px-10 lg:px-14 py-12 sm:py-16 shadow-2xl"
-        >
-          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-40" />
-          <BrandPattern
-            variant="corner"
-            tone="subtle"
-            opacity={0.95}
-            className="absolute top-0 right-0 w-44 h-44 sm:w-64 sm:h-64"
-          />
-          <div
-            className="pointer-events-none absolute inset-0 transition-opacity duration-500 hidden lg:block"
-            style={{
-              opacity: heroSpotlight.pos.active ? 1 : 0,
-              background: `radial-gradient(500px circle at ${heroSpotlight.pos.x}% ${heroSpotlight.pos.y}%, rgba(34, 236, 255, 0.16), transparent 70%)`,
-            }}
-          />
+    <section className="min-h-screen bg-[#F5F7FB] text-slate-900 pb-16">
+      {/* ── Cabeçalho Editorial Limpo e Proporcional do Catálogo ── */}
+      <div className="relative overflow-hidden bg-white border-b border-slate-200/80 py-10 sm:py-12">
+        <BrandPattern
+          variant="corner"
+          tone="light"
+          opacity={0.32}
+          className="hidden sm:block absolute top-0 right-0 w-36 h-36 lg:w-44 lg:h-44"
+        />
 
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="max-w-2xl space-y-4">
-              <div className="hero-text-animate inline-flex items-center gap-2 rounded-full border border-[#22ECFF]/35 bg-[#22ECFF]/10 px-4 py-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#22ECFF]">
-                <Package size={13} />
-                <span>Catálogo Oficial Rotta Tecnologia</span>
-              </div>
-
-              <h1 className="hero-text-animate-2 text-3xl sm:text-5xl font-black tracking-[-0.03em] leading-[1.06] [text-wrap:balance]">
-                Produtos &{' '}
-                <span className="bg-gradient-to-r from-[#2CE3FD] via-[#7CC4FF] to-white bg-clip-text text-transparent">
-                  Soluções Corporativas
-                </span>
-              </h1>
-
-              <p className="hero-text-animate-3 text-sm sm:text-base text-indigo-100/80 leading-relaxed">
-                Hardwares das marcas líderes Brother, Epson, Konica Minolta, Canon, Lexmark, Pantum, Dell, Zebra, Honeywell e Elgin — disponíveis para <strong>Locação (Outsourcing)</strong> ou <strong>Venda direta</strong>.
-              </p>
+        <div className="container-shell relative z-10">
+          <div className="max-w-2xl space-y-4">
+            <div className="hero-text-animate inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#3568FD]">
+              <Package size={13} />
+              <span>Catálogo Oficial Rotta Tecnologia</span>
             </div>
 
-            <a
-              href={companyInfo.whatsappUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="hero-text-animate-3 rotta-pill bg-white text-[#120B2B] hover:bg-[#22ECFF] px-6 py-3.5 text-xs sm:text-sm shadow-xl self-start lg:self-end shrink-0"
-            >
-              <span className="rotta-pill-dot bg-[#3568FD]" />
-              <span>Consultar outro modelo</span>
-              <ArrowUpRight size={16} />
-            </a>
+            <h1 className="hero-text-animate-2 text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-[-0.025em] leading-[1.12] text-[#25174E] [text-wrap:balance]">
+              Produtos &{' '}
+              <span className="text-[#3568FD]">Soluções Corporativas</span>
+            </h1>
+
+            <p className="hero-text-animate-3 text-sm sm:text-base text-slate-600 leading-relaxed">
+              Hardwares das marcas líderes Brother, Epson, Konica Minolta, Canon, Lexmark, Pantum, Dell, Zebra, Honeywell e Elgin — disponíveis para <strong>Locação (Outsourcing)</strong> ou <strong>Venda direta</strong>.
+            </p>
+
+            <div className="hero-text-animate-3 pt-1">
+              <a
+                href={companyInfo.whatsappUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="rotta-pill bg-[#25174E] text-white hover:bg-[#3568FD] px-5 py-2.5 text-xs sm:text-sm shadow-sm"
+              >
+                <span className="rotta-pill-dot bg-[#2CE3FD]" />
+                <span>Consultar outro modelo</span>
+                <ArrowUpRight size={15} />
+              </a>
+            </div>
           </div>
         </div>
       </div>

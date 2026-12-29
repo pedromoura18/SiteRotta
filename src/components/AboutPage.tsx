@@ -12,7 +12,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { useSiteData } from '../context/SiteContext'
-import { BrandCornerBrackets, BrandOrbitalRings, BrandPattern } from './BrandPattern'
+import { BrandCornerBrackets, BrandPattern } from './BrandPattern'
 import { useScrollReveal } from '../utils/useParallax'
 import { useAnimatedMetric, useMouseSpotlight } from '../utils/useMotionEffects'
 
@@ -30,12 +30,12 @@ function AnimatedAboutMetric({
   return (
     <div
       ref={ref}
-      className={`rounded-3xl border border-white/10 bg-white/[0.05] hover:bg-white/[0.09] hover:border-[#22ECFF]/40 p-6 text-center transition-all duration-300 hover:-translate-y-1 reveal-on-scroll ${delayClass}`}
+      className={`rounded-3xl border border-slate-200/80 bg-[#F8FAFE] hover:bg-white hover:border-[#3568FD]/35 p-6 text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-md reveal-on-scroll ${delayClass}`}
     >
-      <span className="block text-3xl sm:text-4xl font-black text-[#22ECFF] tabular-nums">
+      <span className="block text-3xl sm:text-4xl font-black text-[#25174E] tabular-nums">
         {display}
       </span>
-      <p className="mt-2 text-xs sm:text-sm font-semibold text-indigo-100/80">{label}</p>
+      <p className="mt-2 text-xs sm:text-sm font-semibold text-slate-600">{label}</p>
     </div>
   )
 }
@@ -43,61 +43,48 @@ function AnimatedAboutMetric({
 export function AboutPage() {
   const { aboutData, companyInfo, metrics } = useSiteData()
   useScrollReveal()
-  const heroSpotlight = useMouseSpotlight()
   const ctaSpotlight = useMouseSpotlight()
 
   return (
-    <div className="min-h-screen bg-[#EEF2F9] text-slate-900">
-      {/* ─── 1. Hero Editorial Arredondado ─── */}
-      <section className="p-2.5 sm:p-4 lg:p-5">
-        <div
-          {...heroSpotlight.handlers}
-          className="relative mx-auto max-w-[1520px] rounded-[24px] sm:rounded-[32px] overflow-hidden bg-[#25174E] text-white px-6 sm:px-10 lg:px-14 py-14 sm:py-20 shadow-2xl"
-        >
-          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-40" />
-          <BrandPattern
-            variant="corner"
-            tone="subtle"
-            opacity={0.95}
-            className="absolute top-0 right-0 w-44 h-44 sm:w-64 sm:h-64"
-          />
-          <BrandOrbitalRings className="pointer-events-none absolute -right-28 -bottom-28 w-[420px] h-[420px] opacity-65" />
-          <div
-            className="pointer-events-none absolute inset-0 transition-opacity duration-500 hidden lg:block"
-            style={{
-              opacity: heroSpotlight.pos.active ? 1 : 0,
-              background: `radial-gradient(520px circle at ${heroSpotlight.pos.x}% ${heroSpotlight.pos.y}%, rgba(34, 236, 255, 0.16), transparent 70%)`,
-            }}
-          />
+    <div className="min-h-screen bg-[#F5F7FB] text-slate-900">
+      {/* ─── 1. Cabeçalho Editorial Limpo e Proporcional ─── */}
+      <section className="relative overflow-hidden bg-white border-b border-slate-200/80 py-10 sm:py-12">
+        <BrandPattern
+          variant="corner"
+          tone="light"
+          opacity={0.32}
+          className="hidden sm:block absolute top-0 right-0 w-36 h-36 lg:w-44 lg:h-44"
+        />
 
-          <div className="relative z-10 max-w-3xl space-y-5">
-            <div className="hero-text-animate inline-flex items-center gap-2 rounded-full border border-[#22ECFF]/35 bg-[#22ECFF]/10 px-4 py-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#22ECFF]">
+        <div className="container-shell relative z-10">
+          <div className="max-w-2xl space-y-4">
+            <div className="hero-text-animate inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#3568FD]">
               <Building2 size={13} />
               <span>Institucional • Desde 2016</span>
             </div>
 
-            <h1 className="hero-text-animate-2 text-3xl sm:text-5xl lg:text-[56px] font-black tracking-[-0.03em] leading-[1.06] [text-wrap:balance]">
+            <h1 className="hero-text-animate-2 text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-[-0.025em] leading-[1.12] text-[#25174E] [text-wrap:balance]">
               Sobre a{' '}
-              <span className="bg-gradient-to-r from-[#2CE3FD] via-[#7CC4FF] to-white bg-clip-text text-transparent">
-                Rotta Tecnologia
-              </span>
+              <span className="text-[#3568FD]">Rotta Tecnologia</span>
             </h1>
 
-            <p className="hero-text-animate-3 text-sm sm:text-base lg:text-lg leading-relaxed text-indigo-100/80 max-w-2xl">
+            <p className="hero-text-animate-3 text-sm sm:text-base leading-relaxed text-slate-600">
               Desde 2016 apoiando empresas no Sudoeste do Paraná com soluções sob medida em outsourcing de impressão, automação comercial e infraestrutura de TI.
             </p>
 
-            <div className="hero-text-animate-3 flex flex-wrap gap-2.5 pt-2">
-              {['Fundada em 2016', 'Sede Própria em Francisco Beltrão - PR', 'Laboratório Técnico Próprio'].map(
-                (chip) => (
-                  <span
-                    key={chip}
-                    className="rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-indigo-100 backdrop-blur-xs"
-                  >
-                    {chip}
-                  </span>
-                )
-              )}
+            <div className="hero-text-animate-3 flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs font-semibold text-slate-500">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#3568FD]" />
+                Fundada em 2016
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#2CE3FD]" />
+                Sede Própria em Francisco Beltrão - PR
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#25174E]" />
+                Laboratório Técnico Próprio
+              </span>
             </div>
           </div>
         </div>
@@ -183,17 +170,15 @@ export function AboutPage() {
         </div>
       </section>
 
-      {/* ─── 3. (02) Trajetória em Números Animados (Bloco Cobalto/Marinho Oficial) ─── */}
-      <section className="px-2.5 sm:px-4 lg:px-5 py-4">
-        <div className="mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-[#25174E] text-white relative overflow-hidden shadow-2xl">
-          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-35" />
-          <BrandOrbitalRings className="pointer-events-none absolute -left-24 -top-24 w-[440px] h-[440px] opacity-70" />
-          <div className="relative z-10 px-6 sm:px-10 lg:px-14 py-14 sm:py-16">
+      {/* ─── 3. (02) Trajetória em Números Animados (Limpo & Elegante) ─── */}
+      <section className="py-4">
+        <div className="container-shell">
+          <div className="rounded-[28px] border border-slate-200/90 bg-white px-6 sm:px-10 lg:px-12 py-12 sm:py-14 shadow-sm relative overflow-hidden">
             <div className="text-center max-w-xl mx-auto mb-10 space-y-2 reveal-on-scroll">
-              <span className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#22ECFF]">
+              <span className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#3568FD]">
                 (02) Resultados Sólidos
               </span>
-              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-[-0.03em]">
+              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-[-0.03em] text-[#25174E]">
                 Nossa Trajetória em Números
               </h2>
             </div>
@@ -209,7 +194,6 @@ export function AboutPage() {
               ))}
             </div>
           </div>
-          <BrandPattern variant="strip-horizontal" tone="vivid" opacity={0.9} className="w-full h-5" />
         </div>
       </section>
 

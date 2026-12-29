@@ -22,7 +22,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { PartnerLogos } from './PartnerLogos'
-import { BrandCornerBrackets, BrandOrbitalRings, BrandPattern } from './BrandPattern'
+import { BrandCornerBrackets, BrandPattern } from './BrandPattern'
 import { useSiteData } from '../context/SiteContext'
 import { useScrollReveal } from '../utils/useParallax'
 import {
@@ -52,13 +52,13 @@ function AnimatedMetricCard({
   return (
     <div
       ref={ref}
-      className={`group relative overflow-hidden rounded-3xl border border-white/15 bg-white/[0.06] hover:bg-white/[0.11] backdrop-blur-md p-6 shadow-lg transition-all duration-300 hover:-translate-y-1 hover:border-[#2CE3FD]/55 hover:shadow-xl reveal-on-scroll ${delayClass}`}
+      className={`group relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-6 shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:border-[#3568FD]/40 hover:shadow-lg reveal-on-scroll ${delayClass}`}
     >
-      <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-[#2CE3FD]/12 transition-transform duration-500 group-hover:scale-150" />
-      <span className="block text-3xl sm:text-4xl font-black tracking-tight text-[#2CE3FD] tabular-nums">
+      <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-[#3568FD]/[0.06] transition-transform duration-500 group-hover:scale-150" />
+      <span className="block text-3xl sm:text-4xl font-black tracking-tight text-[#160D33] group-hover:text-[#3568FD] transition-colors tabular-nums">
         {display}
       </span>
-      <p className="mt-2 text-xs sm:text-sm font-semibold text-indigo-100/85 leading-snug">
+      <p className="mt-2 text-xs sm:text-sm font-semibold text-slate-600 leading-snug">
         {label}
       </p>
     </div>
@@ -500,66 +500,52 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
       </section>
 
       {/* =========================================
-          2. (01) POR QUE A ROTTA + NÚMEROS ANIMADOS
-             (Degradê oficial multi-tom #1B113D → #25174E → #2C4FD0 + cantoneiras sutis)
+          2. (01) POR QUE A ROTTA + NÚMEROS ANIMADOS (LIMPO E CLARO)
          ========================================= */}
-      <section className="px-2.5 sm:px-4 lg:px-5 py-6 sm:py-10">
-        <div className="relative mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-gradient-to-br from-[#1B113D] via-[#25174E] to-[#2C4FD0] text-white px-6 sm:px-12 lg:px-16 py-14 sm:py-20 shadow-2xl overflow-hidden">
-          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-35" />
-          <div className="pointer-events-none absolute -right-24 -bottom-24 h-80 w-80 rounded-full bg-[#2CE3FD]/15 blur-3xl" />
-          <BrandCornerBrackets color="#2CE3FD" className="opacity-30" />
+      <section className="py-14 sm:py-20 bg-[#F6F8FC]">
+        <div className="container-shell">
+          <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
+            {/* Editorial esquerdo */}
+            <div className="lg:col-span-5 space-y-5 reveal-on-scroll">
+              <div className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#3568FD]">
+                <span>(01)</span>
+                <span className="h-px w-6 bg-[#3568FD]/40" />
+                <span>Por que a Rotta</span>
+              </div>
 
-          <div className="relative z-10">
-            <div className="text-center mb-10 sm:mb-12 reveal-on-scroll">
-              <span className="font-mono text-[11px] sm:text-xs font-black uppercase tracking-[0.26em] text-[#2CE3FD]/90">
-                SOLUÇÃO . INOVAÇÃO . COMPROMISSO
-              </span>
+              <h2 className="text-3xl sm:text-4xl lg:text-[40px] font-black tracking-[-0.03em] text-[#160D33] leading-[1.1]">
+                Sua empresa imprime.
+                <br />
+                <span className="text-slate-400">Nós cuidamos de todo o resto.</span>
+              </h2>
+
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                Comprar impressoras, correr atrás de toner compatível e ficar parado esperando técnico custa caro e tira o foco do seu negócio. Com a Rotta Tecnologia você transforma um problema diário em um serviço previsível, monitorado e com suporte local de verdade.
+              </p>
+
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('sobre')}
+                  className="rotta-pill border border-slate-200 bg-white hover:border-[#160D33] text-[#160D33] px-5 py-3 text-xs sm:text-sm shadow-2xs cursor-pointer"
+                >
+                  <span className="rotta-pill-dot bg-[#3568FD]" />
+                  <span>Conhecer nossa história desde 2016</span>
+                  <ArrowRight size={15} />
+                </button>
+              </div>
             </div>
 
-            <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
-              {/* Editorial esquerdo */}
-              <div className="lg:col-span-5 space-y-5 reveal-on-scroll">
-                <div className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#2CE3FD]">
-                  <span>(01)</span>
-                  <span className="h-px w-6 bg-[#2CE3FD]/50" />
-                  <span>Por que a Rotta</span>
-                </div>
-
-                <h2 className="text-3xl sm:text-4xl lg:text-[42px] font-black tracking-[-0.03em] text-white leading-[1.08] [text-wrap:balance]">
-                  Sua empresa imprime.{' '}
-                  <span className="bg-gradient-to-r from-[#2CE3FD] via-[#7CC4FF] to-white bg-clip-text text-transparent">
-                    Nós cuidamos de todo o resto.
-                  </span>
-                </h2>
-
-                <p className="text-sm sm:text-base text-indigo-100/80 leading-relaxed">
-                  Comprar impressoras, correr atrás de toner compatível e ficar parado esperando técnico custa caro e tira o foco do seu negócio. Com a Rotta Tecnologia você transforma um problema diário em um serviço previsível, monitorado e com suporte local de verdade.
-                </p>
-
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('sobre')}
-                    className="rotta-pill bg-white text-[#25174E] hover:bg-[#2CE3FD] hover:text-[#120B2B] px-6 py-3.5 text-xs sm:text-sm shadow-lg cursor-pointer"
-                  >
-                    <span className="rotta-pill-dot bg-[#3568FD]" />
-                    <span>Conhecer nossa história desde 2016</span>
-                    <ArrowRight size={15} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Grid 2x2 de métricas animadas */}
-              <div className="lg:col-span-7 grid grid-cols-2 gap-4 sm:gap-5">
-                {metrics.map((m, idx) => (
-                  <AnimatedMetricCard
-                    key={m.label}
-                    value={m.value}
-                    label={m.label}
-                    delayClass={`reveal-delay-${(idx % 4) + 1}`}
-                  />
-                ))}
-              </div>
+            {/* Grid 2x2 de métricas animadas */}
+            <div className="lg:col-span-7 grid grid-cols-2 gap-4 sm:gap-5">
+              {metrics.map((m, idx) => (
+                <AnimatedMetricCard
+                  key={m.label}
+                  value={m.value}
+                  label={m.label}
+                  delayClass={`reveal-delay-${(idx % 4) + 1}`}
+                />
+              ))}
             </div>
           </div>
         </div>
@@ -903,98 +889,95 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
       </section>
 
       {/* =========================================
-          5. (04) PROCESSO & TRANQUILIDADE TOTAL (BLOCO #25174E + ANÉIS ORBITAIS PÁG. 4 + FAIXA MOSAICO)
+          5. (04) PROCESSO & GARANTIAS (VISUAL CLARO, LIMPO E ARQUITETÔNICO)
          ========================================= */}
-      <section className="py-14 sm:py-20 px-2.5 sm:px-4 lg:px-5">
-        <div className="mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-[#25174E] text-white relative overflow-hidden shadow-2xl">
-          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-35" />
-          <BrandOrbitalRings className="pointer-events-none absolute -right-24 -top-24 w-[460px] h-[460px] sm:w-[600px] sm:h-[600px] opacity-85" />
-          <div className="pointer-events-none absolute -top-24 left-1/4 h-80 w-80 rounded-full bg-[#3568FD]/25 blur-3xl" />
+      <section className="py-14 sm:py-20 bg-[#F6F8FC]">
+        <div className="container-shell">
+          <div className="relative rounded-[28px] sm:rounded-[34px] bg-white border border-slate-200/90 shadow-sm px-6 sm:px-10 lg:px-14 py-12 sm:py-16 overflow-hidden">
+            <BrandPattern
+              variant="corner"
+              tone="light"
+              opacity={0.45}
+              className="hidden sm:block absolute top-0 right-0 w-40 h-40 sm:w-52 sm:h-52"
+            />
 
-          <div className="relative z-10 px-5 sm:px-10 lg:px-14 pt-14 sm:pt-20 pb-12 sm:pb-16 space-y-12">
-            {/* Cabeçalho */}
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 reveal-on-scroll">
-              <div className="max-w-2xl space-y-3">
-                <div className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#2CE3FD]">
+            <div className="relative z-10 space-y-10">
+              {/* Cabeçalho */}
+              <div className="max-w-2xl space-y-3.5 reveal-on-scroll">
+                <div className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#3568FD]">
                   <span>(04)</span>
-                  <span className="h-px w-6 bg-[#2CE3FD]/40" />
+                  <span className="h-px w-6 bg-[#3568FD]/40" />
                   <span>Processo & Garantias</span>
                 </div>
-                <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-[-0.03em] leading-[1.08]">
+                <h2 className="text-2xl sm:text-4xl font-black tracking-[-0.03em] text-[#25174E] leading-[1.1] [text-wrap:balance]">
                   Do diagnóstico ao suporte contínuo, sem burocracia.
                 </h2>
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('area-cliente')}
+                    className="rotta-pill border border-slate-200 bg-slate-50 hover:border-[#3568FD] hover:bg-white text-[#25174E] px-5 py-2.5 text-xs sm:text-sm cursor-pointer"
+                  >
+                    <span className="rotta-pill-dot bg-[#3568FD]" />
+                    <span>Conhecer Portal do Cliente</span>
+                    <ArrowUpRight size={15} />
+                  </button>
+                </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onNavigate('area-cliente')}
-                className="rotta-pill border border-white/20 bg-white/10 hover:bg-white/20 text-white px-5 py-3 text-xs sm:text-sm self-start lg:self-auto cursor-pointer"
-              >
-                <span className="rotta-pill-dot bg-[#2CE3FD]" />
-                <span>Conhecer Portal do Cliente</span>
-                <ArrowUpRight size={15} />
-              </button>
-            </div>
-
-            {/* 4 Passos Conectados */}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {[
-                {
-                  step: '01',
-                  icon: MapPin,
-                  title: 'Suporte no Local',
-                  text: 'Atendimento presencial rápido no endereço da sua empresa em Francisco Beltrão e região.',
-                },
-                {
-                  step: '02',
-                  icon: RefreshCw,
-                  title: 'Máquina Reserva (Swap)',
-                  text: 'Se algum equipamento precisar ir para laboratório, substituímos por uma máquina reserva.',
-                },
-                {
-                  step: '03',
-                  icon: Package,
-                  title: 'Suprimentos Inclusos',
-                  text: 'Toners originais, cilindros, peças e manutenção preventiva 100% inclusos no contrato.',
-                },
-                {
-                  step: '04',
-                  icon: CalendarCheck,
-                  title: 'Preventivas & Telemetria',
-                  text: 'Inspeções periódicas e acompanhamento inteligente de contadores e níveis de toner.',
-                },
-              ].map((item, idx) => {
-                const Icon = item.icon
-                return (
-                  <div
-                    key={item.step}
-                    className={`group rounded-3xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] hover:border-[#2CE3FD]/40 p-6 transition-all duration-300 hover:-translate-y-1.5 reveal-on-scroll reveal-delay-${(idx % 4) + 1}`}
-                  >
-                    <div className="flex items-center justify-between mb-5">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#3568FD]/20 text-[#2CE3FD] border border-[#2CE3FD]/20 group-hover:scale-110 transition-transform">
-                        <Icon size={22} />
+              {/* 4 Passos Conectados */}
+              <div className="grid gap-4 sm:gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {[
+                  {
+                    step: '01',
+                    icon: MapPin,
+                    title: 'Suporte no Local',
+                    text: 'Atendimento presencial rápido no endereço da sua empresa em Francisco Beltrão e região.',
+                  },
+                  {
+                    step: '02',
+                    icon: RefreshCw,
+                    title: 'Máquina Reserva (Swap)',
+                    text: 'Se algum equipamento precisar ir para laboratório, substituímos por uma máquina reserva.',
+                  },
+                  {
+                    step: '03',
+                    icon: Package,
+                    title: 'Suprimentos Inclusos',
+                    text: 'Toners originais, cilindros, peças e manutenção preventiva 100% inclusos no contrato.',
+                  },
+                  {
+                    step: '04',
+                    icon: CalendarCheck,
+                    title: 'Preventivas & Telemetria',
+                    text: 'Inspeções periódicas e acompanhamento inteligente de contadores e níveis de toner.',
+                  },
+                ].map((item, idx) => {
+                  const Icon = item.icon
+                  return (
+                    <div
+                      key={item.step}
+                      className={`group relative overflow-hidden rounded-3xl border border-slate-200/80 bg-[#F8FAFE] hover:bg-white hover:border-[#3568FD]/40 hover:shadow-lg p-6 transition-all duration-300 hover:-translate-y-1.5 reveal-on-scroll reveal-delay-${(idx % 4) + 1}`}
+                    >
+                      <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#3568FD] to-[#2CE3FD] opacity-0 group-hover:opacity-100 transition-opacity" />
+                      <div className="flex items-center justify-between mb-5">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF4FF] text-[#3568FD] group-hover:bg-[#25174E] group-hover:text-[#2CE3FD] transition-colors">
+                          <Icon size={22} />
+                        </div>
+                        <span className="font-mono text-xs font-black text-slate-300 group-hover:text-[#3568FD] transition-colors">
+                          /{item.step}
+                        </span>
                       </div>
-                      <span className="font-mono text-xs font-black text-indigo-300/60">
-                        /{item.step}
-                      </span>
+                      <h3 className="text-base font-extrabold text-[#25174E]">{item.title}</h3>
+                      <p className="mt-2 text-xs sm:text-sm leading-relaxed text-slate-600">
+                        {item.text}
+                      </p>
                     </div>
-                    <h3 className="text-base font-extrabold text-white">{item.title}</h3>
-                    <p className="mt-2 text-xs sm:text-sm leading-relaxed text-indigo-100/70">
-                      {item.text}
-                    </p>
-                  </div>
-                )
-              })}
+                  )
+                })}
+              </div>
             </div>
           </div>
-
-          {/* Faixa geométrica oficial na base do bloco (Págs. 18 & 26) */}
-          <BrandPattern
-            variant="strip-horizontal"
-            tone="vivid"
-            opacity={0.92}
-            className="relative z-10 w-full h-5 sm:h-6"
-          />
         </div>
       </section>
 

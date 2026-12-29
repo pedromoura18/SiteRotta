@@ -11,9 +11,9 @@ import {
   Wrench,
 } from 'lucide-react'
 import { useSiteData } from '../context/SiteContext'
-import { BrandCornerBrackets, BrandOrbitalRings, BrandPattern } from './BrandPattern'
+import { BrandPattern } from './BrandPattern'
 import { useScrollReveal } from '../utils/useParallax'
-import { useMouseSpotlight, useStickyCardStack } from '../utils/useMotionEffects'
+import { useStickyCardStack } from '../utils/useMotionEffects'
 
 interface ServicesPageProps {
   onNavigateToProducts: () => void
@@ -23,7 +23,6 @@ export function ServicesPage({ onNavigateToProducts }: ServicesPageProps) {
   const { companyInfo, rentalInclusions, services } = useSiteData()
   useScrollReveal()
   useStickyCardStack('.rotta-service-stack')
-  const heroSpotlight = useMouseSpotlight()
 
   const getServiceIcon = (iconName: string) => {
     switch (iconName) {
@@ -40,64 +39,51 @@ export function ServicesPage({ onNavigateToProducts }: ServicesPageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#EEF2F9] text-slate-900">
-      {/* ─── 1. Hero Editorial Arredondado ─── */}
-      <section className="p-2.5 sm:p-4 lg:p-5">
-        <div
-          {...heroSpotlight.handlers}
-          className="relative mx-auto max-w-[1520px] rounded-[24px] sm:rounded-[32px] overflow-hidden bg-[#25174E] text-white px-6 sm:px-10 lg:px-14 py-14 sm:py-20 shadow-2xl"
-        >
-          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-40" />
-          <BrandPattern
-            variant="corner"
-            tone="subtle"
-            opacity={0.95}
-            className="absolute top-0 right-0 w-44 h-44 sm:w-64 sm:h-64"
-          />
-          <div
-            className="pointer-events-none absolute inset-0 transition-opacity duration-500 hidden lg:block"
-            style={{
-              opacity: heroSpotlight.pos.active ? 1 : 0,
-              background: `radial-gradient(520px circle at ${heroSpotlight.pos.x}% ${heroSpotlight.pos.y}%, rgba(34, 236, 255, 0.16), transparent 70%)`,
-            }}
-          />
+    <div className="min-h-screen bg-[#F5F7FB] text-slate-900">
+      {/* ─── 1. Cabeçalho Editorial Limpo e Proporcional ─── */}
+      <section className="relative overflow-hidden bg-white border-b border-slate-200/80 py-10 sm:py-12">
+        <BrandPattern
+          variant="corner"
+          tone="light"
+          opacity={0.32}
+          className="hidden sm:block absolute top-0 right-0 w-36 h-36 lg:w-44 lg:h-44"
+        />
 
-          <div className="relative z-10 max-w-3xl space-y-5">
-            <div className="hero-text-animate inline-flex items-center gap-2 rounded-full border border-[#22ECFF]/35 bg-[#22ECFF]/10 px-4 py-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#22ECFF]">
+        <div className="container-shell relative z-10">
+          <div className="max-w-2xl space-y-4">
+            <div className="hero-text-animate inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#3568FD]">
               <Wrench size={13} />
               <span>Nossos Serviços Oficiais</span>
             </div>
 
-            <h1 className="hero-text-animate-2 text-3xl sm:text-5xl lg:text-[56px] font-black tracking-[-0.03em] leading-[1.06] [text-wrap:balance]">
+            <h1 className="hero-text-animate-2 text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-[-0.025em] leading-[1.12] text-[#25174E] [text-wrap:balance]">
               Soluções Completas de{' '}
-              <span className="bg-gradient-to-r from-[#2CE3FD] via-[#7CC4FF] to-white bg-clip-text text-transparent">
-                Tecnologia & Gestão
-              </span>
+              <span className="text-[#3568FD]">Tecnologia & Gestão</span>
             </h1>
 
-            <p className="hero-text-animate-3 text-sm sm:text-base lg:text-lg leading-relaxed text-indigo-100/80 max-w-2xl">
+            <p className="hero-text-animate-3 text-sm sm:text-base leading-relaxed text-slate-600">
               Suporte técnico contínuo, automação de frente de caixa, outsourcing de impressão com telemetria e assistência técnica especializada em laboratório próprio.
             </p>
 
-            <div className="hero-text-animate-3 flex flex-wrap items-center gap-3 pt-2">
+            <div className="hero-text-animate-3 flex flex-wrap items-center gap-3 pt-1">
               <a
                 href={companyInfo.whatsappUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="rotta-pill bg-white text-[#120B2B] hover:bg-[#22ECFF] px-6 py-3.5 text-sm shadow-xl"
+                className="rotta-pill bg-[#25174E] text-white hover:bg-[#3568FD] px-5 py-2.5 text-xs sm:text-sm shadow-sm"
               >
-                <span className="rotta-pill-dot bg-[#3568FD]" />
+                <span className="rotta-pill-dot bg-[#2CE3FD]" />
                 <span>Solicitar Consultoria</span>
-                <ArrowUpRight size={16} />
+                <ArrowUpRight size={15} />
               </a>
 
               <button
                 type="button"
                 onClick={onNavigateToProducts}
-                className="rotta-pill border border-white/25 bg-white/10 hover:bg-white/20 text-white px-6 py-3.5 text-sm cursor-pointer"
+                className="rotta-pill border border-slate-200 bg-white hover:border-[#3568FD] hover:text-[#3568FD] text-[#25174E] px-5 py-2.5 text-xs sm:text-sm cursor-pointer"
               >
-                <Layers size={16} className="text-[#22ECFF]" />
-                <span>Ver Catálogo de Equipamentos</span>
+                <Layers size={15} />
+                <span>Ver Catálogo</span>
               </button>
             </div>
           </div>
@@ -260,21 +246,18 @@ export function ServicesPage({ onNavigateToProducts }: ServicesPageProps) {
         </div>
       </section>
 
-      {/* ─── 3. (02) O Que Está Incluso na Locação (Bloco Oficial #25174E + Anéis Orbitais) ─── */}
-      <section className="px-2.5 sm:px-4 lg:px-5 py-6">
-        <div className="mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[36px] bg-[#25174E] text-white relative overflow-hidden shadow-2xl">
-          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-35" />
-          <BrandOrbitalRings className="pointer-events-none absolute -right-28 -top-28 w-[520px] h-[520px] opacity-75" />
-          <BrandCornerBrackets color="#2CE3FD" className="opacity-25" />
-          <div className="relative z-10 px-6 sm:px-10 lg:px-14 pt-14 sm:pt-20 pb-12 sm:pb-16">
+      {/* ─── 3. (02) O Que Está Incluso na Locação (Limpo e Elegante) ─── */}
+      <section className="py-6">
+        <div className="container-shell">
+          <div className="rounded-[28px] border border-slate-200/90 bg-white px-6 sm:px-10 lg:px-12 py-12 sm:py-16 shadow-sm">
             <div className="max-w-2xl mx-auto text-center mb-12 space-y-2.5 reveal-on-scroll">
-              <span className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#22ECFF]">
+              <span className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#3568FD]">
                 (02) Benefícios do Outsourcing
               </span>
-              <h2 className="text-3xl sm:text-4xl font-black tracking-[-0.03em]">
+              <h2 className="text-3xl sm:text-4xl font-black tracking-[-0.03em] text-[#25174E]">
                 O que está incluso na Locação?
               </h2>
-              <p className="text-sm sm:text-base text-indigo-100/75">
+              <p className="text-sm sm:text-base text-slate-600">
                 Equipamentos modernos e suporte contínuo sem imobilizar capital da sua empresa.
               </p>
             </div>
@@ -283,20 +266,19 @@ export function ServicesPage({ onNavigateToProducts }: ServicesPageProps) {
               {rentalInclusions.map((inc, idx) => (
                 <div
                   key={inc.title}
-                  className={`rounded-3xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] hover:border-[#22ECFF]/40 p-6 space-y-3 transition-all duration-300 hover:-translate-y-1 reveal-on-scroll reveal-delay-${(idx % 4) + 1}`}
+                  className={`rounded-3xl border border-slate-200/80 bg-[#F8FAFE] hover:bg-white hover:border-[#3568FD]/35 hover:shadow-md p-6 space-y-3 transition-all duration-300 hover:-translate-y-1 reveal-on-scroll reveal-delay-${(idx % 4) + 1}`}
                 >
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#3568FD]/25 text-[#22ECFF] border border-[#22ECFF]/20">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EEF4FF] text-[#3568FD]">
                     <CheckCircle2 size={20} />
                   </div>
-                  <h3 className="text-base font-extrabold text-white">{inc.title}</h3>
-                  <p className="text-xs sm:text-sm leading-relaxed text-indigo-100/70">
+                  <h3 className="text-base font-extrabold text-[#25174E]">{inc.title}</h3>
+                  <p className="text-xs sm:text-sm leading-relaxed text-slate-600">
                     {inc.description}
                   </p>
                 </div>
               ))}
             </div>
           </div>
-          <BrandPattern variant="strip-horizontal" tone="vivid" opacity={0.9} className="w-full h-5" />
         </div>
       </section>
 

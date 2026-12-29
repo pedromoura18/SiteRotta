@@ -14,7 +14,6 @@ import { FacebookIcon, InstagramIcon, LinkedinIcon } from './SocialIcons'
 import { BrandPattern } from './BrandPattern'
 import { useSiteData } from '../context/SiteContext'
 import { useScrollReveal } from '../utils/useParallax'
-import { useMouseSpotlight } from '../utils/useMotionEffects'
 import type { NavPage } from './Header'
 
 interface ContactPageProps {
@@ -24,7 +23,6 @@ interface ContactPageProps {
 export function ContactPage({ onNavigate }: ContactPageProps) {
   const { companyInfo } = useSiteData()
   useScrollReveal()
-  const heroSpotlight = useMouseSpotlight()
 
   const [formData, setFormData] = useState({
     name: '',
@@ -52,42 +50,29 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#EEF2F9] text-slate-900 pb-16">
-      {/* ─── 1. Hero Editorial Arredondado ─── */}
-      <section className="p-2.5 sm:p-4 lg:p-5">
-        <div
-          {...heroSpotlight.handlers}
-          className="relative mx-auto max-w-[1520px] rounded-[24px] sm:rounded-[32px] overflow-hidden bg-[#25174E] text-white px-6 sm:px-10 lg:px-14 py-14 sm:py-18 shadow-2xl"
-        >
-          <div className="pointer-events-none absolute inset-0 bg-rotta-grid opacity-40" />
-          <BrandPattern
-            variant="corner"
-            tone="subtle"
-            opacity={0.95}
-            className="absolute top-0 right-0 w-44 h-44 sm:w-64 sm:h-64"
-          />
-          <div
-            className="pointer-events-none absolute inset-0 transition-opacity duration-500 hidden lg:block"
-            style={{
-              opacity: heroSpotlight.pos.active ? 1 : 0,
-              background: `radial-gradient(500px circle at ${heroSpotlight.pos.x}% ${heroSpotlight.pos.y}%, rgba(34, 236, 255, 0.16), transparent 70%)`,
-            }}
-          />
+    <div className="min-h-screen bg-[#F5F7FB] text-slate-900 pb-16">
+      {/* ─── 1. Cabeçalho Editorial Limpo e Proporcional de Contato ─── */}
+      <section className="relative overflow-hidden bg-white border-b border-slate-200/80 py-10 sm:py-12">
+        <BrandPattern
+          variant="corner"
+          tone="light"
+          opacity={0.32}
+          className="hidden sm:block absolute top-0 right-0 w-36 h-36 lg:w-44 lg:h-44"
+        />
 
-          <div className="relative z-10 max-w-3xl space-y-5">
-            <div className="hero-text-animate inline-flex items-center gap-2 rounded-full border border-[#22ECFF]/35 bg-[#22ECFF]/10 px-4 py-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#22ECFF]">
+        <div className="container-shell relative z-10">
+          <div className="max-w-2xl space-y-4">
+            <div className="hero-text-animate inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#3568FD]">
               <PhoneCall size={13} />
               <span>Canais de Atendimento</span>
             </div>
 
-            <h1 className="hero-text-animate-2 text-3xl sm:text-5xl font-black tracking-[-0.03em] leading-[1.06] [text-wrap:balance]">
+            <h1 className="hero-text-animate-2 text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-[-0.025em] leading-[1.12] text-[#25174E] [text-wrap:balance]">
               Fale com a{' '}
-              <span className="bg-gradient-to-r from-[#2CE3FD] via-[#7CC4FF] to-white bg-clip-text text-transparent">
-                Rotta Tecnologia
-              </span>
+              <span className="text-[#3568FD]">Rotta Tecnologia</span>
             </h1>
 
-            <p className="hero-text-animate-3 text-sm sm:text-base lg:text-lg leading-relaxed text-indigo-100/80 max-w-2xl">
+            <p className="hero-text-animate-3 text-sm sm:text-base leading-relaxed text-slate-600">
               Estamos prontos para atender sua empresa com rapidez e eficiência. Chame pelo WhatsApp, envie sua mensagem ou visite nossa sede em Francisco Beltrão - PR.
             </p>
           </div>
