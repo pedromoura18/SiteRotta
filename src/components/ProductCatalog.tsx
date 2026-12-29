@@ -58,10 +58,14 @@ const CATEGORY_LABELS: Record<ProductCategory, string> = {
   automacao: 'Automação Comercial',
 }
 
-const PRIORITY_BRANDS = ['Brother', 'Konica Minolta', 'Epson', 'Zebra']
+const PRIORITY_BRANDS = ['brother', 'konica minolta', 'epson', 'zebra']
+
+function normBrand(raw?: string): string {
+  return String(raw || 'Outros').trim().toLowerCase()
+}
 
 function matchesApplication(p: ProductItem, app: ApplicationFilter): boolean {
-  const hay = `${p.name} ${p.description} ${p.categoryLabel} ${p.features.join(' ')}`.toLowerCase()
+  const hay = `${p.name} ${p.description} ${p.categoryLabel} ${(p.features || []).join(' ')}`.toLowerCase()
   if (app === 'escritorio') {
     return p.category === 'impressoras' || p.category === 'perifericos' || p.category === 'scanners'
   }
@@ -91,20 +95,24 @@ function matchesApplication(p: ProductItem, app: ApplicationFilter): boolean {
 }
 
 function matchesNeed(p: ProductItem, need: NeedFilter): boolean {
-  const hay = `${p.name} ${p.description} ${p.modelType} ${p.badge || ''} ${p.features.join(' ')}`.toLowerCase()
+  const hay = `${p.name} ${p.description} ${p.modelType} ${p.badge || ''} ${(p.features || []).join(' ')}`.toLowerCase()
+  const isMono = hay.includes('monocrom') || hay.includes('mono ') || hay.includes('p&b')
+  const isColor =
+    !isMono &&
+    (hay.includes('colorid') ||
+      hay.includes('cmyk') ||
+      hay.includes('bizhub c') ||
+      hay.includes('l3250') ||
+      hay.includes('l1300') ||
+      hay.includes('l8900'))
+
   switch (need) {
     case 'locacao':
-      return hay.includes('locação') || hay.includes('outsourcing') || p.category === 'impressoras'
+      return hay.includes('locação') || hay.includes('outsourcing')
     case 'colorida':
-      return (
-        p.category === 'impressoras' &&
-        (hay.includes('colorid') || hay.includes('ecotank') || hay.includes('tanque') || hay.includes('cmyk') || hay.includes('bizhub c'))
-      )
+      return p.category === 'impressoras' && isColor
     case 'mono':
-      return (
-        p.category === 'impressoras' &&
-        (hay.includes('mono') || hay.includes('monocrom') || (!hay.includes('colorid') && !hay.includes('ecotank')))
-      )
+      return p.category === 'impressoras' && !isColor
     case 'etiquetagem':
       return p.category === 'etiquetas'
     case 'rotuladores':
@@ -148,35 +156,91 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
     return () => window.removeEventListener('setProductCategory', handler)
   }, [])
 
-  // Lista de fabricantes dinâmica com contagem real (priorizando as 4 marcas principais)
-  const brandCounts = useMemo(() => {
-    const map = new Map<string, number>()
+  // Filtro base de busca textual
+  const matchesSearch = (item: ProductItem) => {
+    if (!searchQuery.trim()) return true
+    const q = searchQuery.toLowerCase().trim()
+    const hay = `${item.name} ${item.brand} ${item.description} ${item.categoryLabel} ${item.modelType}`.toLowerCase()
+    return hay.includes(q)
+  }
+
+  // Contagens contextuais de FABRICANTE (sempre refletem os demais filtros ativos — nunca promete 2 e mostra 0!)
+  const brandFacets = useMemo(() => {
+    const labelByKey = new Map<string, string>()
+    const countByKey = new Map<string, number>()
+
     for (const p of productsData) {
-      const b = (p.brand || 'Outros').trim()
-      map.set(b, (map.get(b) || 0) + 1)
+      const key = normBrand(p.brand)
+      if (!labelByKey.has(key)) labelByKey.set(key, (p.brand || 'Outros').trim())
     }
-    return Array.from(map.entries()).sort((a, b) => {
-      const ia = PRIORITY_BRANDS.indexOf(a[0])
-      const ib = PRIORITY_BRANDS.indexOf(b[0])
-      if (ia !== -1 && ib !== -1) return ia - ib
-      if (ia !== -1) return -1
-      if (ib !== -1) return 1
-      return b[1] - a[1] || a[0].localeCompare(b[0])
-    })
-  }, [productsData])
+
+    for (const p of productsData) {
+      if (selectedCategory !== 'all' && p.category !== selectedCategory) continue
+      if (selectedApplication && !matchesApplication(p, selectedApplication)) continue
+      if (selectedNeed && !matchesNeed(p, selectedNeed)) continue
+      if (!matchesSearch(p)) continue
+      const key = normBrand(p.brand)
+      countByKey.set(key, (countByKey.get(key) || 0) + 1)
+    }
+
+    // Inclui marcas com contagem > 0 ou já marcadas pelo usuário
+    const keys = new Set<string>([...countByKey.keys(), ...selectedBrands])
+    return Array.from(keys)
+      .map((key) => ({
+        key,
+        label: labelByKey.get(key) || key,
+        count: countByKey.get(key) || 0,
+      }))
+      .sort((a, b) => {
+        const ia = PRIORITY_BRANDS.indexOf(a.key)
+        const ib = PRIORITY_BRANDS.indexOf(b.key)
+        if (ia !== -1 && ib !== -1) return ia - ib
+        if (ia !== -1) return -1
+        if (ib !== -1) return 1
+        return b.count - a.count || a.label.localeCompare(b.label, 'pt-BR')
+      })
+  }, [productsData, selectedCategory, selectedApplication, selectedNeed, searchQuery, selectedBrands])
+
+  // Contagens contextuais de APLICAÇÃO
+  const applicationCounts = useMemo(() => {
+    const map = new Map<ApplicationFilter, number>()
+    for (const app of APPLICATIONS) {
+      let c = 0
+      for (const p of productsData) {
+        if (selectedCategory !== 'all' && p.category !== selectedCategory) continue
+        if (selectedBrands.length > 0 && !selectedBrands.includes(normBrand(p.brand))) continue
+        if (selectedNeed && !matchesNeed(p, selectedNeed)) continue
+        if (!matchesSearch(p)) continue
+        if (matchesApplication(p, app.id)) c++
+      }
+      map.set(app.id, c)
+    }
+    return map
+  }, [productsData, selectedCategory, selectedBrands, selectedNeed, searchQuery])
+
+  // Contagens contextuais de POR NECESSIDADE
+  const needCounts = useMemo(() => {
+    const map = new Map<NeedFilter, number>()
+    for (const need of NEEDS) {
+      let c = 0
+      for (const p of productsData) {
+        if (selectedBrands.length > 0 && !selectedBrands.includes(normBrand(p.brand))) continue
+        if (selectedApplication && !matchesApplication(p, selectedApplication)) continue
+        if (!matchesSearch(p)) continue
+        if (matchesNeed(p, need.id)) c++
+      }
+      map.set(need.id, c)
+    }
+    return map
+  }, [productsData, selectedBrands, selectedApplication, searchQuery])
 
   const filteredProducts = useMemo(() => {
     const list = productsData.filter((item) => {
       if (selectedCategory !== 'all' && item.category !== selectedCategory) return false
-      if (selectedBrands.length > 0 && !selectedBrands.includes(item.brand)) return false
+      if (selectedBrands.length > 0 && !selectedBrands.includes(normBrand(item.brand))) return false
       if (selectedApplication && !matchesApplication(item, selectedApplication)) return false
       if (selectedNeed && !matchesNeed(item, selectedNeed)) return false
-
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim()
-        const hay = `${item.name} ${item.brand} ${item.description} ${item.categoryLabel}`.toLowerCase()
-        if (!hay.includes(q)) return false
-      }
+      if (!matchesSearch(item)) return false
       return true
     })
 
@@ -189,9 +253,9 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
     return list
   }, [productsData, selectedCategory, selectedBrands, selectedApplication, selectedNeed, searchQuery, sortBy])
 
-  const toggleBrand = (brand: string) => {
+  const toggleBrand = (brandKey: string) => {
     setSelectedBrands((prev) =>
-      prev.includes(brand) ? prev.filter((b) => b !== brand) : [...prev, brand]
+      prev.includes(brandKey) ? prev.filter((b) => b !== brandKey) : [...prev, brandKey]
     )
   }
 
@@ -246,18 +310,18 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
           Fabricante
         </h3>
         <div className="space-y-2.5">
-          {brandCounts.map(([brand, count]) => {
-            const checked = selectedBrands.includes(brand)
+          {brandFacets.map((brand) => {
+            const checked = selectedBrands.includes(brand.key)
             return (
               <label
-                key={brand}
+                key={brand.key}
                 className="flex items-center justify-between gap-2 cursor-pointer group select-none"
               >
                 <span className="flex items-center gap-2.5">
                   <input
                     type="checkbox"
                     checked={checked}
-                    onChange={() => toggleBrand(brand)}
+                    onChange={() => toggleBrand(brand.key)}
                     className="sr-only"
                   />
                   <span
@@ -274,10 +338,12 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
                       checked ? 'font-bold text-[#160D33]' : 'font-medium text-slate-600 group-hover:text-[#160D33]'
                     }`}
                   >
-                    {brand}
+                    {brand.label}
                   </span>
                 </span>
-                <span className="text-[11px] font-semibold text-slate-400 tabular-nums">{count}</span>
+                <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
+                  {brand.count}
+                </span>
               </label>
             )
           })}
@@ -292,6 +358,8 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
         <div className="flex flex-wrap gap-2">
           {APPLICATIONS.map((app) => {
             const active = selectedApplication === app.id
+            const count = applicationCounts.get(app.id) || 0
+            if (!active && count === 0) return null
             return (
               <button
                 key={app.id}
@@ -318,8 +386,10 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
         <ul className="space-y-2">
           {NEEDS.map((need) => {
             const active = selectedNeed === need.id
+            const count = needCounts.get(need.id) || 0
+            if (!active && count === 0) return null
             return (
-              <li key={need.id}>
+              <li key={need.id} className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -334,6 +404,7 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
                 >
                   {need.label}
                 </button>
+                <span className="text-[11px] font-semibold text-slate-400 tabular-nums">{count}</span>
               </li>
             )
           })}
@@ -454,17 +525,20 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
                   </button>
                 )}
 
-                {selectedBrands.map((brand) => (
-                  <button
-                    key={brand}
-                    type="button"
-                    onClick={() => toggleBrand(brand)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-[#160D33] hover:border-slate-400 cursor-pointer"
-                  >
-                    <span>{brand}</span>
-                    <X size={12} className="text-slate-400" />
-                  </button>
-                ))}
+                {selectedBrands.map((brandKey) => {
+                  const label = brandFacets.find((b) => b.key === brandKey)?.label || brandKey
+                  return (
+                    <button
+                      key={brandKey}
+                      type="button"
+                      onClick={() => toggleBrand(brandKey)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-[#160D33] hover:border-slate-400 cursor-pointer"
+                    >
+                      <span>{label}</span>
+                      <X size={12} className="text-slate-400" />
+                    </button>
+                  )
+                })}
 
                 {selectedApplication && (
                   <button
