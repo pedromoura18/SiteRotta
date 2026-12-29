@@ -1074,7 +1074,7 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
                                   target.src = '/placeholder.svg'
                                 }
                               }}
-                              className="max-h-full max-w-full h-auto w-auto object-contain transition-transform duration-500 group-hover:scale-105 select-none"
+                              className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-105 select-none"
                             />
                           ) : (
                             <div className="flex flex-col items-center justify-center text-center text-slate-400 px-3">

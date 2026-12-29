@@ -8,7 +8,7 @@ export const PRODUCTS_QUERY = `*[_type == "product"] | order(order asc, _created
   brand,
   modelType,
   "images": select(
-    defined(images[0].asset) => images[].asset->url,
+    defined(images[0].asset) => images[defined(asset)].asset->url,
     defined(images) => images,
     []
   ),

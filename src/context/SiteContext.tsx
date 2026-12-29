@@ -121,10 +121,17 @@ export const SiteProvider: React.FC<{ children: React.ReactNode }> = ({ children
               sp.images.length > 0 &&
               sp.images.some((img) => typeof img === 'string' && img.trim().length > 0)
 
+            const hasRicherSanitySpecs =
+              Array.isArray(sp.specs) && sp.specs.length > (dp.specs?.length || 0)
+            const hasRicherSanityFeatures =
+              Array.isArray(sp.features) && sp.features.length > (dp.features?.length || 0)
+
             return {
               ...dp,
               ...sp,
               images: hasValidSanityImages ? sp.images : dp.images,
+              specs: hasRicherSanitySpecs ? sp.specs : dp.specs,
+              features: hasRicherSanityFeatures ? sp.features : dp.features,
             }
           })
 
