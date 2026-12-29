@@ -149,7 +149,6 @@ export type ProductCategory =
   | 'scanners'
   | 'etiquetas'
   | 'rotuladores'
-  | 'scanncut'
   | 'perifericos'
   | 'automacao'
 
@@ -1243,41 +1242,6 @@ export const productsData: ProductItem[] = [
       { label: 'Disponibilidade', value: 'Venda' },
     ],
     badge: 'Mesa & Arquivo',
-  },
-
-  // ==========================================
-  // SCANNCUT (Máquinas de Corte Brother)
-  // ==========================================
-  {
-    id: 'brother-scanncut-sdx125',
-    name: 'Máquina de Corte Brother ScanNCut SDX125',
-    category: 'scanncut',
-    categoryLabel: 'ScanNCut (Máquinas de Corte)',
-    brand: 'Brother',
-    modelType: 'Venda',
-    images: ['/products/brother-scanncut.jpg'],
-    description:
-      'Máquina de corte e scanner embutido de 600 DPI com tecnologia de lâmina totalmente automática que corta materiais de até 3 mm de espessura.',
-    longDescription:
-      'A Brother ScanNCut SDX125 revolucionou o mercado de papelaria personalizada, brindes, sinalização e artesanato. É a única do mercado com scanner embutido de 600 DPI: desenhe à mão ou imprima uma arte, escaneie e a máquina corta exatamente nos contornos. Sua lâmina automática ajusta a pressão e a profundidade sozinha, sem necessidade de testes complicados.',
-    features: [
-      'Scanner colorido integrado de alta resolução (600 DPI)',
-      'Tecnologia de lâmina totalmente automática (Auto Blade)',
-      'Corta materiais com espessura de até 3 mm (EVA, feltro, vinil, papel)',
-      'Mais de 680 desenhos embutidos na memória interna',
-      'Tela touchscreen LCD colorida de 5 polegadas',
-      'Conexão sem fio Wi-Fi com software CanvasWorkspace',
-      'Operação silenciosa e extremamente precisa',
-    ],
-    specs: [
-      { label: 'Espessura de Corte', value: 'Até 3 mm' },
-      { label: 'Scanner Integrado', value: '600 DPI óptico' },
-      { label: 'Área de Trabalho', value: '30,5 x 30,5 cm (expansível a 30,5 x 61 cm)' },
-      { label: 'Desenhos Embutidos', value: '682 desenhos + 7 fontes' },
-      { label: 'Conexão', value: 'Wi-Fi, USB' },
-      { label: 'Disponibilidade', value: 'Venda com Garantia Oficial' },
-    ],
-    badge: 'Scanner 600 DPI',
   },
 
   // ==========================================

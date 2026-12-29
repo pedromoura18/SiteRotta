@@ -103,8 +103,17 @@ export const SiteProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!isMounted) return
 
         if (Array.isArray(sanityProducts) && sanityProducts.length > 0) {
+          const isExcludedProduct = (p: ProductItem) => {
+            const cat = String(p.category || '').toLowerCase()
+            const id = String(p.id || '').toLowerCase()
+            const name = String(p.name || '').toLowerCase()
+            return cat === 'scanncut' || id.includes('scanncut') || name.includes('scanncut')
+          }
+
+          const allowedSanity = sanityProducts.filter((p) => !isExcludedProduct(p))
+
           const mergedProducts = defaultProductsData.map((dp) => {
-            const sp = sanityProducts.find((p) => p.id === dp.id)
+            const sp = allowedSanity.find((p) => p.id === dp.id)
             if (!sp) return dp
 
             const hasValidSanityImages =
@@ -120,7 +129,7 @@ export const SiteProvider: React.FC<{ children: React.ReactNode }> = ({ children
           })
 
           const defaultIds = new Set(defaultProductsData.map((p) => p.id))
-          const additionalSanity = sanityProducts.filter((p) => !defaultIds.has(p.id))
+          const additionalSanity = allowedSanity.filter((p) => !defaultIds.has(p.id))
 
           setProductsData([...mergedProducts, ...additionalSanity])
         }

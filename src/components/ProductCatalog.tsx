@@ -1,22 +1,16 @@
 import { useState, useMemo, useEffect } from 'react'
 import {
-  ArrowUpRight,
   Check,
-  Cpu,
-  Eye,
-  Layers,
-  MessageSquare,
+  Columns3,
+  MessageCircle,
   Package,
+  Plus,
   Printer,
-  Scissors,
   Search,
   SlidersHorizontal,
-  Store,
-  Tag,
   X,
 } from 'lucide-react'
 import { useSiteData } from '../context/SiteContext'
-import { useScrollReveal } from '../utils/useParallax'
 import type { ProductCategory, ProductItem } from '../data/site'
 
 interface ProductCatalogProps {
@@ -24,28 +18,129 @@ interface ProductCatalogProps {
   initialCategory?: ProductCategory
 }
 
-const categoriesList: { id: ProductCategory; label: string; icon: React.ElementType }[] = [
-  { id: 'all', label: 'Todos os Equipamentos', icon: Layers },
-  { id: 'impressoras', label: 'Impressoras & Multifuncionais', icon: Printer },
-  { id: 'scanners', label: 'Scanners Corporativos', icon: Package },
-  { id: 'etiquetas', label: 'Impressoras de Etiquetas', icon: Tag },
-  { id: 'rotuladores', label: 'Rotuladores Eletrônicos', icon: SlidersHorizontal },
-  { id: 'scanncut', label: 'ScanNCut (Corte)', icon: Scissors },
-  { id: 'perifericos', label: 'Periféricos & Acessórios', icon: Cpu },
-  { id: 'automacao', label: 'Automação Comercial', icon: Store },
+type ApplicationFilter = 'escritorio' | 'varejo' | 'logistica' | 'digitalizacao'
+type NeedFilter =
+  | 'locacao'
+  | 'colorida'
+  | 'mono'
+  | 'etiquetagem'
+  | 'rotuladores'
+  | 'scanners'
+  | 'pdv'
+  | 'perifericos'
+type SortOption = 'relevancia' | 'nome' | 'fabricante'
+
+const APPLICATIONS: { id: ApplicationFilter; label: string }[] = [
+  { id: 'escritorio', label: 'Escritório' },
+  { id: 'varejo', label: 'Varejo e PDV' },
+  { id: 'logistica', label: 'Logística e Indústria' },
+  { id: 'digitalizacao', label: 'Digitalização' },
 ]
+
+const NEEDS: { id: NeedFilter; label: string }[] = [
+  { id: 'locacao', label: 'Locação (Outsourcing)' },
+  { id: 'mono', label: 'Impressão Monocromática' },
+  { id: 'colorida', label: 'Impressão Colorida' },
+  { id: 'etiquetagem', label: 'Etiquetagem' },
+  { id: 'rotuladores', label: 'Rotuladores' },
+  { id: 'scanners', label: 'Digitalização & Scanners' },
+  { id: 'pdv', label: 'Automação PDV' },
+  { id: 'perifericos', label: 'Periféricos Corporativos' },
+]
+
+const CATEGORY_LABELS: Record<ProductCategory, string> = {
+  all: 'Todos',
+  impressoras: 'Impressoras & Multifuncionais',
+  scanners: 'Scanners Corporativos',
+  etiquetas: 'Impressoras de Etiquetas',
+  rotuladores: 'Rotuladores Eletrônicos',
+  perifericos: 'Periféricos & Acessórios',
+  automacao: 'Automação Comercial',
+}
+
+const PRIORITY_BRANDS = ['Brother', 'Konica Minolta', 'Epson', 'Zebra']
+
+function matchesApplication(p: ProductItem, app: ApplicationFilter): boolean {
+  const hay = `${p.name} ${p.description} ${p.categoryLabel} ${p.features.join(' ')}`.toLowerCase()
+  if (app === 'escritorio') {
+    return p.category === 'impressoras' || p.category === 'perifericos' || p.category === 'scanners'
+  }
+  if (app === 'varejo') {
+    return (
+      p.category === 'automacao' ||
+      p.category === 'etiquetas' ||
+      hay.includes('pdv') ||
+      hay.includes('cupom') ||
+      hay.includes('varejo')
+    )
+  }
+  if (app === 'logistica') {
+    return (
+      p.category === 'etiquetas' ||
+      p.category === 'rotuladores' ||
+      hay.includes('etiqueta') ||
+      hay.includes('zebra') ||
+      hay.includes('código de barras') ||
+      hay.includes('industrial')
+    )
+  }
+  if (app === 'digitalizacao') {
+    return p.category === 'scanners' || hay.includes('scanner') || hay.includes('multifuncional')
+  }
+  return true
+}
+
+function matchesNeed(p: ProductItem, need: NeedFilter): boolean {
+  const hay = `${p.name} ${p.description} ${p.modelType} ${p.badge || ''} ${p.features.join(' ')}`.toLowerCase()
+  switch (need) {
+    case 'locacao':
+      return hay.includes('locação') || hay.includes('outsourcing') || p.category === 'impressoras'
+    case 'colorida':
+      return (
+        p.category === 'impressoras' &&
+        (hay.includes('colorid') || hay.includes('ecotank') || hay.includes('tanque') || hay.includes('cmyk') || hay.includes('bizhub c'))
+      )
+    case 'mono':
+      return (
+        p.category === 'impressoras' &&
+        (hay.includes('mono') || hay.includes('monocrom') || (!hay.includes('colorid') && !hay.includes('ecotank')))
+      )
+    case 'etiquetagem':
+      return p.category === 'etiquetas'
+    case 'rotuladores':
+      return p.category === 'rotuladores'
+    case 'scanners':
+      return p.category === 'scanners'
+    case 'pdv':
+      return p.category === 'automacao'
+    case 'perifericos':
+      return p.category === 'perifericos'
+  }
+}
 
 export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: ProductCatalogProps) {
   const { companyInfo, productsData } = useSiteData()
-  useScrollReveal()
-  const [selectedCategory, setSelectedCategory] = useState<ProductCategory>(initialCategory)
-  const [searchQuery, setSearchQuery] = useState('')
 
+  const [selectedCategory, setSelectedCategory] = useState<ProductCategory>(initialCategory)
+  const [selectedBrands, setSelectedBrands] = useState<string[]>([])
+  const [selectedApplication, setSelectedApplication] = useState<ApplicationFilter | null>(null)
+  const [selectedNeed, setSelectedNeed] = useState<NeedFilter | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [sortBy, setSortBy] = useState<SortOption>('relevancia')
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+
+  // Comparador real (até 3 equipamentos)
+  const [compareIds, setCompareIds] = useState<string[]>([])
+  const [isCompareModalOpen, setIsCompareModalOpen] = useState(false)
+
+  // Escuta clique vindo do Mega-Menu do Header
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<{ category: ProductCategory }>).detail
       if (detail?.category) {
         setSelectedCategory(detail.category)
+        setSelectedNeed(null)
+        setSelectedApplication(null)
         setSearchQuery('')
       }
     }
@@ -53,271 +148,683 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
     return () => window.removeEventListener('setProductCategory', handler)
   }, [])
 
-  const filteredProducts = useMemo(() => {
-    return productsData.filter((item) => {
-      const matchesCategory =
-        selectedCategory === 'all' || item.category === selectedCategory
-
-      const matchesSearch =
-        searchQuery.trim() === '' ||
-        item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.brand.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.description.toLowerCase().includes(searchQuery.toLowerCase())
-
-      return matchesCategory && matchesSearch
+  // Lista de fabricantes dinâmica com contagem real (priorizando as 4 marcas principais)
+  const brandCounts = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const p of productsData) {
+      const b = (p.brand || 'Outros').trim()
+      map.set(b, (map.get(b) || 0) + 1)
+    }
+    return Array.from(map.entries()).sort((a, b) => {
+      const ia = PRIORITY_BRANDS.indexOf(a[0])
+      const ib = PRIORITY_BRANDS.indexOf(b[0])
+      if (ia !== -1 && ib !== -1) return ia - ib
+      if (ia !== -1) return -1
+      if (ib !== -1) return 1
+      return b[1] - a[1] || a[0].localeCompare(b[0])
     })
-  }, [productsData, selectedCategory, searchQuery])
+  }, [productsData])
+
+  const filteredProducts = useMemo(() => {
+    const list = productsData.filter((item) => {
+      if (selectedCategory !== 'all' && item.category !== selectedCategory) return false
+      if (selectedBrands.length > 0 && !selectedBrands.includes(item.brand)) return false
+      if (selectedApplication && !matchesApplication(item, selectedApplication)) return false
+      if (selectedNeed && !matchesNeed(item, selectedNeed)) return false
+
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim()
+        const hay = `${item.name} ${item.brand} ${item.description} ${item.categoryLabel}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+
+    if (sortBy === 'nome') {
+      return [...list].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+    }
+    if (sortBy === 'fabricante') {
+      return [...list].sort((a, b) => a.brand.localeCompare(b.brand, 'pt-BR') || a.name.localeCompare(b.name, 'pt-BR'))
+    }
+    return list
+  }, [productsData, selectedCategory, selectedBrands, selectedApplication, selectedNeed, searchQuery, sortBy])
+
+  const toggleBrand = (brand: string) => {
+    setSelectedBrands((prev) =>
+      prev.includes(brand) ? prev.filter((b) => b !== brand) : [...prev, brand]
+    )
+  }
+
+  const clearAllFilters = () => {
+    setSelectedCategory('all')
+    setSelectedBrands([])
+    setSelectedApplication(null)
+    setSelectedNeed(null)
+    setSearchQuery('')
+  }
+
+  const hasActiveFilters =
+    selectedCategory !== 'all' ||
+    selectedBrands.length > 0 ||
+    selectedApplication !== null ||
+    selectedNeed !== null ||
+    searchQuery.trim().length > 0
+
+  const toggleCompare = (id: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id)
+      if (prev.length >= 3) return [...prev.slice(1), id]
+      return [...prev, id]
+    })
+  }
+
+  const comparedProducts = useMemo(
+    () => compareIds.map((id) => productsData.find((p) => p.id === id)).filter(Boolean) as ProductItem[],
+    [compareIds, productsData]
+  )
 
   const getProductWhatsappUrl = (product: ProductItem) => {
     const text = encodeURIComponent(
-      `Olá Douglas! Tenho interesse no equipamento "${product.name}" (${product.brand}) que vi no site da Rotta Tecnologia. Gostaria de solicitar um orçamento.`
+      `Olá Douglas! Tenho interesse no equipamento "${product.name}" (${product.brand}) que vi no catálogo da Rotta Tecnologia. Gostaria de solicitar uma cotação.`
     )
     return `https://api.whatsapp.com/send?phone=${companyInfo.whatsappRaw}&text=${text}`
   }
 
-  return (
-    <section className="min-h-screen bg-[#F5F7FB] text-slate-900 pb-16">
-      {/* ── Cabeçalho Editorial Limpo e Proporcional do Catálogo ── */}
-      <div className="relative overflow-hidden bg-white border-b border-slate-200/80 py-10 sm:py-12">
-        <div className="container-shell relative z-10">
-          <div className="max-w-2xl space-y-4">
-            <div className="hero-text-animate inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#3568FD]">
-              <Package size={13} />
-              <span>Catálogo Oficial Rotta Tecnologia</span>
-            </div>
+  const getCompareWhatsappUrl = () => {
+    const names = comparedProducts.map((p) => `• ${p.name} (${p.brand})`).join('\n')
+    const text = encodeURIComponent(
+      `Olá Douglas! Comparei estes equipamentos no site da Rotta Tecnologia e gostaria de ajuda para escolher o melhor:\n\n${names}`
+    )
+    return `https://api.whatsapp.com/send?phone=${companyInfo.whatsappRaw}&text=${text}`
+  }
 
-            <h1 className="hero-text-animate-2 text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-[-0.025em] leading-[1.12] text-[#25174E] [text-wrap:balance]">
-              Produtos &{' '}
-              <span className="text-[#3568FD]">Soluções Corporativas</span>
-            </h1>
-
-            <p className="hero-text-animate-3 text-sm sm:text-base text-slate-600 leading-relaxed">
-              Hardwares das marcas líderes Brother, Epson, Konica Minolta, Canon, Lexmark, Pantum, Dell, Zebra, Honeywell e Elgin — disponíveis para <strong>Locação (Outsourcing)</strong> ou <strong>Venda direta</strong>.
-            </p>
-
-            <div className="hero-text-animate-3 pt-1">
-              <a
-                href={companyInfo.whatsappUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="rotta-pill bg-[#25174E] text-white hover:bg-[#3568FD] px-5 py-2.5 text-xs sm:text-sm shadow-sm"
+  const renderSidebarContent = () => (
+    <div className="space-y-8 text-xs">
+      {/* 1. FABRICANTE */}
+      <div>
+        <h3 className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#160D33] mb-3.5">
+          Fabricante
+        </h3>
+        <div className="space-y-2.5">
+          {brandCounts.map(([brand, count]) => {
+            const checked = selectedBrands.includes(brand)
+            return (
+              <label
+                key={brand}
+                className="flex items-center justify-between gap-2 cursor-pointer group select-none"
               >
-                <span className="rotta-pill-dot bg-[#2CE3FD]" />
-                <span>Consultar outro modelo</span>
-                <ArrowUpRight size={15} />
-              </a>
-            </div>
-          </div>
+                <span className="flex items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleBrand(brand)}
+                    className="sr-only"
+                  />
+                  <span
+                    className={`w-4 h-4 rounded-[5px] border flex items-center justify-center transition-colors ${
+                      checked
+                        ? 'bg-[#25174E] border-[#25174E] text-[#2CE3FD]'
+                        : 'bg-white border-slate-300 group-hover:border-[#3568FD]'
+                    }`}
+                  >
+                    {checked && <Check size={11} strokeWidth={3} />}
+                  </span>
+                  <span
+                    className={`text-[13px] transition-colors ${
+                      checked ? 'font-bold text-[#160D33]' : 'font-medium text-slate-600 group-hover:text-[#160D33]'
+                    }`}
+                  >
+                    {brand}
+                  </span>
+                </span>
+                <span className="text-[11px] font-semibold text-slate-400 tabular-nums">{count}</span>
+              </label>
+            )
+          })}
         </div>
       </div>
 
-      <div className="container-shell pt-6 sm:pt-8">
-        {/* ── Barra de Busca e Filtros ── */}
-        <div className="space-y-4">
-          <div className="relative max-w-lg">
-            <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Buscar por impressora, scanner, rotulador, teclado..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-2xl border border-slate-200/90 bg-white pl-11 pr-10 py-3.5 text-sm font-medium text-slate-800 placeholder-slate-400 shadow-2xs focus:border-[#3568FD] focus:outline-none focus:ring-2 focus:ring-blue-100 transition-all"
-            />
-            {searchQuery && (
+      {/* 2. APLICAÇÃO */}
+      <div className="pt-6 border-t border-slate-200/80">
+        <h3 className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#160D33] mb-3.5">
+          Aplicação
+        </h3>
+        <div className="flex flex-wrap gap-2">
+          {APPLICATIONS.map((app) => {
+            const active = selectedApplication === app.id
+            return (
               <button
+                key={app.id}
                 type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                onClick={() => setSelectedApplication(active ? null : app.id)}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition-all cursor-pointer ${
+                  active
+                    ? 'bg-[#25174E] border-[#25174E] text-white'
+                    : 'bg-white border-slate-200 text-slate-600 hover:border-[#3568FD] hover:text-[#3568FD]'
+                }`}
               >
-                <X size={16} />
+                {app.label}
               </button>
-            )}
-          </div>
+            )
+          })}
+        </div>
+      </div>
 
-          {/* Abas de Categorias (scroll horizontal fluido no mobile, wrap no desktop) */}
-          <div className="flex flex-nowrap sm:flex-wrap gap-2 pt-1 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-1">
-            {categoriesList.map((cat) => {
-              const Icon = cat.icon
-              const isActive = selectedCategory === cat.id
-
-              return (
+      {/* 3. POR NECESSIDADE */}
+      <div className="pt-6 border-t border-slate-200/80">
+        <h3 className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#160D33] mb-3.5">
+          Por Necessidade
+        </h3>
+        <ul className="space-y-2">
+          {NEEDS.map((need) => {
+            const active = selectedNeed === need.id
+            return (
+              <li key={need.id}>
                 <button
-                  key={cat.id}
                   type="button"
-                  onClick={() => setSelectedCategory(cat.id)}
-                  className={`shrink-0 inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-                    isActive
-                      ? 'bg-[#160D33] text-white shadow-md'
-                      : 'border border-slate-200/90 bg-white text-slate-700 hover:bg-slate-100 hover:border-slate-300'
+                  onClick={() => {
+                    setSelectedNeed(active ? null : need.id)
+                    if (!active) setSelectedCategory('all')
+                  }}
+                  className={`text-[13px] transition-colors text-left cursor-pointer ${
+                    active
+                      ? 'font-bold text-[#3568FD]'
+                      : 'font-medium text-slate-500 hover:text-[#160D33]'
                   }`}
                 >
-                  <Icon size={15} className={isActive ? 'text-[#22ECFF]' : 'text-slate-500'} />
-                  <span>{cat.label}</span>
+                  {need.label}
                 </button>
-              )
-            })}
-          </div>
-        </div>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    </div>
+  )
 
-        {/* Contador de Resultados */}
-        <div className="mt-6 flex items-center justify-between text-xs text-slate-500">
-          <span>
-            Exibindo <strong className="text-[#160D33]">{filteredProducts.length}</strong> equipamentos encontrados
-          </span>
-          {(searchQuery || selectedCategory !== 'all') && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('')
-                setSelectedCategory('all')
-              }}
-              className="font-bold text-[#3568FD] hover:underline cursor-pointer"
-            >
-              Limpar filtros
-            </button>
-          )}
-        </div>
-
-        {/* ── Grid de Produtos ── */}
-        {filteredProducts.length === 0 ? (
-          <div className="mt-10 rounded-3xl border border-slate-200 bg-white p-12 text-center shadow-2xs">
-            <Package size={40} className="mx-auto text-slate-300 mb-3" />
-            <h3 className="text-lg font-extrabold text-[#160D33]">Nenhum equipamento encontrado</h3>
-            <p className="mt-1 text-sm text-slate-500">
-              Tente buscar com outros termos ou selecione outra categoria.
+  return (
+    <section className="min-h-screen bg-white text-slate-900 pb-20">
+      {/* ── Faixa Superior Compacta de Título + Busca ── */}
+      <div className="border-b border-slate-200/80 bg-[#FAFBFD]">
+        <div className="container-shell py-6 sm:py-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#160D33]">
+              Catálogo de Equipamentos
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              Equipamentos homologados para locação (outsourcing) ou venda direta com suporte técnico Rotta.
             </p>
+          </div>
+
+          <div className="flex items-center gap-2.5 w-full md:w-auto">
+            <div className="relative flex-1 md:w-80">
+              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Buscar modelo, fabricante..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full rounded-full border border-slate-200 bg-white pl-10 pr-9 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-[#3568FD] focus:outline-none focus:ring-2 focus:ring-blue-100"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+
             <button
               type="button"
-              onClick={() => {
-                setSearchQuery('')
-                setSelectedCategory('all')
-              }}
-              className="mt-5 rotta-pill bg-[#160D33] hover:bg-[#3568FD] px-5 py-2.5 text-xs text-white cursor-pointer"
+              onClick={() => setMobileFiltersOpen(true)}
+              className="lg:hidden inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-[#160D33] shrink-0 cursor-pointer"
             >
-              Ver todos os produtos
+              <SlidersHorizontal size={14} />
+              <span>Filtros</span>
             </button>
           </div>
-        ) : (
-          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {filteredProducts.map((product, idx) => (
+        </div>
+      </div>
+
+      {/* ── Corpo Principal: Sidebar à Esquerda + Grade 3 Colunas à Direita (Padrão Cogra) ── */}
+      <div className="container-shell pt-8">
+        <div className="flex flex-col lg:flex-row gap-10 items-start">
+          {/* Sidebar Desktop */}
+          <aside className="hidden lg:block w-60 shrink-0 sticky top-24">
+            {renderSidebarContent()}
+          </aside>
+
+          {/* Drawer de Filtros Mobile */}
+          {mobileFiltersOpen && (
+            <div className="fixed inset-0 z-50 lg:hidden flex">
               <div
-                key={product.id}
-                className={`group flex flex-col justify-between overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-2xs hover-parallax-card reveal-on-scroll reveal-delay-${(idx % 4) + 1}`}
-              >
-                {/* Imagem do Produto Clicável */}
-                <div
-                  onClick={() => onSelectProduct(product.id)}
-                  className="relative h-56 w-full cursor-pointer overflow-hidden bg-white flex items-center justify-center p-4 border-b border-slate-100 group-hover:bg-slate-50/50 transition-colors"
-                >
-                  {product.images && product.images.length > 0 ? (
-                    <img
-                      src={product.images[0]}
-                      alt={product.name}
-                      loading="lazy"
-                      onError={(e) => {
-                        const target = e.target as HTMLImageElement
-                        if (!target.src.includes('placeholder.svg')) {
-                          target.src = '/placeholder.svg'
-                        }
-                      }}
-                      className="max-h-full max-w-full h-auto w-auto object-contain transition-transform duration-500 group-hover:scale-106 select-none"
-                    />
-                  ) : (
-                    <div className="w-full h-full rounded-2xl bg-gradient-to-br from-slate-50 via-blue-50/40 to-indigo-50/50 border border-dashed border-slate-200 flex flex-col items-center justify-center text-center px-4">
-                      <div className="w-12 h-12 rounded-2xl bg-white shadow-2xs border border-slate-200/80 flex items-center justify-center text-[#3568FD] mb-2.5 group-hover:scale-105 transition-transform">
-                        <Printer size={24} />
-                      </div>
-                      <span className="text-xs font-extrabold text-[#160D33]">{product.brand}</span>
-                      <span className="text-[11px] font-semibold text-slate-500 mt-0.5 line-clamp-1">
-                        {product.name.replace(
-                          /^(Multifuncional|Impressora)\s+(Laser|LED|Tanque de Tinta|Corporativa)?\s*(Monocromática|Colorida|A3|Alta Produção|Tanque Monocromática)?\s*/i,
-                          ''
-                        )}
-                      </span>
-                      <span className="mt-2 text-[10px] font-medium text-slate-400">
-                        Disponível sob consulta
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Badges */}
-                  <div className="absolute top-3 left-3 flex flex-col gap-1.5 pointer-events-none">
-                    {product.badge && (
-                      <span className="rounded-full bg-[#3568FD] px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white shadow-2xs">
-                        {product.badge}
-                      </span>
-                    )}
-                    <span className="rounded-full bg-[#160D33]/85 backdrop-blur-sm px-2.5 py-0.5 text-[10px] font-bold text-white">
-                      {product.modelType}
-                    </span>
-                  </div>
-
-                  {/* Selo Marca & Fotos */}
-                  <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-xs pointer-events-none">
-                    <span className="rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-bold text-[#160D33] shadow-2xs border border-slate-200/70">
-                      {product.brand}
-                    </span>
-                    {product.images && product.images.length > 0 && (
-                      <span className="text-[11px] font-bold text-[#3568FD] bg-white/95 px-2.5 py-0.5 rounded-full shadow-2xs border border-slate-200/70">
-                        {product.images.length} {product.images.length === 1 ? 'foto' : 'fotos'}
-                      </span>
-                    )}
-                  </div>
+                className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+                onClick={() => setMobileFiltersOpen(false)}
+              />
+              <div className="relative z-10 w-80 max-w-[85vw] bg-white h-full overflow-y-auto p-6 shadow-2xl">
+                <div className="flex items-center justify-between pb-4 mb-6 border-b border-slate-200">
+                  <h2 className="text-sm font-extrabold text-[#160D33]">Filtros do Catálogo</h2>
+                  <button
+                    type="button"
+                    onClick={() => setMobileFiltersOpen(false)}
+                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                  >
+                    <X size={18} />
+                  </button>
                 </div>
-
-                {/* Conteúdo e Ações */}
-                <div className="flex flex-1 flex-col justify-between p-5">
-                  <div>
-                    <span className="text-[11px] font-semibold text-slate-400 block mb-1">
-                      {product.categoryLabel}
-                    </span>
-                    <h2
-                      onClick={() => onSelectProduct(product.id)}
-                      className="cursor-pointer text-base font-extrabold text-[#160D33] transition-colors group-hover:text-[#3568FD] line-clamp-2 leading-snug"
-                    >
-                      {product.name}
-                    </h2>
-                    <p className="mt-2 text-xs leading-relaxed text-slate-500 line-clamp-2">
-                      {product.description}
-                    </p>
-
-                    <div className="mt-3 space-y-1 border-t border-slate-100 pt-2.5">
-                      {product.features.slice(0, 2).map((feat) => (
-                        <div key={feat} className="flex items-start gap-1.5 text-xs text-slate-600">
-                          <Check size={14} className="text-[#3568FD] shrink-0 mt-0.5" />
-                          <span className="line-clamp-1">{feat}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Botões */}
-                  <div className="mt-5 pt-3 border-t border-slate-100 space-y-2">
+                {renderSidebarContent()}
+                <div className="mt-8 pt-4 border-t border-slate-200 flex gap-2">
+                  {hasActiveFilters && (
                     <button
                       type="button"
-                      onClick={() => onSelectProduct(product.id)}
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[#160D33] py-2.5 text-xs font-bold text-white transition-all hover:bg-[#3568FD] cursor-pointer"
+                      onClick={clearAllFilters}
+                      className="flex-1 rounded-full border border-slate-200 py-2.5 text-xs font-bold text-slate-600 cursor-pointer"
                     >
-                      <Eye size={14} />
-                      <span>Ver Fotos & Especificações</span>
+                      Limpar
                     </button>
-
-                    <a
-                      href={getProductWhatsappUrl(product)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white py-2 text-xs font-bold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300"
-                    >
-                      <MessageSquare size={14} className="text-emerald-600" />
-                      <span>Solicitar Orçamento</span>
-                    </a>
-                  </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setMobileFiltersOpen(false)}
+                    className="flex-1 rounded-full bg-[#25174E] py-2.5 text-xs font-bold text-white cursor-pointer"
+                  >
+                    Ver {filteredProducts.length} itens
+                  </button>
                 </div>
               </div>
-            ))}
+            </div>
+          )}
+
+          {/* Coluna Direita: Chips Ativos + Ordenação + Grade Limpa */}
+          <div className="flex-1 min-w-0 w-full">
+            {/* Linha 1: Chips de Filtros Ativos + LIMPAR TUDO */}
+            {hasActiveFilters && (
+              <div className="flex flex-wrap items-center gap-2 mb-5">
+                {selectedCategory !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategory('all')}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-[#160D33] hover:border-slate-400 cursor-pointer"
+                  >
+                    <span>{CATEGORY_LABELS[selectedCategory]}</span>
+                    <X size={12} className="text-slate-400" />
+                  </button>
+                )}
+
+                {selectedBrands.map((brand) => (
+                  <button
+                    key={brand}
+                    type="button"
+                    onClick={() => toggleBrand(brand)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-[#160D33] hover:border-slate-400 cursor-pointer"
+                  >
+                    <span>{brand}</span>
+                    <X size={12} className="text-slate-400" />
+                  </button>
+                ))}
+
+                {selectedApplication && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedApplication(null)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-[#160D33] hover:border-slate-400 cursor-pointer"
+                  >
+                    <span>{APPLICATIONS.find((a) => a.id === selectedApplication)?.label}</span>
+                    <X size={12} className="text-slate-400" />
+                  </button>
+                )}
+
+                {selectedNeed && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedNeed(null)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-[#160D33] hover:border-slate-400 cursor-pointer"
+                  >
+                    <span>{NEEDS.find((n) => n.id === selectedNeed)?.label}</span>
+                    <X size={12} className="text-slate-400" />
+                  </button>
+                )}
+
+                {searchQuery.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-[#160D33] hover:border-slate-400 cursor-pointer"
+                  >
+                    <span>“{searchQuery.trim()}”</span>
+                    <X size={12} className="text-slate-400" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="ml-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 hover:text-[#3568FD] cursor-pointer"
+                >
+                  Limpar tudo
+                </button>
+              </div>
+            )}
+
+            {/* Linha 2: Contagem + Ordenar Por + Falar com Consultor */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-6 mb-6 border-b border-slate-100">
+              <div className="text-sm text-slate-600">
+                <strong className="font-extrabold text-[#160D33]">{filteredProducts.length}</strong>{' '}
+                {filteredProducts.length === 1 ? 'produto' : 'produtos'}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+                <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <span>Ordenar por</span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as SortOption)}
+                    className="bg-transparent font-bold text-[#160D33] focus:outline-none cursor-pointer"
+                  >
+                    <option value="relevancia">Relevância</option>
+                    <option value="nome">Nome (A–Z)</option>
+                    <option value="fabricante">Fabricante</option>
+                  </select>
+                </div>
+
+                <a
+                  href={companyInfo.whatsappUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#3568FD] hover:text-[#25174E] transition-colors"
+                >
+                  <MessageCircle size={14} />
+                  <span>Falar com consultor</span>
+                </a>
+              </div>
+            </div>
+
+            {/* Grade de Produtos (3 colunas limpas no desktop) */}
+            {filteredProducts.length === 0 ? (
+              <div className="rounded-3xl border border-slate-200 bg-[#FAFBFD] p-12 text-center space-y-3">
+                <Package size={38} className="mx-auto text-slate-300" />
+                <h3 className="text-base font-extrabold text-[#160D33]">Nenhum equipamento encontrado</h3>
+                <p className="text-xs sm:text-sm text-slate-500">
+                  Tente remover algum filtro ou buscar por outro modelo.
+                </p>
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#25174E] hover:bg-[#3568FD] px-5 py-2.5 text-xs font-bold text-white cursor-pointer"
+                >
+                  Limpar todos os filtros
+                </button>
+              </div>
+            ) : (
+              <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+                {filteredProducts.map((product) => {
+                  const isComparing = compareIds.includes(product.id)
+                  const shortBadge =
+                    product.badge ||
+                    (product.modelType.toLowerCase().includes('locação') ? 'LOCAÇÃO' : product.modelType)
+
+                  return (
+                    <article
+                      key={product.id}
+                      className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white transition-all duration-300 hover:border-[#3568FD]/40 hover:shadow-[0_14px_34px_-16px_rgba(37,23,78,0.18)]"
+                    >
+                      {/* Área Superior de Imagem (Fundo cinza suave + Selo no topo esquerdo) */}
+                      <div
+                        onClick={() => onSelectProduct(product.id)}
+                        className="relative bg-[#F2F4F8] p-4 sm:p-5 cursor-pointer"
+                      >
+                        <span className="inline-block rounded-full bg-[#25174E] px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#2CE3FD] mb-3">
+                          {shortBadge}
+                        </span>
+
+                        <div className="h-48 w-full rounded-xl bg-white flex items-center justify-center p-4 overflow-hidden">
+                          {product.images && product.images.length > 0 ? (
+                            <img
+                              src={product.images[0]}
+                              alt={product.name}
+                              loading="lazy"
+                              onError={(e) => {
+                                const target = e.target as HTMLImageElement
+                                if (!target.src.includes('placeholder.svg')) {
+                                  target.src = '/placeholder.svg'
+                                }
+                              }}
+                              className="max-h-full max-w-full h-auto w-auto object-contain transition-transform duration-500 group-hover:scale-106 select-none"
+                            />
+                          ) : (
+                            <div className="flex flex-col items-center justify-center text-center text-slate-400 px-3">
+                              <Printer size={34} className="text-[#3568FD]/60 mb-2" />
+                              <span className="text-[11px] font-bold text-slate-600">{product.brand}</span>
+                              <span className="text-[10px] text-slate-400 mt-0.5">
+                                Foto sob consulta
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Corpo do Card */}
+                      <div className="flex flex-1 flex-col justify-between p-5">
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                              {product.brand}
+                            </span>
+                            <span className="text-[10px] font-semibold text-slate-400 truncate">
+                              {product.modelType}
+                            </span>
+                          </div>
+
+                          <h2
+                            onClick={() => onSelectProduct(product.id)}
+                            className="cursor-pointer text-[15px] font-extrabold text-[#160D33] group-hover:text-[#3568FD] transition-colors line-clamp-2 leading-snug"
+                          >
+                            {product.name}
+                          </h2>
+
+                          <p className="mt-2 text-xs leading-relaxed text-slate-500 line-clamp-2">
+                            {product.description}
+                          </p>
+
+                          <span className="mt-3 block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                            {product.categoryLabel}
+                          </span>
+                        </div>
+
+                        {/* Rodapé com 2 Botões Lado a Lado (+ COTAR | COMPARAR) */}
+                        <div className="mt-5 pt-4 border-t border-slate-100 grid grid-cols-2 gap-2.5">
+                          <a
+                            href={getProductWhatsappUrl(product)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white hover:border-[#3568FD] hover:bg-[#3568FD] hover:text-white py-2.5 px-2 text-[11px] font-extrabold uppercase tracking-wider text-[#160D33] transition-colors"
+                          >
+                            <Plus size={13} />
+                            <span>Cotar</span>
+                          </a>
+
+                          <button
+                            type="button"
+                            onClick={() => toggleCompare(product.id)}
+                            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2.5 px-2 text-[11px] font-extrabold uppercase tracking-wider transition-colors cursor-pointer ${
+                              isComparing
+                                ? 'bg-[#25174E] border-[#25174E] text-[#2CE3FD]'
+                                : 'bg-white border-slate-200 text-slate-600 hover:border-[#25174E] hover:text-[#25174E]'
+                            }`}
+                          >
+                            {isComparing ? <Check size={13} /> : <Columns3 size={13} />}
+                            <span>{isComparing ? 'Na lista' : 'Comparar'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
+
+      {/* ── Barra Flutuante de Comparação (quando o cliente marca 1 a 3 equipamentos) ── */}
+      {comparedProducts.length > 0 && (
+        <div className="fixed bottom-4 left-4 right-4 z-40 flex justify-center pointer-events-none">
+          <div className="pointer-events-auto w-full max-w-3xl rounded-2xl bg-[#25174E] text-white px-4 sm:px-5 py-3 shadow-2xl border border-white/15 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#3568FD] text-xs font-black">
+                {comparedProducts.length}
+              </span>
+              <div className="text-xs">
+                <strong className="block font-extrabold">Comparar Equipamentos (máx. 3)</strong>
+                <span className="text-indigo-200/80 line-clamp-1">
+                  {comparedProducts.map((p) => p.name).join(' • ')}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={() => setCompareIds([])}
+                className="rounded-xl px-3 py-2 text-xs font-bold text-indigo-200 hover:bg-white/10 cursor-pointer"
+              >
+                Limpar
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsCompareModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#2CE3FD] hover:bg-white text-[#25174E] px-4 py-2 text-xs font-black transition-colors cursor-pointer"
+              >
+                <Columns3 size={14} />
+                <span>Comparar agora</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Modal Comparativo Lado a Lado ── */}
+      {isCompareModalOpen && comparedProducts.length > 0 && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 backdrop-blur-xs p-3 sm:p-6"
+          onClick={() => setIsCompareModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-5xl max-h-[90dvh] overflow-y-auto rounded-3xl bg-white shadow-2xl border border-slate-200"
+          >
+            <div className="sticky top-0 z-10 bg-[#25174E] text-white px-6 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Columns3 size={18} className="text-[#2CE3FD]" />
+                <h3 className="text-sm sm:text-base font-extrabold">
+                  Comparativo de Equipamentos ({comparedProducts.length})
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCompareModalOpen(false)}
+                className="p-1.5 rounded-lg text-indigo-200 hover:bg-white/10 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {comparedProducts.map((prod) => (
+                  <div
+                    key={prod.id}
+                    className="rounded-2xl border border-slate-200 bg-[#FAFBFD] p-4 flex flex-col justify-between space-y-4"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-[11px] font-extrabold uppercase text-[#3568FD]">
+                          {prod.brand}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => toggleCompare(prod.id)}
+                          className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                          title="Remover da comparação"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+
+                      <div className="h-36 rounded-xl bg-white border border-slate-100 flex items-center justify-center p-3 mb-3">
+                        {prod.images && prod.images.length > 0 ? (
+                          <img
+                            src={prod.images[0]}
+                            alt={prod.name}
+                            className="max-h-full max-w-full object-contain"
+                          />
+                        ) : (
+                          <Printer size={32} className="text-slate-300" />
+                        )}
+                      </div>
+
+                      <h4 className="text-sm font-extrabold text-[#160D33] leading-snug">
+                        {prod.name}
+                      </h4>
+                      <span className="inline-block mt-1 text-[11px] font-semibold text-slate-500">
+                        {prod.modelType} • {prod.categoryLabel}
+                      </span>
+
+                      <div className="mt-4 space-y-1.5 border-t border-slate-200/80 pt-3">
+                        {(prod.specs || []).slice(0, 6).map((sp) => (
+                          <div key={sp.label} className="flex justify-between gap-2 text-[11px]">
+                            <span className="text-slate-500">{sp.label}:</span>
+                            <span className="font-bold text-[#160D33] text-right">{sp.value}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-2 pt-3 border-t border-slate-200/80">
+                      <a
+                        href={getProductWhatsappUrl(prod)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="w-full text-center rounded-xl bg-[#25174E] hover:bg-[#3568FD] text-white py-2 text-xs font-bold transition-colors"
+                      >
+                        Cotar este modelo
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsCompareModalOpen(false)
+                          onSelectProduct(prod.id)
+                        }}
+                        className="w-full text-center rounded-xl border border-slate-200 bg-white hover:border-[#3568FD] text-[#160D33] py-2 text-xs font-bold cursor-pointer"
+                      >
+                        Ver ficha completa
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-6 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-slate-500">
+                  Ficou em dúvida entre esses modelos? Nossa equipe ajuda a dimensionar o ideal para sua empresa.
+                </p>
+                <a
+                  href={getCompareWhatsappUrl()}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 text-xs font-bold shadow-sm"
+                >
+                  <MessageCircle size={15} />
+                  <span>Pedir recomendação no WhatsApp</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   )
 }

@@ -15,7 +15,6 @@ import {
   Printer,
   Radio,
   RefreshCw,
-  Scissors,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -108,7 +107,6 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
       if (homeProductCategory === 'scanners') return p.category === 'scanners'
       if (homeProductCategory === 'etiquetas')
         return p.category === 'etiquetas' || p.category === 'rotuladores'
-      if (homeProductCategory === 'scanncut') return p.category === 'scanncut'
       if (homeProductCategory === 'perifericos')
         return p.category === 'perifericos' || p.category === 'automacao'
       return true
@@ -291,12 +289,11 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
       eyebrow: 'Produtividade Corporativa',
       title: 'Etiquetas, Scanners & TI',
       description:
-        'Do scanner corporativo de alta velocidade à etiquetadora térmica industrial, rotuladores P-touch, ScanNCut e estações de trabalho. Equipamentos certos para cada setor da empresa.',
+        'Do scanner corporativo de alta velocidade à etiquetadora térmica industrial, rotuladores P-touch e estações de trabalho. Equipamentos certos para cada setor da empresa.',
       tags: [
         'Scanners corporativos',
         'Etiquetas Zebra & Elgin',
         'Rotuladores Brother',
-        'ScanNCut',
         'Periféricos Dell',
         'Venda & Locação',
       ],
@@ -785,7 +782,6 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
                 { id: 'impressoras', label: 'Impressoras & Multifuncionais', icon: Printer },
                 { id: 'scanners', label: 'Scanners Corporativos', icon: Package },
                 { id: 'etiquetas', label: 'Rotuladores & Etiquetas', icon: Tag },
-                { id: 'scanncut', label: 'ScanNCut (Corte)', icon: Scissors },
                 { id: 'perifericos', label: 'Periféricos & Automação', icon: Cpu },
               ] as const
             ).map((tab) => {

@@ -12,7 +12,6 @@ import {
   PhoneCall,
   Printer,
   ScanLine,
-  Scissors,
   ShoppingBag,
   Tag,
   User,
@@ -73,13 +72,6 @@ const productCategories: ProductCategory[] = [
     icon: Package,
     description: 'P-touch e rotulagem profissional',
     color: 'text-orange-600',
-  },
-  {
-    id: 'scanncut',
-    label: 'ScanNCut (Máquinas de Corte)',
-    icon: Scissors,
-    description: 'Corte e personalização criativa',
-    color: 'text-pink-600',
   },
   {
     id: 'perifericos',
@@ -322,7 +314,7 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
               </div>
 
               {/* Grid de categorias */}
-              <div className="grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-7">
+              <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-6">
                 {productCategories.map((cat) => {
                   const Icon = cat.icon
                   return (
