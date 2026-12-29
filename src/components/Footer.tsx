@@ -6,7 +6,6 @@ import {
   MapPin,
   MessageCircle,
   PhoneCall,
-  User,
 } from 'lucide-react'
 import { BrandMark } from './BrandMark'
 import { FacebookIcon, InstagramIcon, LinkedinIcon } from './SocialIcons'
@@ -231,17 +230,6 @@ export function Footer({ onNavigate }: FooterProps) {
                 <Clock size={14} className="text-[#3568FD] shrink-0" />
                 <span>Seg - Sex: 8h às 12h e 13h30 às 18h</span>
               </div>
-            </div>
-
-            <div className="pt-3">
-              <button
-                type="button"
-                onClick={() => onNavigate('area-cliente')}
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-blue-50 hover:border-[#3568FD]/30 hover:text-[#3568FD] transition-colors cursor-pointer"
-              >
-                <User size={13} className="text-[#3568FD]" />
-                <span>Acessar Portal do Cliente</span>
-              </button>
             </div>
           </div>
         </div>
