@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  Award,
   Building2,
   ChevronDown,
   ChevronRight,
@@ -7,18 +8,23 @@ import {
   Layers,
   Menu,
   MessageCircle,
-  Monitor,
   Package,
   PhoneCall,
   Printer,
   ScanLine,
-  ShoppingBag,
   Tag,
   User,
   Wrench,
   X,
 } from 'lucide-react'
 import { BrandMark } from './BrandMark'
+import {
+  BrotherLogo,
+  EpsonLogo,
+  KonicaMinoltaLogo,
+  LexmarkLogo,
+  ZebraLogo,
+} from './PartnerLogos'
 import { useSiteData } from '../context/SiteContext'
 
 export type NavPage = 'home' | 'sobre' | 'servicos' | 'produtos' | 'contato' | 'area-cliente' | 'diretoria'
@@ -32,7 +38,7 @@ const navItems: { id: NavPage; label: string; icon: React.ElementType }[] = [
   { id: 'home', label: 'Início', icon: Home },
   { id: 'sobre', label: 'Sobre Nós', icon: Building2 },
   { id: 'servicos', label: 'Serviços', icon: Wrench },
-  { id: 'produtos', label: 'Produtos', icon: Layers },
+  { id: 'produtos', label: 'Catálogo', icon: Layers },
   { id: 'contato', label: 'Contato', icon: PhoneCall },
 ]
 
@@ -49,21 +55,21 @@ const productCategories: ProductCategory[] = [
     id: 'impressoras',
     label: 'Impressoras & Multifuncionais',
     icon: Printer,
-    description: 'Brother, HP, Epson para alto volume',
+    description: 'Brother, Konica Minolta, Lexmark e Epson',
     color: 'text-blue-600',
   },
   {
     id: 'scanners',
     label: 'Scanners Corporativos',
     icon: ScanLine,
-    description: 'Digitalização ágil e precisa',
+    description: 'Digitalização ágil e precisa Brother',
     color: 'text-indigo-600',
   },
   {
     id: 'etiquetas',
     label: 'Impressoras de Etiquetas',
     icon: Tag,
-    description: 'Térmicas Zebra, Brother e Elgin',
+    description: 'Térmicas Zebra e Brother',
     color: 'text-emerald-600',
   },
   {
@@ -73,50 +79,90 @@ const productCategories: ProductCategory[] = [
     description: 'P-touch e rotulagem profissional',
     color: 'text-orange-600',
   },
-  {
-    id: 'perifericos',
-    label: 'Periféricos & Acessórios',
-    icon: Monitor,
-    description: 'Teclados, mouses, headsets e mais',
-    color: 'text-violet-600',
-  },
-  {
-    id: 'automacao',
-    label: 'Automação Comercial',
-    icon: ShoppingBag,
-    description: 'PDV, leitores e terminais',
-    color: 'text-amber-600',
-  },
+]
+
+interface MegaMenuBrand {
+  key: string
+  label: string
+  specialty: string
+  Component: React.ComponentType<{ className?: string }>
+}
+
+const catalogBrands: MegaMenuBrand[] = [
+  { key: 'brother', label: 'Brother', specialty: 'Multifuncionais & Scanners', Component: BrotherLogo },
+  { key: 'konica minolta', label: 'Konica Minolta', specialty: 'Alta Produção & A3', Component: KonicaMinoltaLogo },
+  { key: 'lexmark', label: 'Lexmark', specialty: 'Laser Corporativo', Component: LexmarkLogo },
+  { key: 'epson', label: 'Epson', specialty: 'Tanque & Baixo Custo', Component: EpsonLogo },
+  { key: 'zebra', label: 'Zebra', specialty: 'Etiquetas Industriais', Component: ZebraLogo },
 ]
 
 export function Header({ currentPage, onNavigate }: HeaderProps) {
   const { companyInfo } = useSiteData()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [produtosOpen, setProdutosOpen] = useState(false)
+  const [megaMenuTab, setMegaMenuTab] = useState<'brands' | 'categories'>('brands')
   const [mobileProdutosOpen, setMobileProdutosOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const produtosButtonRef = useRef<HTMLButtonElement>(null)
 
+  const closeMegaMenu = () => {
+    setProdutosOpen(false)
+    setMegaMenuTab('brands')
+  }
+
   const handleNavClick = (page: NavPage) => {
     onNavigate(page)
     setMobileMenuOpen(false)
-    setProdutosOpen(false)
+    closeMegaMenu()
+    if (page === 'produtos') {
+      ;(window as unknown as Record<string, unknown>).__rottaCatalogIntent = { type: 'hub' }
+      window.dispatchEvent(new CustomEvent('openCatalogHub'))
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const handleCategoryClick = (categoryId: string) => {
-    // Navigate to products page with the category pre-selected
+  const handleBrandClick = (brandKey: string) => {
+    ;(window as unknown as Record<string, unknown>).__rottaCatalogIntent = {
+      type: 'brand',
+      brand: brandKey,
+    }
     onNavigate('produtos')
-    setProdutosOpen(false)
+    closeMegaMenu()
     setMobileMenuOpen(false)
     setMobileProdutosOpen(false)
     window.scrollTo({ top: 0, behavior: 'smooth' })
-    // Dispatch a custom event so ProductCatalog can pick up the filter
+    setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('setProductBrand', { detail: { brand: brandKey } }))
+    }, 60)
+  }
+
+  const handleCategoryClick = (categoryId: string) => {
+    ;(window as unknown as Record<string, unknown>).__rottaCatalogIntent = {
+      type: 'category',
+      category: categoryId,
+    }
+    onNavigate('produtos')
+    closeMegaMenu()
+    setMobileMenuOpen(false)
+    setMobileProdutosOpen(false)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
     setTimeout(() => {
       window.dispatchEvent(
         new CustomEvent('setProductCategory', { detail: { category: categoryId } })
       )
-    }, 100)
+    }, 60)
+  }
+
+  const handleOpenFullListing = () => {
+    ;(window as unknown as Record<string, unknown>).__rottaCatalogIntent = { type: 'listing' }
+    onNavigate('produtos')
+    closeMegaMenu()
+    setMobileMenuOpen(false)
+    setMobileProdutosOpen(false)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('openCatalogListing'))
+    }, 60)
   }
 
   // Close dropdown on click outside
@@ -128,7 +174,7 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
         produtosButtonRef.current &&
         !produtosButtonRef.current.contains(e.target as Node)
       ) {
-        setProdutosOpen(false)
+        closeMegaMenu()
       }
     }
     document.addEventListener('mousedown', handleClickOutside)
@@ -139,7 +185,7 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setProdutosOpen(false)
+        closeMegaMenu()
         setMobileMenuOpen(false)
       }
     }
@@ -202,7 +248,7 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
                           isActive || produtosOpen ? 'text-rotta-blue' : 'text-slate-500'
                         }`}
                       />
-                      <span>Produtos</span>
+                      <span>Catálogo</span>
                       <ChevronDown
                         size={16}
                         className={`transition-transform duration-300 ${
@@ -276,11 +322,11 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
           </div>
         </div>
 
-        {/* ─── Mega-Menu Produtos (Desktop) ─── */}
+        {/* ─── Mega-Menu Catálogo (Desktop): Marcas primeiro + alternância para Categorias ─── */}
         {produtosOpen && (
           <div
             ref={dropdownRef}
-            onMouseLeave={() => setProdutosOpen(false)}
+            onMouseLeave={closeMegaMenu}
             className="absolute left-0 right-0 top-full z-50 border-t border-slate-200/80 bg-white shadow-2xl animate-slideDown"
             style={{
               animation: 'slideDown 0.22s cubic-bezier(0.4,0,0.2,1)',
@@ -293,54 +339,108 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
               }
             `}</style>
             <div className="container-shell py-6">
-              {/* Header do mega-menu */}
-              <div className="mb-5 flex items-center justify-between">
+              {/* Header do mega-menu + Botão de alternância Fabricantes / Categorias */}
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h3 className="text-sm font-black uppercase tracking-widest text-rotta-blue">
-                    Catálogo de Produtos
+                    Catálogo de Equipamentos
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Selecione uma categoria para filtrar
+                    {megaMenuTab === 'brands'
+                      ? 'Escolha um fabricante para ver os equipamentos disponíveis'
+                      : 'Selecione uma categoria de equipamento para filtrar'}
                   </p>
                 </div>
+
+                {/* Alternador: Por Fabricante (padrão) | Por Categoria */}
+                <div className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100/80 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setMegaMenuTab('brands')}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                      megaMenuTab === 'brands'
+                        ? 'bg-[#25174E] text-white shadow-sm'
+                        : 'text-slate-600 hover:text-[#25174E]'
+                    }`}
+                  >
+                    <Award size={13} />
+                    <span>Por Fabricante</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMegaMenuTab('categories')}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                      megaMenuTab === 'categories'
+                        ? 'bg-[#25174E] text-white shadow-sm'
+                        : 'text-slate-600 hover:text-[#25174E]'
+                    }`}
+                  >
+                    <Layers size={13} />
+                    <span>Por Categoria</span>
+                  </button>
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => handleNavClick('produtos')}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-rotta-blue hover:underline"
+                  onClick={handleOpenFullListing}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-rotta-blue hover:underline cursor-pointer"
                 >
-                  Ver todos os produtos
+                  Ver catálogo completo
                   <ChevronRight size={14} />
                 </button>
               </div>
 
-              {/* Grid de categorias */}
-              <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-6">
-                {productCategories.map((cat) => {
-                  const Icon = cat.icon
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => handleCategoryClick(cat.id)}
-                      className="group flex flex-col items-start gap-2.5 rounded-2xl border border-slate-100 bg-slate-50/60 p-4 text-left transition-all duration-200 hover:border-blue-200 hover:bg-blue-50/60 hover:shadow-md"
-                    >
-                      <div
-                        className={`flex h-10 w-10 items-center justify-center rounded-xl bg-white shadow-xs transition-transform duration-200 group-hover:scale-110 ${cat.color}`}
+              {/* Conteúdo principal: Marcas por primeiro OU Categorias ao clicar no botão */}
+              {megaMenuTab === 'brands' ? (
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+                  {catalogBrands.map((brand) => {
+                    const LogoComp = brand.Component
+                    return (
+                      <button
+                        key={brand.key}
+                        type="button"
+                        onClick={() => handleBrandClick(brand.key)}
+                        className="group flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-slate-100 bg-slate-50/60 px-4 py-5 text-center transition-all duration-200 hover:border-blue-200 hover:bg-blue-50/60 hover:shadow-md cursor-pointer"
                       >
-                        <Icon size={20} />
-                      </div>
-                      <div>
-                        <p className="text-[13px] font-bold leading-tight text-slate-800 group-hover:text-rotta-blue">
-                          {cat.label}
+                        <div className="flex h-10 items-center justify-center">
+                          <LogoComp className="h-6 w-auto max-w-[130px] transition-transform duration-200 group-hover:scale-105" />
+                        </div>
+                        <p className="text-[11px] font-medium leading-tight text-slate-500 group-hover:text-[#25174E]">
+                          {brand.specialty}
                         </p>
-                        <p className="mt-1 text-[11px] leading-tight text-slate-500">
-                          {cat.description}
-                        </p>
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                  {productCategories.map((cat) => {
+                    const Icon = cat.icon
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => handleCategoryClick(cat.id)}
+                        className="group flex flex-col items-start gap-2.5 rounded-2xl border border-slate-100 bg-slate-50/60 p-4 text-left transition-all duration-200 hover:border-blue-200 hover:bg-blue-50/60 hover:shadow-md cursor-pointer"
+                      >
+                        <div
+                          className={`flex h-10 w-10 items-center justify-center rounded-xl bg-white shadow-sm transition-transform duration-200 group-hover:scale-110 ${cat.color}`}
+                        >
+                          <Icon size={20} />
+                        </div>
+                        <div>
+                          <p className="text-[13px] font-bold leading-tight text-slate-800 group-hover:text-rotta-blue">
+                            {cat.label}
+                          </p>
+                          <p className="mt-1 text-[11px] leading-tight text-slate-500">
+                            {cat.description}
+                          </p>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
 
               {/* Footer do mega-menu */}
               <div className="mt-5 flex items-center gap-3 border-t border-slate-100 pt-4">
@@ -352,7 +452,7 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition-all hover:bg-emerald-700"
-                  onClick={() => setProdutosOpen(false)}
+                  onClick={closeMegaMenu}
                 >
                   <MessageCircle size={14} />
                   Falar com especialista
@@ -392,7 +492,7 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
                           }`}
                         >
                           <Layers size={22} className={isActive ? 'text-rotta-blue' : 'text-slate-500'} />
-                          <span>Produtos</span>
+                          <span>Catálogo</span>
                         </button>
                         {/* Chevron abre/fecha o submenu de categorias */}
                         <button
@@ -412,23 +512,48 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
                         </button>
                       </div>
 
-                      {/* Submenu mobile categorias */}
+                      {/* Submenu mobile: Fabricantes primeiro + Categorias */}
                       {mobileProdutosOpen && (
-                        <div className="mt-2 ml-4 space-y-1 border-l-2 border-blue-100 pl-4">
-                          {productCategories.map((cat) => {
-                            const CatIcon = cat.icon
-                            return (
-                              <button
-                                key={cat.id}
-                                type="button"
-                                onClick={() => handleCategoryClick(cat.id)}
-                                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-700 transition-colors hover:bg-slate-100"
-                              >
-                                <CatIcon size={15} className={cat.color} />
-                                <span>{cat.label}</span>
-                              </button>
-                            )
-                          })}
+                        <div className="mt-2 ml-4 space-y-3 border-l-2 border-blue-100 pl-4 py-1">
+                          <div>
+                            <span className="block px-1 pb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                              Por Fabricante
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {catalogBrands.map((brand) => (
+                                <button
+                                  key={brand.key}
+                                  type="button"
+                                  onClick={() => handleBrandClick(brand.key)}
+                                  className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-[#25174E] hover:border-blue-300 hover:bg-blue-50"
+                                >
+                                  {brand.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div>
+                            <span className="block px-1 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                              Por Categoria
+                            </span>
+                            <div className="space-y-0.5">
+                              {productCategories.map((cat) => {
+                                const CatIcon = cat.icon
+                                return (
+                                  <button
+                                    key={cat.id}
+                                    type="button"
+                                    onClick={() => handleCategoryClick(cat.id)}
+                                    className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-sm text-slate-700 transition-colors hover:bg-slate-100"
+                                  >
+                                    <CatIcon size={15} className={cat.color} />
+                                    <span>{cat.label}</span>
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
                         </div>
                       )}
                     </div>

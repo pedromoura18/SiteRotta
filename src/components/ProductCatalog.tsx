@@ -1,16 +1,28 @@
 import { useState, useMemo, useEffect } from 'react'
 import {
+  ArrowLeft,
+  ArrowRight,
   Check,
   Columns3,
+  Layers,
   MessageCircle,
   Package,
   Plus,
   Printer,
+  ScanLine,
   Search,
   SlidersHorizontal,
+  Tag,
   X,
 } from 'lucide-react'
 import { useSiteData } from '../context/SiteContext'
+import {
+  BrotherLogo,
+  EpsonLogo,
+  KonicaMinoltaLogo,
+  LexmarkLogo,
+  ZebraLogo,
+} from './PartnerLogos'
 import type { ProductCategory, ProductItem } from '../data/site'
 
 interface ProductCatalogProps {
@@ -18,7 +30,7 @@ interface ProductCatalogProps {
   initialCategory?: ProductCategory
 }
 
-type ApplicationFilter = 'escritorio' | 'varejo' | 'logistica' | 'digitalizacao'
+type ApplicationFilter = 'escritorio' | 'logistica' | 'digitalizacao' | 'alta-producao'
 type NeedFilter =
   | 'locacao'
   | 'colorida'
@@ -26,14 +38,75 @@ type NeedFilter =
   | 'etiquetagem'
   | 'rotuladores'
   | 'scanners'
-  | 'pdv'
-  | 'perifericos'
 type SortOption = 'relevancia' | 'nome' | 'fabricante'
+type PortfolioUnitId = 'all' | 'mps' | 'etiquetas' | 'digitalizacao' | 'a3'
+
+// Apenas as 5 marcas ativas no catálogo público (demais permanecem ocultas sem apagar do CMS)
+const ALLOWED_CATALOG_BRANDS = new Set([
+  'brother',
+  'lexmark',
+  'konica minolta',
+  'zebra',
+  'epson',
+])
+
+const PRIORITY_BRANDS = ['brother', 'konica minolta', 'lexmark', 'epson', 'zebra']
+
+const PORTFOLIO_UNITS: {
+  id: PortfolioUnitId
+  label: string
+  brands: string[]
+  needPreset?: NeedFilter | null
+  appPreset?: ApplicationFilter | null
+}[] = [
+  {
+    id: 'all',
+    label: 'Todo o portfólio',
+    brands: ['brother', 'konica minolta', 'lexmark', 'epson', 'zebra'],
+  },
+  {
+    id: 'mps',
+    label: 'MPS / Locação',
+    brands: ['brother', 'konica minolta', 'lexmark', 'epson'],
+    needPreset: 'locacao',
+  },
+  {
+    id: 'etiquetas',
+    label: 'Etiquetagem & Rotulagem',
+    brands: ['zebra', 'brother'],
+    appPreset: 'logistica',
+  },
+  {
+    id: 'digitalizacao',
+    label: 'Digitalização',
+    brands: ['brother'],
+    needPreset: 'scanners',
+  },
+  {
+    id: 'a3',
+    label: 'Alta Produção & A3',
+    brands: ['konica minolta', 'lexmark', 'brother', 'epson'],
+    appPreset: 'alta-producao',
+  },
+]
+
+const PORTFOLIO_BRAND_CARDS: {
+  key: string
+  label: string
+  specialty: string
+  Component: React.ComponentType<{ className?: string }>
+}[] = [
+  { key: 'brother', label: 'Brother', specialty: 'Multifuncionais & Scanners', Component: BrotherLogo },
+  { key: 'konica minolta', label: 'Konica Minolta', specialty: 'Alta Produção & A3', Component: KonicaMinoltaLogo },
+  { key: 'lexmark', label: 'Lexmark', specialty: 'Laser Corporativo', Component: LexmarkLogo },
+  { key: 'epson', label: 'Epson', specialty: 'Tanque & Baixo Custo', Component: EpsonLogo },
+  { key: 'zebra', label: 'Zebra', specialty: 'Etiquetas Industriais', Component: ZebraLogo },
+]
 
 const APPLICATIONS: { id: ApplicationFilter; label: string }[] = [
   { id: 'escritorio', label: 'Escritório' },
-  { id: 'varejo', label: 'Varejo e PDV' },
-  { id: 'logistica', label: 'Logística e Indústria' },
+  { id: 'alta-producao', label: 'Alta Produção & A3' },
+  { id: 'logistica', label: 'Logística e Etiquetas' },
   { id: 'digitalizacao', label: 'Digitalização' },
 ]
 
@@ -44,8 +117,6 @@ const NEEDS: { id: NeedFilter; label: string }[] = [
   { id: 'etiquetagem', label: 'Etiquetagem' },
   { id: 'rotuladores', label: 'Rotuladores' },
   { id: 'scanners', label: 'Digitalização & Scanners' },
-  { id: 'pdv', label: 'Automação PDV' },
-  { id: 'perifericos', label: 'Periféricos Corporativos' },
 ]
 
 const CATEGORY_LABELS: Record<ProductCategory, string> = {
@@ -58,24 +129,28 @@ const CATEGORY_LABELS: Record<ProductCategory, string> = {
   automacao: 'Automação Comercial',
 }
 
-const PRIORITY_BRANDS = ['brother', 'konica minolta', 'epson', 'zebra']
-
 function normBrand(raw?: string): string {
   return String(raw || 'Outros').trim().toLowerCase()
 }
 
 function matchesApplication(p: ProductItem, app: ApplicationFilter): boolean {
-  const hay = `${p.name} ${p.description} ${p.categoryLabel} ${(p.features || []).join(' ')}`.toLowerCase()
+  const hay = `${p.name} ${p.description} ${p.categoryLabel} ${p.badge || ''} ${(p.features || []).join(' ')}`.toLowerCase()
   if (app === 'escritorio') {
-    return p.category === 'impressoras' || p.category === 'perifericos' || p.category === 'scanners'
+    return p.category === 'impressoras' || p.category === 'scanners' || p.category === 'rotuladores'
   }
-  if (app === 'varejo') {
+  if (app === 'alta-producao') {
     return (
-      p.category === 'automacao' ||
-      p.category === 'etiquetas' ||
-      hay.includes('pdv') ||
-      hay.includes('cupom') ||
-      hay.includes('varejo')
+      p.category === 'impressoras' &&
+      (hay.includes('a3') ||
+        hay.includes('alta produção') ||
+        hay.includes('alta produtividade') ||
+        hay.includes('bizhub') ||
+        hay.includes('lexmark') ||
+        hay.includes('l6902') ||
+        hay.includes('l8900') ||
+        hay.includes('l1300') ||
+        hay.includes('wf-m5799') ||
+        hay.includes('m5799'))
     )
   }
   if (app === 'logistica') {
@@ -119,16 +194,23 @@ function matchesNeed(p: ProductItem, need: NeedFilter): boolean {
       return p.category === 'rotuladores'
     case 'scanners':
       return p.category === 'scanners'
-    case 'pdv':
-      return p.category === 'automacao'
-    case 'perifericos':
-      return p.category === 'perifericos'
   }
 }
 
 export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: ProductCatalogProps) {
   const { companyInfo, productsData } = useSiteData()
 
+  // Mantém visíveis apenas as marcas ativas no catálogo (Brother, Lexmark, Konica Minolta, Zebra, Epson)
+  const catalogProducts = useMemo(
+    () => productsData.filter((p) => ALLOWED_CATALOG_BRANDS.has(normBrand(p.brand))),
+    [productsData]
+  )
+
+  // View 1 ('hub'): tela limpa de escolha por fabricante / frente; View 2 ('listing'): catálogo completo com filtros laterais
+  const [viewMode, setViewMode] = useState<'hub' | 'listing'>(
+    initialCategory !== 'all' ? 'listing' : 'hub'
+  )
+  const [portfolioUnit, setPortfolioUnit] = useState<PortfolioUnitId>('all')
   const [selectedCategory, setSelectedCategory] = useState<ProductCategory>(initialCategory)
   const [selectedBrands, setSelectedBrands] = useState<string[]>([])
   const [selectedApplication, setSelectedApplication] = useState<ApplicationFilter | null>(null)
@@ -141,19 +223,97 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
   const [compareIds, setCompareIds] = useState<string[]>([])
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false)
 
-  // Escuta clique vindo do Mega-Menu do Header
+  // Escuta cliques vindos do Mega-Menu do Header (marca, categoria, catálogo completo ou voltar ao hub)
   useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent<{ category: ProductCategory }>).detail
-      if (detail?.category) {
-        setSelectedCategory(detail.category)
-        setSelectedNeed(null)
-        setSelectedApplication(null)
-        setSearchQuery('')
+    const applyBrand = (brandKey: string) => {
+      setSelectedCategory('all')
+      setSelectedBrands([brandKey])
+      setSelectedNeed(null)
+      setSelectedApplication(null)
+      setSearchQuery('')
+      setViewMode('listing')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+
+    const applyCategory = (category: ProductCategory) => {
+      setSelectedCategory(category)
+      setSelectedBrands([])
+      setSelectedNeed(null)
+      setSelectedApplication(null)
+      setSearchQuery('')
+      setViewMode('listing')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+
+    const applyFullListing = () => {
+      setPortfolioUnit('all')
+      setSelectedCategory('all')
+      setSelectedBrands([])
+      setSelectedNeed(null)
+      setSelectedApplication(null)
+      setSearchQuery('')
+      setViewMode('listing')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+
+    const applyHub = () => {
+      setViewMode('hub')
+      setPortfolioUnit('all')
+      setSelectedCategory('all')
+      setSelectedBrands([])
+      setSelectedApplication(null)
+      setSelectedNeed(null)
+      setSearchQuery('')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+
+    // Consome intenção pendente caso o usuário tenha vindo de outra página pelo Header
+    const win = window as unknown as Record<
+      string,
+      { type?: string; brand?: string; category?: ProductCategory } | undefined
+    >
+    const pending = win.__rottaCatalogIntent
+    if (pending) {
+      delete win.__rottaCatalogIntent
+      if (pending.type === 'brand' && pending.brand) applyBrand(pending.brand)
+      else if (pending.type === 'category' && pending.category) applyCategory(pending.category)
+      else if (pending.type === 'listing') applyFullListing()
+      else if (pending.type === 'hub') applyHub()
+    }
+
+    const onSetBrand = (e: Event) => {
+      const detail = (e as CustomEvent<{ brand: string }>).detail
+      if (detail?.brand) {
+        delete win.__rottaCatalogIntent
+        applyBrand(detail.brand)
       }
     }
-    window.addEventListener('setProductCategory', handler)
-    return () => window.removeEventListener('setProductCategory', handler)
+    const onSetCat = (e: Event) => {
+      const detail = (e as CustomEvent<{ category: ProductCategory }>).detail
+      if (detail?.category) {
+        delete win.__rottaCatalogIntent
+        applyCategory(detail.category)
+      }
+    }
+    const onOpenListing = () => {
+      delete win.__rottaCatalogIntent
+      applyFullListing()
+    }
+    const onOpenHub = () => {
+      delete win.__rottaCatalogIntent
+      applyHub()
+    }
+
+    window.addEventListener('setProductBrand', onSetBrand)
+    window.addEventListener('setProductCategory', onSetCat)
+    window.addEventListener('openCatalogListing', onOpenListing)
+    window.addEventListener('openCatalogHub', onOpenHub)
+    return () => {
+      window.removeEventListener('setProductBrand', onSetBrand)
+      window.removeEventListener('setProductCategory', onSetCat)
+      window.removeEventListener('openCatalogListing', onOpenListing)
+      window.removeEventListener('openCatalogHub', onOpenHub)
+    }
   }, [])
 
   // Filtro base de busca textual
@@ -164,17 +324,17 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
     return hay.includes(q)
   }
 
-  // Contagens contextuais de FABRICANTE (sempre refletem os demais filtros ativos — nunca promete 2 e mostra 0!)
+  // Contagens contextuais de FABRICANTE (sempre refletem os demais filtros ativos)
   const brandFacets = useMemo(() => {
     const labelByKey = new Map<string, string>()
     const countByKey = new Map<string, number>()
 
-    for (const p of productsData) {
+    for (const p of catalogProducts) {
       const key = normBrand(p.brand)
       if (!labelByKey.has(key)) labelByKey.set(key, (p.brand || 'Outros').trim())
     }
 
-    for (const p of productsData) {
+    for (const p of catalogProducts) {
       if (selectedCategory !== 'all' && p.category !== selectedCategory) continue
       if (selectedApplication && !matchesApplication(p, selectedApplication)) continue
       if (selectedNeed && !matchesNeed(p, selectedNeed)) continue
@@ -183,7 +343,6 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
       countByKey.set(key, (countByKey.get(key) || 0) + 1)
     }
 
-    // Inclui marcas com contagem > 0 ou já marcadas pelo usuário
     const keys = new Set<string>([...countByKey.keys(), ...selectedBrands])
     return Array.from(keys)
       .map((key) => ({
@@ -199,14 +358,14 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
         if (ib !== -1) return 1
         return b.count - a.count || a.label.localeCompare(b.label, 'pt-BR')
       })
-  }, [productsData, selectedCategory, selectedApplication, selectedNeed, searchQuery, selectedBrands])
+  }, [catalogProducts, selectedCategory, selectedApplication, selectedNeed, searchQuery, selectedBrands])
 
   // Contagens contextuais de APLICAÇÃO
   const applicationCounts = useMemo(() => {
     const map = new Map<ApplicationFilter, number>()
     for (const app of APPLICATIONS) {
       let c = 0
-      for (const p of productsData) {
+      for (const p of catalogProducts) {
         if (selectedCategory !== 'all' && p.category !== selectedCategory) continue
         if (selectedBrands.length > 0 && !selectedBrands.includes(normBrand(p.brand))) continue
         if (selectedNeed && !matchesNeed(p, selectedNeed)) continue
@@ -216,14 +375,14 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
       map.set(app.id, c)
     }
     return map
-  }, [productsData, selectedCategory, selectedBrands, selectedNeed, searchQuery])
+  }, [catalogProducts, selectedCategory, selectedBrands, selectedNeed, searchQuery])
 
   // Contagens contextuais de POR NECESSIDADE
   const needCounts = useMemo(() => {
     const map = new Map<NeedFilter, number>()
     for (const need of NEEDS) {
       let c = 0
-      for (const p of productsData) {
+      for (const p of catalogProducts) {
         if (selectedBrands.length > 0 && !selectedBrands.includes(normBrand(p.brand))) continue
         if (selectedApplication && !matchesApplication(p, selectedApplication)) continue
         if (!matchesSearch(p)) continue
@@ -232,10 +391,10 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
       map.set(need.id, c)
     }
     return map
-  }, [productsData, selectedBrands, selectedApplication, searchQuery])
+  }, [catalogProducts, selectedBrands, selectedApplication, searchQuery])
 
   const filteredProducts = useMemo(() => {
-    const list = productsData.filter((item) => {
+    const list = catalogProducts.filter((item) => {
       if (selectedCategory !== 'all' && item.category !== selectedCategory) return false
       if (selectedBrands.length > 0 && !selectedBrands.includes(normBrand(item.brand))) return false
       if (selectedApplication && !matchesApplication(item, selectedApplication)) return false
@@ -251,7 +410,7 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
       return [...list].sort((a, b) => a.brand.localeCompare(b.brand, 'pt-BR') || a.name.localeCompare(b.name, 'pt-BR'))
     }
     return list
-  }, [productsData, selectedCategory, selectedBrands, selectedApplication, selectedNeed, searchQuery, sortBy])
+  }, [catalogProducts, selectedCategory, selectedBrands, selectedApplication, selectedNeed, searchQuery, sortBy])
 
   const toggleBrand = (brandKey: string) => {
     setSelectedBrands((prev) =>
@@ -259,7 +418,62 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
     )
   }
 
+  const handleSelectPortfolioUnit = (unitId: PortfolioUnitId) => {
+    setPortfolioUnit(unitId)
+    const unit = PORTFOLIO_UNITS.find((u) => u.id === unitId)
+    if (!unit || unitId === 'all') {
+      setSelectedCategory('all')
+      setSelectedNeed(null)
+      setSelectedApplication(null)
+      return
+    }
+    setSelectedCategory('all')
+    setSelectedNeed(unit.needPreset ?? null)
+    setSelectedApplication(unit.appPreset ?? null)
+  }
+
+  const handlePickBrandFromMap = (brandKey: string) => {
+    const unit = PORTFOLIO_UNITS.find((u) => u.id === portfolioUnit)
+    const presetNeed = unit && portfolioUnit !== 'all' ? (unit.needPreset ?? null) : null
+    const presetApp = unit && portfolioUnit !== 'all' ? (unit.appPreset ?? null) : null
+
+    // Só mantém o filtro da frente se essa marca realmente tiver equipamentos nela
+    const hasInUnit = catalogProducts.some((p) => {
+      if (normBrand(p.brand) !== brandKey) return false
+      if (presetApp && !matchesApplication(p, presetApp)) return false
+      if (presetNeed && !matchesNeed(p, presetNeed)) return false
+      return true
+    })
+
+    setSelectedCategory('all')
+    setSelectedBrands([brandKey])
+    setSelectedApplication(hasInUnit ? presetApp : null)
+    setSelectedNeed(hasInUnit ? presetNeed : null)
+    setViewMode('listing')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handleOpenCategoryFromHub = (cat: ProductCategory) => {
+    setSelectedCategory(cat)
+    setSelectedBrands([])
+    setSelectedApplication(null)
+    setSelectedNeed(null)
+    setViewMode('listing')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handleOpenFullCatalog = () => {
+    const unit = PORTFOLIO_UNITS.find((u) => u.id === portfolioUnit)
+    setSelectedCategory('all')
+    setSelectedBrands([])
+    setSelectedNeed(unit && portfolioUnit !== 'all' ? (unit.needPreset ?? null) : null)
+    setSelectedApplication(unit && portfolioUnit !== 'all' ? (unit.appPreset ?? null) : null)
+    setViewMode('listing')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   const clearAllFilters = () => {
+    setPortfolioUnit('all')
     setSelectedCategory('all')
     setSelectedBrands([])
     setSelectedApplication(null)
@@ -283,8 +497,8 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
   }
 
   const comparedProducts = useMemo(
-    () => compareIds.map((id) => productsData.find((p) => p.id === id)).filter(Boolean) as ProductItem[],
-    [compareIds, productsData]
+    () => compareIds.map((id) => catalogProducts.find((p) => p.id === id)).filter(Boolean) as ProductItem[],
+    [compareIds, catalogProducts]
   )
 
   const getProductWhatsappUrl = (product: ProductItem) => {
@@ -297,10 +511,12 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
   const getCompareWhatsappUrl = () => {
     const names = comparedProducts.map((p) => `• ${p.name} (${p.brand})`).join('\n')
     const text = encodeURIComponent(
-      `Olá Douglas! Comparei estes equipamentos no site da Rotta Tecnologia e gostaria de ajuda para escolher o melhor:\n\n${names}`
+      `Olá Douglas! Comparei estes equipamentos no catálogo da Rotta Tecnologia e gostaria de ajuda para escolher o melhor:\n\n${names}`
     )
     return `https://api.whatsapp.com/send?phone=${companyInfo.whatsappRaw}&text=${text}`
   }
+
+  const activeUnitObj = PORTFOLIO_UNITS.find((u) => u.id === portfolioUnit) || PORTFOLIO_UNITS[0]
 
   const renderSidebarContent = () => (
     <div className="space-y-8 text-xs">
@@ -413,18 +629,210 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
     </div>
   )
 
+  // ════════════════════════════════════════════════════════════════════════
+  // VIEW 1 (HUB): PÁGINA INICIAL DO CATÁLOGO — ESCOLHA PELO FABRICANTE
+  // ════════════════════════════════════════════════════════════════════════
+  if (viewMode === 'hub') {
+    const quickCategories: { id: ProductCategory; label: string; icon: React.ElementType }[] = [
+      { id: 'impressoras', label: 'Impressoras & Multifuncionais', icon: Printer },
+      { id: 'scanners', label: 'Scanners Corporativos', icon: ScanLine },
+      { id: 'etiquetas', label: 'Impressoras de Etiquetas', icon: Tag },
+      { id: 'rotuladores', label: 'Rotuladores Eletrônicos', icon: Package },
+    ]
+
+    return (
+      <section className="min-h-[82vh] bg-[#F8FAFE] text-slate-900 py-12 sm:py-16 overflow-x-hidden animate-fadeIn">
+        <div className="container-shell space-y-10">
+          {/* Cabeçalho Editorial + Busca Direta */}
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 lg:gap-10">
+            <div className="flex-1 min-w-0 max-w-2xl space-y-2.5">
+              <span className="block font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#3568FD]">
+                Catálogo de Equipamentos
+              </span>
+              <h1 className="text-3xl sm:text-4xl lg:text-[40px] font-extrabold tracking-[-0.03em] text-[#25174E] leading-[1.12]">
+                Comece pelo fabricante que você já conhece
+              </h1>
+              <p className="text-sm sm:text-base text-slate-500 leading-relaxed max-w-xl">
+                Escolha uma frente de atuação ou clique diretamente em uma marca para abrir os modelos disponíveis para locação e venda.
+              </p>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (searchQuery.trim()) {
+                  setViewMode('listing')
+                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                }
+              }}
+              className="relative w-full lg:w-[360px] shrink-0"
+            >
+              <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Buscar por modelo ou marca..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full rounded-full border border-slate-200 bg-white pl-11 pr-24 py-3 text-sm text-slate-800 placeholder-slate-400 shadow-sm focus:border-[#3568FD] focus:outline-none focus:ring-2 focus:ring-blue-100"
+              />
+              {searchQuery.trim() && (
+                <button
+                  type="submit"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full bg-[#25174E] hover:bg-[#3568FD] px-3.5 py-1.5 text-xs font-bold text-white cursor-pointer"
+                >
+                  Buscar
+                </button>
+              )}
+            </form>
+          </div>
+
+          {/* Barra Horizontal de Frentes de Atuação */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              {PORTFOLIO_UNITS.map((unit) => {
+                const isActive = portfolioUnit === unit.id
+                return (
+                  <button
+                    key={unit.id}
+                    type="button"
+                    onClick={() => handleSelectPortfolioUnit(unit.id)}
+                    className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-[#25174E] text-white shadow-sm'
+                        : 'bg-white border border-slate-200/90 text-slate-600 hover:border-[#3568FD]/50 hover:text-[#25174E]'
+                    }`}
+                  >
+                    {unit.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleOpenFullCatalog}
+              className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#3568FD] hover:text-[#25174E] transition-colors cursor-pointer"
+            >
+              <span>
+                Ver todos ({filteredProducts.length}{' '}
+                {filteredProducts.length === 1 ? 'equipamento' : 'equipamentos'})
+              </span>
+              <ArrowRight size={14} />
+            </button>
+          </div>
+
+          {/* Grade Principal de Fabricantes (Cards amplos e limpos) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
+            {PORTFOLIO_BRAND_CARDS.map((b) => {
+              const LogoComp = b.Component
+              const isInUnit = activeUnitObj.brands.includes(b.key)
+              const totalForBrand = catalogProducts.filter((p) => normBrand(p.brand) === b.key).length
+
+              return (
+                <button
+                  key={b.key}
+                  type="button"
+                  onClick={() => handlePickBrandFromMap(b.key)}
+                  className={`group relative flex flex-col items-center justify-between rounded-3xl border bg-white p-7 sm:p-8 text-center transition-all duration-300 cursor-pointer ${
+                    isInUnit
+                      ? 'border-slate-200/90 shadow-sm hover:border-[#3568FD]/50 hover:shadow-[0_18px_40px_-18px_rgba(37,23,78,0.22)] hover:-translate-y-1.5'
+                      : 'border-slate-200/60 bg-white/55 opacity-40 hover:opacity-90 hover:-translate-y-1'
+                  }`}
+                >
+                  <div className="h-14 flex items-center justify-center my-2">
+                    <LogoComp className="h-7 sm:h-8 w-auto max-w-[165px] transition-transform duration-300 group-hover:scale-105" />
+                  </div>
+
+                  <div className="mt-4 space-y-1">
+                    <span className="block text-xs font-semibold text-slate-500">
+                      {b.specialty}
+                    </span>
+                    <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[#25174E]">
+                      {totalForBrand} {totalForBrand === 1 ? 'modelo disponível' : 'modelos disponíveis'}
+                    </span>
+                  </div>
+
+                  <div className="mt-5 pt-4 w-full border-t border-slate-100 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#3568FD] group-hover:gap-2.5 transition-all">
+                    <span>Explorar marca</span>
+                    <ArrowRight size={14} />
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Atalhos Rápidos por Categoria + Botão Catálogo Completo */}
+          <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-3">
+              <span className="block font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                Ou navegue direto por tipo de equipamento
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {quickCategories.map((cat) => {
+                  const Icon = cat.icon
+                  const count = catalogProducts.filter((p) => p.category === cat.id).length
+                  if (count === 0) return null
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => handleOpenCategoryFromHub(cat.id)}
+                      className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-[#FAFBFD] hover:border-[#3568FD] hover:bg-blue-50/50 hover:text-[#3568FD] px-4 py-2 text-xs font-bold text-slate-700 transition-colors cursor-pointer"
+                    >
+                      <Icon size={14} className="text-[#3568FD]" />
+                      <span>{cat.label}</span>
+                      <span className="text-[11px] font-semibold text-slate-400">{count}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleOpenFullCatalog}
+              className="rotta-pill bg-[#25174E] hover:bg-[#3568FD] text-white px-6 py-3.5 text-xs sm:text-sm shrink-0 self-start lg:self-auto cursor-pointer"
+            >
+              <Layers size={15} className="text-[#2CE3FD]" />
+              <span>Ver catálogo completo</span>
+              <ArrowRight size={15} />
+            </button>
+          </div>
+        </div>
+      </section>
+    )
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  // VIEW 2 (LISTING): CATÁLOGO COMPLETO COM SIDEBAR DE FILTROS + COMPARADOR
+  // ════════════════════════════════════════════════════════════════════════
   return (
-    <section className="min-h-screen bg-white text-slate-900 pb-20">
-      {/* ── Faixa Superior Compacta de Título + Busca ── */}
-      <div className="border-b border-slate-200/80 bg-[#FAFBFD]">
-        <div className="container-shell py-6 sm:py-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#160D33]">
-              Catálogo de Equipamentos
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Equipamentos homologados para locação (outsourcing) ou venda direta com suporte técnico Rotta.
-            </p>
+    <section className="min-h-screen bg-white text-slate-900 pb-20 animate-fadeIn">
+      {/* Faixa Superior Limpa da Listagem (Voltar aos Fabricantes + Busca) */}
+      <div className="border-b border-slate-200/80 bg-[#F8FAFE]">
+        <div className="container-shell py-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode('hub')
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white hover:border-[#3568FD] hover:text-[#3568FD] px-3.5 py-2 text-xs font-bold text-[#25174E] transition-colors cursor-pointer"
+            >
+              <ArrowLeft size={14} />
+              <span>Fabricantes</span>
+            </button>
+
+            <div>
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#25174E] leading-tight">
+                {selectedBrands.length === 1
+                  ? `Catálogo ${brandFacets.find((b) => b.key === selectedBrands[0])?.label || ''}`
+                  : selectedCategory !== 'all'
+                    ? CATEGORY_LABELS[selectedCategory]
+                    : 'Catálogo de Equipamentos'}
+              </h1>
+            </div>
           </div>
 
           <div className="flex items-center gap-2.5 w-full md:w-auto">
@@ -460,8 +868,8 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
         </div>
       </div>
 
-      {/* ── Corpo Principal: Sidebar à Esquerda + Grade 3 Colunas à Direita (Padrão Cogra) ── */}
-      <div className="container-shell pt-8">
+      {/* ── CORPO DA LISTAGEM: SIDEBAR À ESQUERDA + GRADE 3 COLUNAS À DIREITA ── */}
+      <div id="catalogo-lista" className="container-shell pt-8">
         <div className="flex flex-col lg:flex-row gap-10 items-start">
           {/* Sidebar Desktop */}
           <aside className="hidden lg:block w-60 shrink-0 sticky top-24">
@@ -472,7 +880,7 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
           {mobileFiltersOpen && (
             <div className="fixed inset-0 z-50 lg:hidden flex">
               <div
-                className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+                className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm"
                 onClick={() => setMobileFiltersOpen(false)}
               />
               <div className="relative z-10 w-80 max-w-[85vw] bg-white h-full overflow-y-auto p-6 shadow-2xl">
@@ -587,7 +995,7 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
             <div className="flex flex-wrap items-center justify-between gap-3 pb-6 mb-6 border-b border-slate-100">
               <div className="text-sm text-slate-600">
                 <strong className="font-extrabold text-[#160D33]">{filteredProducts.length}</strong>{' '}
-                {filteredProducts.length === 1 ? 'produto' : 'produtos'}
+                {filteredProducts.length === 1 ? 'equipamento' : 'equipamentos'}
               </div>
 
               <div className="flex flex-wrap items-center gap-4 sm:gap-6">
@@ -616,7 +1024,7 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
               </div>
             </div>
 
-            {/* Grade de Produtos (3 colunas limpas no desktop) */}
+            {/* Grade de Equipamentos (3 colunas limpas no desktop) */}
             {filteredProducts.length === 0 ? (
               <div className="rounded-3xl border border-slate-200 bg-[#FAFBFD] p-12 text-center space-y-3">
                 <Package size={38} className="mx-auto text-slate-300" />
@@ -645,7 +1053,7 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
                       key={product.id}
                       className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white transition-all duration-300 hover:border-[#3568FD]/40 hover:shadow-[0_14px_34px_-16px_rgba(37,23,78,0.18)]"
                     >
-                      {/* Área Superior de Imagem (Fundo cinza suave + Selo no topo esquerdo) */}
+                      {/* Área Superior de Imagem */}
                       <div
                         onClick={() => onSelectProduct(product.id)}
                         className="relative bg-[#F2F4F8] p-4 sm:p-5 cursor-pointer"
@@ -666,7 +1074,7 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
                                   target.src = '/placeholder.svg'
                                 }
                               }}
-                              className="max-h-full max-w-full h-auto w-auto object-contain transition-transform duration-500 group-hover:scale-106 select-none"
+                              className="max-h-full max-w-full h-auto w-auto object-contain transition-transform duration-500 group-hover:scale-105 select-none"
                             />
                           ) : (
                             <div className="flex flex-col items-center justify-center text-center text-slate-400 px-3">
@@ -743,7 +1151,7 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
         </div>
       </div>
 
-      {/* ── Barra Flutuante de Comparação (quando o cliente marca 1 a 3 equipamentos) ── */}
+      {/* ── Barra Flutuante de Comparação ── */}
       {comparedProducts.length > 0 && (
         <div className="fixed bottom-4 left-4 right-4 z-40 flex justify-center pointer-events-none">
           <div className="pointer-events-auto w-full max-w-3xl rounded-2xl bg-[#25174E] text-white px-4 sm:px-5 py-3 shadow-2xl border border-white/15 flex flex-wrap items-center justify-between gap-3">
@@ -783,7 +1191,7 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
       {/* ── Modal Comparativo Lado a Lado ── */}
       {isCompareModalOpen && comparedProducts.length > 0 && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 backdrop-blur-xs p-3 sm:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 backdrop-blur-sm p-3 sm:p-6"
           onClick={() => setIsCompareModalOpen(false)}
         >
           <div

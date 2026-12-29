@@ -110,7 +110,7 @@ export function Footer({ onNavigate }: FooterProps) {
                   { id: 'home', label: 'Início' },
                   { id: 'sobre', label: 'Sobre Nós' },
                   { id: 'servicos', label: 'Serviços' },
-                  { id: 'produtos', label: 'Produtos & Loja' },
+                  { id: 'produtos', label: 'Catálogo' },
                   { id: 'contato', label: 'Contato' },
                 ] as const
               ).map((item) => (
@@ -193,7 +193,7 @@ export function Footer({ onNavigate }: FooterProps) {
                   }}
                   className="hover:text-[#25174E] transition-colors text-left font-semibold text-[#3568FD] cursor-pointer"
                 >
-                  Catálogo Brother, Epson, Dell & Zebra
+                  Catálogo Brother, Konica Minolta, Lexmark, Epson & Zebra
                 </button>
               </li>
             </ul>

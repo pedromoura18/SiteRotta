@@ -36,7 +36,7 @@ export default function App() {
         setCurrentPage('sobre')
       } else if (hash === '#/servicos') {
         setCurrentPage('servicos')
-      } else if (hash === '#/produtos') {
+      } else if (hash === '#/catalogo' || hash === '#/produtos') {
         setCurrentPage('produtos')
       } else if (hash === '#/contato') {
         setCurrentPage('contato')
@@ -64,7 +64,8 @@ export default function App() {
   const handleNavigate = (page: NavPage) => {
     setSelectedProductId(null)
     setCurrentPage(page)
-    const newHash = page === 'home' ? '#/' : `#/${page}`
+    const newHash =
+      page === 'home' ? '#/' : page === 'produtos' ? '#/catalogo' : `#/${page}`
     if (window.location.hash !== newHash) {
       window.location.hash = newHash
     }
@@ -79,7 +80,7 @@ export default function App() {
 
   const handleBackToCatalog = () => {
     setSelectedProductId(null)
-    window.location.hash = '#/produtos'
+    window.location.hash = '#/catalogo'
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 

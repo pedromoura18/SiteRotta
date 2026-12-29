@@ -84,6 +84,30 @@ export function ZebraLogo({ className = 'h-7 w-auto' }: LogoProps) {
   )
 }
 
+export function LexmarkLogo({ className = 'h-7 w-auto' }: LogoProps) {
+  return (
+    <svg viewBox="0 0 220 50" className={className} fill="none" role="img" aria-label="Lexmark">
+      {/* Ícone quadrado verde clássico da Lexmark com diamante interno */}
+      <g transform="translate(8, 9)">
+        <rect x="0" y="0" width="32" height="32" rx="4" fill="#00A651" />
+        <polygon points="16,4 28,16 16,28 4,16" fill="#7AC943" />
+        <polygon points="16,9 23,16 16,23 9,16" fill="#FFFFFF" />
+      </g>
+      <text
+        x="50"
+        y="33"
+        fontFamily="'Montserrat', 'Segoe UI', sans-serif"
+        fontWeight="600"
+        fontSize="27"
+        letterSpacing="-0.5"
+        fill="#475569"
+      >
+        Lexmark
+      </text>
+    </svg>
+  )
+}
+
 export const partnerBrandList = [
   { id: 'konica-minolta', name: 'Konica Minolta', tag: 'Alta Produção & A3', Component: KonicaMinoltaLogo },
   { id: 'brother', name: 'Brother', tag: 'Impressão & Scanners', Component: BrotherLogo },

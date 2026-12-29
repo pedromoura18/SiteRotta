@@ -5,7 +5,6 @@ import {
   Award,
   CalendarCheck,
   ChevronRight,
-  Cpu,
   Headset,
   Layers,
   MapPin,
@@ -100,15 +99,17 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
   // FAQ Accordion (um aberto por vez, inicia fechado e limpo)
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null)
 
+  // Apenas as 5 marcas ativas no catálogo (Brother, Lexmark, Konica Minolta, Zebra, Epson)
+  const ALLOWED_HOME_BRANDS = new Set(['brother', 'lexmark', 'konica minolta', 'zebra', 'epson'])
+
   // Produtos filtrados na home (limitado a 4 em destaque)
   const featuredProducts = productsData
+    .filter((p) => ALLOWED_HOME_BRANDS.has(String(p.brand || '').trim().toLowerCase()))
     .filter((p) => {
       if (homeProductCategory === 'impressoras') return p.category === 'impressoras'
       if (homeProductCategory === 'scanners') return p.category === 'scanners'
       if (homeProductCategory === 'etiquetas')
         return p.category === 'etiquetas' || p.category === 'rotuladores'
-      if (homeProductCategory === 'perifericos')
-        return p.category === 'perifericos' || p.category === 'automacao'
       return true
     })
     .slice(0, 4)
@@ -760,7 +761,7 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
                 Catálogo Homologado para sua Empresa
               </h2>
               <p className="text-sm sm:text-base text-slate-600">
-                Selecione uma categoria para conferir equipamentos Brother, Epson, Canon, Dell e Zebra disponíveis para locação e venda.
+                Selecione uma categoria para conferir equipamentos Brother, Konica Minolta, Lexmark, Epson e Zebra disponíveis para locação e venda.
               </p>
             </div>
 
@@ -782,7 +783,6 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
                 { id: 'impressoras', label: 'Impressoras & Multifuncionais', icon: Printer },
                 { id: 'scanners', label: 'Scanners Corporativos', icon: Package },
                 { id: 'etiquetas', label: 'Rotuladores & Etiquetas', icon: Tag },
-                { id: 'perifericos', label: 'Periféricos & Automação', icon: Cpu },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon
