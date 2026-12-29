@@ -98,8 +98,8 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
 
   // Aba de produtos em destaque na Home
   const [homeProductCategory, setHomeProductCategory] = useState<ProductCategory>('impressoras')
-  // FAQ Accordion (um aberto por vez)
-  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0)
+  // FAQ Accordion (um aberto por vez, inicia fechado e limpo)
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null)
 
   // Produtos filtrados na home (limitado a 4 em destaque)
   const featuredProducts = productsData
@@ -764,15 +764,8 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
 
       {/* =========================================
           4. (03) VITRINE DE PRODUTOS HOMOLOGADOS (SANITY CMS)
-             (Fundo claro sofisticado + faixa geométrica lateral inspirada no papel timbrado Pág. 18!)
          ========================================= */}
-      <section className="relative py-16 sm:py-24 bg-[#F7F9FE] border-y border-[#3568FD]/15 overflow-hidden">
-        <BrandPattern
-          variant="strip-vertical"
-          tone="light"
-          opacity={0.95}
-          className="hidden xl:block absolute top-0 right-0 h-full w-24"
-        />
+      <section className="relative py-16 sm:py-24 bg-[#F7F9FE] border-y border-slate-200/80 overflow-hidden">
         <div className="container-shell relative z-10">
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-5 mb-9 reveal-on-scroll">
             <div className="max-w-2xl space-y-2.5">
@@ -1012,51 +1005,49 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
         </div>
       </section>
 
-      <section className="py-16 sm:py-24 bg-[#F7F9FE] border-t border-[#3568FD]/15">
+      <section className="py-20 sm:py-28 bg-[#F4F6FA] border-t border-slate-200/70">
         <div className="container-shell">
-          <div className="grid gap-10 lg:grid-cols-12 items-start">
-            <div className="lg:col-span-4 space-y-3 reveal-on-scroll">
-              <div className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#3568FD]">
-                <span>(05)</span>
-                <span className="h-px w-6 bg-[#3568FD]/40" />
-                <span>Dúvidas Frequentes</span>
+          <div className="max-w-6xl mx-auto grid gap-12 lg:grid-cols-12 items-start">
+            <div className="lg:col-span-5 space-y-5 reveal-on-scroll">
+              <div className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#25174E]/75">
+                (05) DÚVIDAS
               </div>
-              <h2 className="text-3xl sm:text-4xl font-black tracking-[-0.03em] text-[#160D33] leading-tight">
-                Tudo claro antes de começar.
+              <h2 className="text-4xl sm:text-5xl lg:text-[54px] font-light tracking-[-0.04em] text-[#160D33] leading-[1.06]">
+                Algumas coisas que você{' '}
+                <em className="italic font-light text-[#3568FD]">
+                  pode estar se perguntando.
+                </em>
               </h2>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Ainda tem alguma dúvida sobre locação, franquia de páginas ou atendimento? Nossa equipe responde na hora pelo WhatsApp.
-              </p>
             </div>
 
-            <div className="lg:col-span-8 divide-y divide-slate-200 border-y border-slate-200 reveal-on-scroll">
+            <div className="lg:col-span-7 divide-y divide-slate-300/80 border-y border-slate-300/80 reveal-on-scroll">
               {HOME_FAQ_ITEMS.map((item, idx) => {
                 const isOpen = openFaqIdx === idx
                 return (
-                  <div key={item.q} className="py-1">
+                  <div key={item.q}>
                     <button
                       type="button"
                       onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
                       aria-expanded={isOpen}
-                      className="w-full py-5 flex items-center justify-between gap-4 text-left group cursor-pointer"
+                      className="w-full py-6 flex items-center justify-between gap-6 text-left group cursor-pointer"
                     >
-                      <span className="text-sm sm:text-base font-extrabold text-[#160D33] group-hover:text-[#3568FD] transition-colors">
+                      <span className="text-sm sm:text-[16px] font-medium text-[#160D33] group-hover:text-[#3568FD] transition-colors">
                         {item.q}
                       </span>
                       <span
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-all duration-300 ${
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-all duration-300 ${
                           isOpen
-                            ? 'bg-[#160D33] border-[#160D33] text-[#2CE3FD] rotate-45'
-                            : 'bg-slate-50 border-slate-200 text-slate-500 group-hover:border-[#3568FD] group-hover:text-[#3568FD]'
+                            ? 'bg-[#25174E] border-[#25174E] text-[#2CE3FD] rotate-45'
+                            : 'bg-transparent border-slate-300 text-slate-600 group-hover:border-[#3568FD] group-hover:text-[#3568FD]'
                         }`}
                       >
-                        <Plus size={16} />
+                        <Plus size={16} strokeWidth={1.75} />
                       </span>
                     </button>
 
                     <div className="rotta-accordion-content" data-open={isOpen}>
                       <div className="rotta-accordion-inner">
-                        <p className="pb-5 pr-8 text-xs sm:text-sm leading-relaxed text-slate-600">
+                        <p className="pb-6 pr-12 text-xs sm:text-sm leading-relaxed text-slate-600">
                           {item.a}
                         </p>
                       </div>
