@@ -22,7 +22,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { PartnerLogos } from './PartnerLogos'
-import { BrandCornerBrackets, BrandPattern } from './BrandPattern'
+import { BrandCornerBrackets } from './BrandPattern'
 import { useSiteData } from '../context/SiteContext'
 import { useScrollReveal } from '../utils/useParallax'
 import {
@@ -358,13 +358,6 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
           <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#25174E]/95 via-[#25174E]/82 to-[#25174E]/40" />
           <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#25174E]/95 via-transparent to-[#25174E]/45" />
           <div className="pointer-events-none absolute inset-0 z-10 bg-rotta-grid opacity-45" />
-          {/* Recorte geométrico sutil da identidade visual no canto superior direito */}
-          <BrandPattern
-            variant="corner"
-            tone="subtle"
-            opacity={0.9}
-            className="absolute top-0 right-0 z-10 w-44 h-44 sm:w-64 sm:h-64"
-          />
 
           {/* Spotlight dinâmico seguindo o cursor (desktop) */}
           <div
@@ -591,14 +584,6 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
                   style={{ zIndex: 10 + index }}
                   className={`rotta-stack-card lg:sticky lg:top-24 rounded-[28px] sm:rounded-[32px] border p-6 sm:p-9 lg:p-12 shadow-[0_20px_50px_-20px_rgba(37,23,78,0.2)] overflow-hidden relative ${cardClasses}`}
                 >
-                  {/* Recorte geométrico discreto oficial da marca no canto superior direito */}
-                  <BrandPattern
-                    variant="corner"
-                    tone={isDark ? 'subtle' : 'light'}
-                    opacity={isDark ? 0.85 : 0.75}
-                    className="absolute top-0 right-0 w-40 h-40 sm:w-52 sm:h-52"
-                  />
-
                   <div className="relative z-10 grid gap-8 lg:grid-cols-12 lg:items-center">
                     {/* Lado Esquerdo: Conteúdo */}
                     <div className="lg:col-span-7 space-y-5">
@@ -887,13 +872,6 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
       <section className="py-14 sm:py-20 bg-[#F6F8FC]">
         <div className="container-shell">
           <div className="relative rounded-[28px] sm:rounded-[34px] bg-white border border-slate-200/90 shadow-sm px-6 sm:px-10 lg:px-14 py-12 sm:py-16 overflow-hidden">
-            <BrandPattern
-              variant="corner"
-              tone="light"
-              opacity={0.45}
-              className="hidden sm:block absolute top-0 right-0 w-40 h-40 sm:w-52 sm:h-52"
-            />
-
             <div className="relative z-10 space-y-10">
               {/* Cabeçalho */}
               <div className="max-w-2xl space-y-3.5 reveal-on-scroll">
@@ -979,13 +957,6 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
          ========================================= */}
       <section className="py-10 sm:py-14 px-2.5 sm:px-4 lg:px-5 bg-[#EEF2F9]">
         <div className="relative mx-auto max-w-[1520px] rounded-[28px] sm:rounded-[34px] bg-white border border-[#25174E]/10 shadow-[0_16px_44px_-20px_rgba(37,23,78,0.14)] py-10 sm:py-12 overflow-hidden">
-          <BrandPattern
-            variant="corner"
-            tone="light"
-            opacity={0.55}
-            className="absolute top-0 right-0 w-36 h-36 sm:w-44 sm:h-44"
-          />
-
           <div className="relative z-10 container-shell text-center max-w-2xl mx-auto mb-6 space-y-2.5 reveal-on-scroll">
             <div className="inline-flex items-center gap-2 rounded-full border border-[#3568FD]/20 bg-[#EEF4FF] px-3.5 py-1 font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.18em] text-[#3568FD]">
               <Award size={13} />

@@ -16,7 +16,6 @@ import {
   X,
 } from 'lucide-react'
 import { useSiteData } from '../context/SiteContext'
-import { BrandPattern } from './BrandPattern'
 import { useScrollReveal } from '../utils/useParallax'
 import type { ProductCategory, ProductItem } from '../data/site'
 
@@ -80,13 +79,6 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
     <section className="min-h-screen bg-[#F5F7FB] text-slate-900 pb-16">
       {/* ── Cabeçalho Editorial Limpo e Proporcional do Catálogo ── */}
       <div className="relative overflow-hidden bg-white border-b border-slate-200/80 py-10 sm:py-12">
-        <BrandPattern
-          variant="corner"
-          tone="light"
-          opacity={0.32}
-          className="hidden sm:block absolute top-0 right-0 w-36 h-36 lg:w-44 lg:h-44"
-        />
-
         <div className="container-shell relative z-10">
           <div className="max-w-2xl space-y-4">
             <div className="hero-text-animate inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#3568FD]">

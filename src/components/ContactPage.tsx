@@ -11,7 +11,6 @@ import {
   User,
 } from 'lucide-react'
 import { FacebookIcon, InstagramIcon, LinkedinIcon } from './SocialIcons'
-import { BrandPattern } from './BrandPattern'
 import { useSiteData } from '../context/SiteContext'
 import { useScrollReveal } from '../utils/useParallax'
 import type { NavPage } from './Header'
@@ -53,13 +52,6 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
     <div className="min-h-screen bg-[#F5F7FB] text-slate-900 pb-16">
       {/* ─── 1. Cabeçalho Editorial Limpo e Proporcional de Contato ─── */}
       <section className="relative overflow-hidden bg-white border-b border-slate-200/80 py-10 sm:py-12">
-        <BrandPattern
-          variant="corner"
-          tone="light"
-          opacity={0.32}
-          className="hidden sm:block absolute top-0 right-0 w-36 h-36 lg:w-44 lg:h-44"
-        />
-
         <div className="container-shell relative z-10">
           <div className="max-w-2xl space-y-4">
             <div className="hero-text-animate inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#3568FD]">
