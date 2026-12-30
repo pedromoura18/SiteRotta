@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { useSiteData } from '../context/SiteContext'
+import { getHighResProductImageUrl } from '../data/productEnrichment'
 import {
   BrotherLogo,
   EpsonLogo,
@@ -1104,19 +1105,19 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
                       key={product.id}
                       className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white transition-all duration-300 hover:border-[#3568FD]/40 hover:shadow-[0_14px_34px_-16px_rgba(37,23,78,0.18)]"
                     >
-                      {/* Área Superior de Imagem */}
+                      {/* Área Superior de Imagem Ampliada */}
                       <div
                         onClick={() => onSelectProduct(product.id)}
-                        className="relative bg-[#F2F4F8] p-4 sm:p-5 cursor-pointer"
+                        className="relative bg-[#F2F4F8] p-3 cursor-pointer"
                       >
-                        <span className="inline-block rounded-full bg-[#25174E] px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#2CE3FD] mb-3">
+                        <span className="absolute top-5 left-5 z-10 rounded-full bg-[#25174E]/95 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#2CE3FD] shadow-sm">
                           {shortBadge}
                         </span>
 
-                        <div className="h-48 w-full rounded-xl bg-white flex items-center justify-center p-4 overflow-hidden">
+                        <div className="h-60 sm:h-64 w-full rounded-xl bg-white flex items-center justify-center p-2 overflow-hidden">
                           {product.images && product.images.length > 0 ? (
                             <img
-                              src={product.images[0]}
+                              src={getHighResProductImageUrl(product.images[0], 900)}
                               alt={product.name}
                               loading="lazy"
                               onError={(e) => {
@@ -1129,7 +1130,7 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
                             />
                           ) : (
                             <div className="flex flex-col items-center justify-center text-center text-slate-400 px-3">
-                              <Printer size={34} className="text-[#3568FD]/60 mb-2" />
+                              <Printer size={38} className="text-[#3568FD]/60 mb-2" />
                               <span className="text-[11px] font-bold text-slate-600">{product.brand}</span>
                               <span className="text-[10px] text-slate-400 mt-0.5">
                                 Foto sob consulta

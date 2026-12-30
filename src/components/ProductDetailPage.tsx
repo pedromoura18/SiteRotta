@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Headset,
-  Maximize2,
   MessageCircle,
   PhoneCall,
   Printer,
@@ -15,7 +14,6 @@ import {
   Share2,
   ShieldCheck,
   SlidersHorizontal,
-  X,
 } from 'lucide-react'
 import { useSiteData } from '../context/SiteContext'
 import {
@@ -41,7 +39,8 @@ export function ProductDetailPage({
   const profile = useMemo(() => getProductProfile(product), [product])
 
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
-  const [lightboxOpen, setLightboxOpen] = useState(false)
+  const [isZooming, setIsZooming] = useState(false)
+  const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50 })
   const [copied, setCopied] = useState(false)
   const [touchStartX, setTouchStartX] = useState<number | null>(null)
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
@@ -49,7 +48,8 @@ export function ProductDetailPage({
   // Reinicia galeria e abre o primeiro grupo da ficha técnica ao trocar de equipamento
   useEffect(() => {
     setCurrentImageIndex(0)
-    setLightboxOpen(false)
+    setIsZooming(false)
+    setZoomOrigin({ x: 50, y: 50 })
     const firstId = profile.specGroups[0]?.id
     setOpenGroups(firstId ? { [firstId]: true } : {})
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -66,30 +66,25 @@ export function ProductDetailPage({
 
   const nextImage = () => {
     if (images.length <= 1) return
+    setIsZooming(false)
     setCurrentImageIndex((prev) => (prev + 1) % images.length)
   }
 
   const prevImage = () => {
     if (images.length <= 1) return
+    setIsZooming(false)
     setCurrentImageIndex((prev) => (prev - 1 + images.length) % images.length)
   }
 
-  // Navegação por teclado no Lightbox
-  useEffect(() => {
-    if (!lightboxOpen) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxOpen(false)
-      else if (e.key === 'ArrowRight') nextImage()
-      else if (e.key === 'ArrowLeft') prevImage()
-    }
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.body.style.overflow = prevOverflow
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [lightboxOpen, images.length])
+  const handleZoomMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!hasRealImages) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100))
+    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100))
+    setZoomOrigin({ x, y })
+    if (!isZooming) setIsZooming(true)
+  }
 
   const whatsappUrl = useMemo(() => {
     const text = encodeURIComponent(
@@ -218,13 +213,23 @@ export function ProductDetailPage({
             </button>
           </div>
 
-          {/* Grid Principal: Foto Grande na Esquerda (6 cols) + Descrição na Direita (6 cols) */}
-          <div className="mt-8 lg:mt-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+          {/* Grid Principal: Foto Grande na Esquerda (7 cols) + Descrição na Direita (5 cols) */}
+          <div className="mt-8 lg:mt-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
             {/* ── COLUNA ESQUERDA: PALCO GRANDE DA FOTO + MINIATURAS ── */}
-            <div className="lg:col-span-6 space-y-4">
+            <div className="lg:col-span-7 space-y-4">
               <div
-                className="group relative h-[330px] sm:h-[420px] lg:h-[480px] w-full overflow-hidden rounded-[28px] bg-white shadow-[0_28px_70px_-20px_rgba(0,0,0,0.55)] border border-white/20 flex items-center justify-center p-5 sm:p-8"
-                onTouchStart={(e) => handleSwipeStart(e.touches[0]?.clientX)}
+                className={`group relative h-[380px] sm:h-[480px] lg:h-[540px] w-full overflow-hidden rounded-[28px] bg-white shadow-[0_28px_70px_-20px_rgba(0,0,0,0.55)] border border-white/20 flex items-center justify-center p-2 sm:p-3 ${
+                  hasRealImages ? 'lg:cursor-zoom-in' : ''
+                }`}
+                onMouseEnter={() => {
+                  if (hasRealImages) setIsZooming(true)
+                }}
+                onMouseMove={handleZoomMove}
+                onMouseLeave={() => setIsZooming(false)}
+                onTouchStart={(e) => {
+                  setIsZooming(false)
+                  handleSwipeStart(e.touches[0]?.clientX)
+                }}
                 onTouchEnd={(e) => handleSwipeEnd(e.changedTouches[0]?.clientX)}
               >
                 {hasRealImages ? (
@@ -232,14 +237,20 @@ export function ProductDetailPage({
                     key={currentImageIndex}
                     src={images[currentImageIndex]}
                     alt={`${product.name} - Foto ${currentImageIndex + 1}`}
-                    onClick={() => setLightboxOpen(true)}
                     onError={(e) => {
                       const target = e.target as HTMLImageElement
                       if (!target.src.includes('placeholder.svg')) {
                         target.src = '/placeholder.svg'
                       }
                     }}
-                    className="h-full w-full object-contain cursor-zoom-in transition-transform duration-500 group-hover:scale-[1.03] select-none animate-fadeIn"
+                    style={{
+                      transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
+                      transform: isZooming ? 'scale(2.15)' : 'scale(1)',
+                      transition: isZooming
+                        ? 'transform 140ms ease-out'
+                        : 'transform 220ms ease-out',
+                    }}
+                    className="h-full w-full object-contain select-none will-change-transform"
                   />
                 ) : (
                   <div className="w-full h-full rounded-2xl bg-gradient-to-br from-[#F8FAFE] via-blue-50/40 to-indigo-50/50 border border-dashed border-slate-200 flex flex-col items-center justify-center text-center px-6">
@@ -258,49 +269,52 @@ export function ProductDetailPage({
                   </div>
                 )}
 
-                {/* Selo discreto no topo esquerdo */}
+                {/* Selo discreto no topo esquerdo (some suavemente durante o zoom para não atrapalhar) */}
                 {product.badge && (
-                  <span className="pointer-events-none absolute top-4 left-4 rounded-full bg-[#25174E] px-3 py-1 text-[10px] font-black uppercase tracking-wider text-[#2CE3FD] shadow-sm">
+                  <span
+                    className={`pointer-events-none absolute top-4 left-4 rounded-full bg-[#25174E] px-3 py-1 text-[10px] font-black uppercase tracking-wider text-[#2CE3FD] shadow-sm transition-opacity duration-200 ${
+                      isZooming ? 'opacity-0' : 'opacity-100'
+                    }`}
+                  >
                     {product.badge}
                   </span>
                 )}
 
-                {/* Botão Ampliar + Contador */}
-                {hasRealImages && (
-                  <div className="absolute top-4 right-4 flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setLightboxOpen(true)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/75 hover:bg-[#25174E] text-white px-3 py-1.5 text-[11px] font-bold backdrop-blur-sm transition-colors cursor-pointer"
-                      aria-label="Ampliar foto em tela cheia"
-                    >
-                      <Maximize2 size={13} />
-                      <span className="hidden sm:inline">Ampliar</span>
-                    </button>
-                  </div>
-                )}
-
                 {images.length > 1 && (
-                  <div className="pointer-events-none absolute bottom-4 right-4 rounded-full bg-slate-900/70 backdrop-blur-sm px-3 py-1 text-[11px] font-semibold text-white">
+                  <div
+                    className={`pointer-events-none absolute bottom-4 right-4 rounded-full bg-slate-900/70 backdrop-blur-sm px-3 py-1 text-[11px] font-semibold text-white transition-opacity duration-200 ${
+                      isZooming ? 'opacity-0' : 'opacity-100'
+                    }`}
+                  >
                     {currentImageIndex + 1} / {images.length}
                   </div>
                 )}
 
-                {/* Setas de navegação no palco principal */}
+                {/* Setas de navegação no palco principal (pausam zoom ao passar o mouse) */}
                 {images.length > 1 && (
                   <>
                     <button
                       type="button"
-                      onClick={prevImage}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-[#25174E] shadow-md border border-slate-200/80 transition-all hover:bg-[#25174E] hover:text-white cursor-pointer"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        prevImage()
+                      }}
+                      onMouseEnter={() => setIsZooming(false)}
+                      onMouseMove={(e) => e.stopPropagation()}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-[#25174E] shadow-md border border-slate-200/80 transition-all hover:bg-[#25174E] hover:text-white cursor-pointer"
                       aria-label="Foto anterior"
                     >
                       <ChevronLeft size={20} />
                     </button>
                     <button
                       type="button"
-                      onClick={nextImage}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-[#25174E] shadow-md border border-slate-200/80 transition-all hover:bg-[#25174E] hover:text-white cursor-pointer"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        nextImage()
+                      }}
+                      onMouseEnter={() => setIsZooming(false)}
+                      onMouseMove={(e) => e.stopPropagation()}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-[#25174E] shadow-md border border-slate-200/80 transition-all hover:bg-[#25174E] hover:text-white cursor-pointer"
                       aria-label="Próxima foto"
                     >
                       <ChevronRight size={20} />
@@ -319,7 +333,7 @@ export function ProductDetailPage({
                         key={`${idx}-${img}`}
                         type="button"
                         onClick={() => setCurrentImageIndex(idx)}
-                        className={`relative h-16 w-16 sm:h-[72px] sm:w-[72px] shrink-0 overflow-hidden rounded-xl bg-white p-1.5 border-2 transition-all cursor-pointer ${
+                        className={`relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-xl bg-white p-1 border-2 transition-all cursor-pointer ${
                           isSelected
                             ? 'border-[#2CE3FD] ring-2 ring-[#2CE3FD]/35 scale-[1.03]'
                             : 'border-white/20 opacity-75 hover:opacity-100 hover:border-white/60'
@@ -345,7 +359,7 @@ export function ProductDetailPage({
             </div>
 
             {/* ── COLUNA DIREITA: IDENTIFICAÇÃO, DESCRIÇÃO, TAGS E CTAs ── */}
-            <div className="lg:col-span-6 space-y-6">
+            <div className="lg:col-span-5 space-y-6">
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#2CE3FD]">
                   <span>{product.brand}</span>
@@ -701,8 +715,8 @@ export function ProductDetailPage({
                     onClick={() => onSelectProduct(rel.id)}
                     className="group cursor-pointer rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#3568FD]/50 hover:shadow-lg flex flex-col justify-between"
                   >
-                    <div className="bg-[#F2F4F8] p-4">
-                      <div className="relative h-48 w-full overflow-hidden rounded-xl bg-white flex items-center justify-center p-4">
+                    <div className="bg-[#F2F4F8] p-3">
+                      <div className="relative h-60 w-full overflow-hidden rounded-xl bg-white flex items-center justify-center p-2">
                         {relImg ? (
                           <img
                             src={relImg}
@@ -749,74 +763,6 @@ export function ProductDetailPage({
             </div>
           </div>
         </section>
-      )}
-
-      {/* ═══════════════════════════════════════════════════════════════════════
-          LIGHTBOX TELA CHEIA PARA FOTOS EM ALTA RESOLUÇÃO
-         ═══════════════════════════════════════════════════════════════════════ */}
-      {lightboxOpen && hasRealImages && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-sm p-4 sm:p-8"
-          onClick={() => setLightboxOpen(false)}
-        >
-          <button
-            type="button"
-            onClick={() => setLightboxOpen(false)}
-            className="absolute top-5 right-5 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-            aria-label="Fechar visualização"
-          >
-            <X size={22} />
-          </button>
-
-          {images.length > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  prevImage()
-                }}
-                className="absolute left-4 sm:left-8 top-1/2 -translate-y-1/2 flex h-12 w-12 items-center justify-center rounded-full bg-white/10 hover:bg-white/25 text-white transition-colors cursor-pointer"
-                aria-label="Foto anterior"
-              >
-                <ChevronLeft size={26} />
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  nextImage()
-                }}
-                className="absolute right-4 sm:right-8 top-1/2 -translate-y-1/2 flex h-12 w-12 items-center justify-center rounded-full bg-white/10 hover:bg-white/25 text-white transition-colors cursor-pointer"
-                aria-label="Próxima foto"
-              >
-                <ChevronRight size={26} />
-              </button>
-            </>
-          )}
-
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative max-w-5xl w-full max-h-[85dvh] flex flex-col items-center gap-4"
-          >
-            <div className="w-full h-[70dvh] sm:h-[76dvh] rounded-3xl bg-white p-6 sm:p-10 flex items-center justify-center shadow-2xl">
-              <img
-                src={images[currentImageIndex]}
-                alt={`${product.name} - Ampliada ${currentImageIndex + 1}`}
-                className="h-full w-full object-contain select-none"
-              />
-            </div>
-
-            <div className="flex items-center gap-3 text-xs font-semibold text-white/80">
-              <span>{product.name}</span>
-              {images.length > 1 && (
-                <span className="rounded-full bg-white/15 px-3 py-0.5 font-mono">
-                  {currentImageIndex + 1} / {images.length}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
       )}
     </div>
   )
