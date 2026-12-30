@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { useSiteData } from '../context/SiteContext'
 import { getHighResProductImageUrl } from '../data/productEnrichment'
+import { NormalizedProductImage } from './NormalizedProductImage'
 import {
   BrotherLogo,
   EpsonLogo,
@@ -1116,18 +1117,14 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
 
                         <div className="h-60 sm:h-64 w-full rounded-xl bg-white flex items-center justify-center p-2 overflow-hidden">
                           {product.images && product.images.length > 0 ? (
-                            <img
-                              src={getHighResProductImageUrl(product.images[0], 900)}
-                              alt={product.name}
-                              loading="lazy"
-                              onError={(e) => {
-                                const target = e.target as HTMLImageElement
-                                if (!target.src.includes('placeholder.svg')) {
-                                  target.src = '/placeholder.svg'
-                                }
-                              }}
-                              className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-105 select-none"
-                            />
+                            <div className="h-full w-full transition-transform duration-500 group-hover:scale-105">
+                              <NormalizedProductImage
+                                src={getHighResProductImageUrl(product.images[0], 900)}
+                                alt={product.name}
+                                loading="lazy"
+                                targetFill={0.92}
+                              />
+                            </div>
                           ) : (
                             <div className="flex flex-col items-center justify-center text-center text-slate-400 px-3">
                               <Printer size={38} className="text-[#3568FD]/60 mb-2" />
@@ -1288,12 +1285,12 @@ export function ProductCatalog({ onSelectProduct, initialCategory = 'all' }: Pro
                         </button>
                       </div>
 
-                      <div className="h-36 rounded-xl bg-white border border-slate-100 flex items-center justify-center p-3 mb-3">
+                      <div className="h-36 rounded-xl bg-white border border-slate-100 flex items-center justify-center p-2 mb-3 overflow-hidden">
                         {prod.images && prod.images.length > 0 ? (
-                          <img
-                            src={prod.images[0]}
+                          <NormalizedProductImage
+                            src={getHighResProductImageUrl(prod.images[0], 600)}
                             alt={prod.name}
-                            className="max-h-full max-w-full object-contain"
+                            targetFill={0.9}
                           />
                         ) : (
                           <Printer size={32} className="text-slate-300" />

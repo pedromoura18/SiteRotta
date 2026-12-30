@@ -21,6 +21,7 @@ import {
   getProductProfile,
   isActiveCatalogBrand,
 } from '../data/productEnrichment'
+import { NormalizedProductImage } from './NormalizedProductImage'
 
 interface ProductDetailPageProps {
   productId: string
@@ -45,15 +46,14 @@ export function ProductDetailPage({
   const [touchStartX, setTouchStartX] = useState<number | null>(null)
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
 
-  // Reinicia galeria e abre o primeiro grupo da ficha técnica ao trocar de equipamento
+  // Reinicia galeria e mantém todas as abas da ficha técnica fechadas por padrão
   useEffect(() => {
     setCurrentImageIndex(0)
     setIsZooming(false)
     setZoomOrigin({ x: 50, y: 50 })
-    const firstId = profile.specGroups[0]?.id
-    setOpenGroups(firstId ? { [firstId]: true } : {})
+    setOpenGroups({})
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [productId, profile.specGroups])
+  }, [productId])
 
   const images = useMemo(
     () =>
@@ -233,16 +233,7 @@ export function ProductDetailPage({
                 onTouchEnd={(e) => handleSwipeEnd(e.changedTouches[0]?.clientX)}
               >
                 {hasRealImages ? (
-                  <img
-                    key={currentImageIndex}
-                    src={images[currentImageIndex]}
-                    alt={`${product.name} - Foto ${currentImageIndex + 1}`}
-                    onError={(e) => {
-                      const target = e.target as HTMLImageElement
-                      if (!target.src.includes('placeholder.svg')) {
-                        target.src = '/placeholder.svg'
-                      }
-                    }}
+                  <div
                     style={{
                       transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
                       transform: isZooming ? 'scale(2.15)' : 'scale(1)',
@@ -250,8 +241,15 @@ export function ProductDetailPage({
                         ? 'transform 140ms ease-out'
                         : 'transform 220ms ease-out',
                     }}
-                    className="h-full w-full object-contain select-none will-change-transform"
-                  />
+                    className="h-full w-full will-change-transform"
+                  >
+                    <NormalizedProductImage
+                      key={currentImageIndex}
+                      src={images[currentImageIndex]}
+                      alt={`${product.name} - Foto ${currentImageIndex + 1}`}
+                      targetFill={0.94}
+                    />
+                  </div>
                 ) : (
                   <div className="w-full h-full rounded-2xl bg-gradient-to-br from-[#F8FAFE] via-blue-50/40 to-indigo-50/50 border border-dashed border-slate-200 flex flex-col items-center justify-center text-center px-6">
                     <div className="w-20 h-20 rounded-2xl bg-white shadow-sm border border-slate-200/80 flex items-center justify-center text-[#3568FD] mb-4">
@@ -340,16 +338,10 @@ export function ProductDetailPage({
                         }`}
                         aria-label={`Ver foto ${idx + 1}`}
                       >
-                        <img
+                        <NormalizedProductImage
                           src={img}
                           alt={`Miniatura ${idx + 1}`}
-                          onError={(e) => {
-                            const target = e.target as HTMLImageElement
-                            if (!target.src.includes('placeholder.svg')) {
-                              target.src = '/placeholder.svg'
-                            }
-                          }}
-                          className="h-full w-full object-contain select-none"
+                          targetFill={0.9}
                         />
                       </button>
                     )
@@ -718,18 +710,14 @@ export function ProductDetailPage({
                     <div className="bg-[#F2F4F8] p-3">
                       <div className="relative h-60 w-full overflow-hidden rounded-xl bg-white flex items-center justify-center p-2">
                         {relImg ? (
-                          <img
-                            src={relImg}
-                            alt={rel.name}
-                            loading="lazy"
-                            onError={(e) => {
-                              const target = e.target as HTMLImageElement
-                              if (!target.src.includes('placeholder.svg')) {
-                                target.src = '/placeholder.svg'
-                              }
-                            }}
-                            className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105 select-none"
-                          />
+                          <div className="h-full w-full transition-transform duration-300 group-hover:scale-105">
+                            <NormalizedProductImage
+                              src={relImg}
+                              alt={rel.name}
+                              loading="lazy"
+                              targetFill={0.92}
+                            />
+                          </div>
                         ) : (
                           <div className="flex flex-col items-center text-slate-400">
                             <Printer size={32} className="text-[#3568FD]/60 mb-1.5" />

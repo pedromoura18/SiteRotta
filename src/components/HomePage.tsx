@@ -22,6 +22,8 @@ import {
 import { PartnerLogos } from './PartnerLogos'
 import { BrandCornerBrackets } from './BrandPattern'
 import { useSiteData } from '../context/SiteContext'
+import { getHighResProductImageUrl } from '../data/productEnrichment'
+import { NormalizedProductImage } from './NormalizedProductImage'
 import { useScrollReveal } from '../utils/useParallax'
 import {
   useAnimatedMetric,
@@ -811,26 +813,26 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
               <div
                 key={prod.id}
                 onClick={() => onSelectProduct(prod.id)}
-                className={`group cursor-pointer flex flex-col justify-between rounded-3xl border border-slate-200/90 bg-[#FAFBFD] hover:bg-white p-4 shadow-2xs hover-parallax-card reveal-on-scroll reveal-delay-${(idx % 4) + 1}`}
+                className={`group cursor-pointer flex flex-col justify-between rounded-3xl border border-slate-200/90 bg-[#FAFBFD] hover:bg-white p-4 shadow-sm hover-parallax-card reveal-on-scroll reveal-delay-${(idx % 4) + 1}`}
               >
-                <div className="relative h-48 w-full overflow-hidden rounded-2xl bg-white border border-slate-100 flex items-center justify-center p-4">
-                  <img
-                    src={prod.images && prod.images.length > 0 ? prod.images[0] : '/placeholder.svg'}
-                    alt={prod.name}
-                    loading="lazy"
-                    onError={(e) => {
-                      const target = e.target as HTMLImageElement
-                      if (!target.src.includes('placeholder.svg')) {
-                        target.src = '/placeholder.svg'
+                <div className="relative h-56 w-full overflow-hidden rounded-2xl bg-white border border-slate-100 flex items-center justify-center p-2">
+                  <div className="h-full w-full transition-transform duration-500 group-hover:scale-105">
+                    <NormalizedProductImage
+                      src={
+                        prod.images && prod.images.length > 0
+                          ? getHighResProductImageUrl(prod.images[0], 900)
+                          : '/placeholder.svg'
                       }
-                    }}
-                    className="max-h-full max-w-full h-auto w-auto object-contain transition-transform duration-500 group-hover:scale-108 select-none"
-                  />
+                      alt={prod.name}
+                      loading="lazy"
+                      targetFill={0.92}
+                    />
+                  </div>
                   <span className="absolute top-2.5 left-2.5 rounded-full bg-[#160D33] px-2.5 py-0.5 text-[10px] font-black uppercase text-white">
                     {prod.brand}
                   </span>
                   {prod.images.length > 0 && (
-                    <span className="absolute bottom-2.5 right-2.5 rounded-full bg-slate-900/75 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
+                    <span className="absolute bottom-2.5 right-2.5 rounded-full bg-slate-900/75 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
                       {prod.images.length} {prod.images.length === 1 ? 'foto' : 'fotos'}
                     </span>
                   )}
