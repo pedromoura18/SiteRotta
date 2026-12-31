@@ -85,7 +85,7 @@ export const services = [
     description:
       'Conte com mais flexibilidade para imprimir, digitalizar e gerenciar documentos, com toda segurança e proteção de dados para sua empresa sem imobilizar capital em ativos.',
     details: [
-      'Impressoras e multifuncionais laser Brother, HP e térmicas Zebra',
+      'Impressoras e multifuncionais Brother, Konica Minolta, Lexmark, Epson e térmicas Zebra',
       'Suprimentos originais (toners, cilindros) e peças 100% inclusos',
       'Máquina reserva de backup (Swap imediato em caso de defeito)',
       'Suporte presencial no local do equipamento e revisões anuais',

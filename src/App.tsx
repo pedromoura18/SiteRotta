@@ -1,15 +1,43 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, lazy, Suspense } from 'react'
 import { Header } from './components/Header'
 import { HomePage } from './components/HomePage'
-import { AboutPage } from './components/AboutPage'
-import { ServicesPage } from './components/ServicesPage'
-import { ProductCatalog } from './components/ProductCatalog'
-import { ProductDetailPage } from './components/ProductDetailPage'
-import { ContactPage } from './components/ContactPage'
-import { ClientPortalPage } from './components/client-portal/ClientPortalPage'
 import { Footer } from './components/Footer'
 import { SiteProvider } from './context/SiteContext'
 import type { NavPage } from './components/Header'
+
+// Code Splitting (Opção A): páginas secundárias e todo o Portal do Cliente / Master
+// só são baixados pelo navegador quando realmente acessados.
+const AboutPage = lazy(() =>
+  import('./components/AboutPage').then((m) => ({ default: m.AboutPage }))
+)
+const ServicesPage = lazy(() =>
+  import('./components/ServicesPage').then((m) => ({ default: m.ServicesPage }))
+)
+const ProductCatalog = lazy(() =>
+  import('./components/ProductCatalog').then((m) => ({ default: m.ProductCatalog }))
+)
+const ProductDetailPage = lazy(() =>
+  import('./components/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
+)
+const ContactPage = lazy(() =>
+  import('./components/ContactPage').then((m) => ({ default: m.ContactPage }))
+)
+const ClientPortalPage = lazy(() =>
+  import('./components/client-portal/ClientPortalPage').then((m) => ({
+    default: m.ClientPortalPage,
+  }))
+)
+
+function PageFallback() {
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center bg-[#F8FAFE]">
+      <div className="flex items-center gap-3 rounded-full border border-slate-200 bg-white px-5 py-2.5 shadow-sm">
+        <span className="h-2.5 w-2.5 rounded-full bg-[#3568FD] animate-pulse" />
+        <span className="text-xs font-bold text-[#25174E]">Carregando...</span>
+      </div>
+    </div>
+  )
+}
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState<NavPage>('home')
@@ -90,10 +118,12 @@ export default function App() {
   if (currentPage === 'area-cliente' || currentPage === 'diretoria') {
     return (
       <SiteProvider>
-        <ClientPortalPage
-          onNavigateHome={() => handleNavigate('home')}
-          initialRole={currentPage === 'diretoria' ? 'director' : 'client'}
-        />
+        <Suspense fallback={<PageFallback />}>
+          <ClientPortalPage
+            onNavigateHome={() => handleNavigate('home')}
+            initialRole={currentPage === 'diretoria' ? 'director' : 'client'}
+          />
+        </Suspense>
       </SiteProvider>
     )
   }
@@ -101,38 +131,38 @@ export default function App() {
   return (
     <SiteProvider>
       <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col selection:bg-blue-100 selection:text-rotta-navy">
-        {/* Header Fixo com Ícones Maiores e Organizados */}
+        {/* Header Fixo */}
         <Header currentPage={currentPage} onNavigate={handleNavigate} />
 
-        {/* Conteúdo Dinâmico por Página */}
+        {/* Conteúdo Dinâmico por Página (carregamento sob demanda via Suspense) */}
         <main className="flex-1">
-          {selectedProductId ? (
-            <ProductDetailPage
-              productId={selectedProductId}
-              onBack={handleBackToCatalog}
-              onSelectProduct={handleSelectProduct}
-            />
-          ) : currentPage === 'home' ? (
-            <HomePage
-              onNavigate={handleNavigate}
-              onSelectProduct={handleSelectProduct}
-            />
-          ) : currentPage === 'sobre' ? (
-            <AboutPage />
-          ) : currentPage === 'servicos' ? (
-            <ServicesPage
-              onNavigateToProducts={() => handleNavigate('produtos')}
-            />
-          ) : currentPage === 'produtos' ? (
-            <ProductCatalog
-              onSelectProduct={handleSelectProduct}
-            />
-          ) : currentPage === 'contato' ? (
-            <ContactPage onNavigate={handleNavigate} />
-          ) : null}
+          <Suspense fallback={<PageFallback />}>
+            {selectedProductId ? (
+              <ProductDetailPage
+                productId={selectedProductId}
+                onBack={handleBackToCatalog}
+                onSelectProduct={handleSelectProduct}
+              />
+            ) : currentPage === 'home' ? (
+              <HomePage
+                onNavigate={handleNavigate}
+                onSelectProduct={handleSelectProduct}
+              />
+            ) : currentPage === 'sobre' ? (
+              <AboutPage />
+            ) : currentPage === 'servicos' ? (
+              <ServicesPage
+                onNavigateToProducts={() => handleNavigate('produtos')}
+              />
+            ) : currentPage === 'produtos' ? (
+              <ProductCatalog onSelectProduct={handleSelectProduct} />
+            ) : currentPage === 'contato' ? (
+              <ContactPage onNavigate={handleNavigate} />
+            ) : null}
+          </Suspense>
         </main>
 
-        {/* Rodapé Moderno com Links e Redes Sociais */}
+        {/* Rodapé */}
         <Footer onNavigate={handleNavigate} />
       </div>
     </SiteProvider>

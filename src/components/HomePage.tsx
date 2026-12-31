@@ -52,7 +52,7 @@ function AnimatedMetricCard({
   return (
     <div
       ref={ref}
-      className={`group relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-6 shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:border-[#3568FD]/40 hover:shadow-lg reveal-on-scroll ${delayClass}`}
+      className={`group relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#3568FD]/40 hover:shadow-lg reveal-on-scroll ${delayClass}`}
     >
       <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-[#3568FD]/[0.06] transition-transform duration-500 group-hover:scale-150" />
       <span className="block text-3xl sm:text-4xl font-black tracking-tight text-[#160D33] group-hover:text-[#3568FD] transition-colors tabular-nums">
@@ -80,7 +80,7 @@ const HOME_FAQ_ITEMS = [
   },
   {
     q: 'Posso comprar equipamentos ou contratar apenas assistência técnica avulsa?',
-    a: 'Sim! Além dos contratos de locação (outsourcing), vendemos impressoras, scanners, etiquetadoras Zebra/Elgin/Brother, automação comercial (PDV) e oferecemos manutenção avulsa em laboratório próprio.',
+    a: 'Sim! Além dos contratos de locação (outsourcing), vendemos impressoras, scanners, etiquetadoras Zebra e Brother, soluções de automação comercial (PDV) e oferecemos manutenção avulsa em laboratório próprio.',
   },
   {
     q: 'Como os clientes da Rotta acompanham chamados, máquinas e faturas?',
@@ -138,7 +138,7 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
       titleStart: 'Alto volume com',
       titleAccent: 'controle total de frota.',
       subtitle:
-        'Multifuncionais Brother, Epson, HP, Canon e Konica Minolta prontas para ambientes corporativos exigentes.',
+        'Multifuncionais Brother, Konica Minolta, Lexmark e Epson prontas para ambientes corporativos exigentes.',
       cta: { label: 'Falar com Especialista', href: companyInfo.whatsappUrl },
       cta2: { label: 'Ver Modelos', page: 'produtos' as NavPage },
     },
@@ -150,7 +150,7 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
       titleStart: 'PDV, NFC-e e leitores',
       titleAccent: 'prontos para vender mais.',
       subtitle:
-        'Terminais de ponto de venda, impressoras térmicas e leitores 2D das marcas líderes Elgin, Zebra e Honeywell.',
+        'Terminais de ponto de venda, impressoras térmicas e leitores 2D integrados aos principais sistemas ERP do mercado.',
       cta: { label: 'Montar meu PDV', href: companyInfo.whatsappUrl },
       cta2: { label: 'Ver Automação', page: 'produtos' as NavPage },
     },
@@ -172,7 +172,7 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
       img: '/hero_etiquetas.jpg',
       badge: 'Etiquetas & Scanners Industriais',
       titleStart: 'Rastreamento ágil com',
-      titleAccent: 'Zebra, Brother e Elgin.',
+      titleAccent: 'Zebra e Brother.',
       subtitle:
         'Impressoras térmicas de etiquetas, rotuladores eletrônicos P-touch e scanners corporativos de alta velocidade.',
       cta: { label: 'Solicitar Orçamento', href: companyInfo.whatsappUrl },
@@ -245,7 +245,7 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
         'Impressoras térmicas',
         'Leitores de código 2D',
         'Terminais PDV',
-        'Elgin • Zebra • Honeywell',
+        'Homologado NFC-e / SAT',
         'Instalação completa',
         'Suporte local',
       ],
@@ -253,7 +253,7 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
       highlightTitle: 'Agilidade no Balcão & Estoque',
       highlightSubtitle: 'Hardware homologado para varejo, indústrias e distribuidoras',
       stats: [
-        { label: 'Marcas líderes', val: 'Elgin / Zebra' },
+        { label: 'Integração', val: 'ERPs & PDV' },
         { label: 'Atendimento', val: 'Presencial' },
       ],
       ctaLabel: 'Montar solução de PDV',
@@ -295,9 +295,9 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
         'Do scanner corporativo de alta velocidade à etiquetadora térmica industrial, rotuladores P-touch e estações de trabalho. Equipamentos certos para cada setor da empresa.',
       tags: [
         'Scanners corporativos',
-        'Etiquetas Zebra & Elgin',
-        'Rotuladores Brother',
-        'Periféricos Dell',
+        'Etiquetas Zebra & Brother',
+        'Rotuladores P-touch',
+        'Multifuncionais A3 & A4',
         'Venda & Locação',
       ],
       theme: 'ice' as const,
@@ -520,7 +520,7 @@ export function HomePage({ onNavigate, onSelectProduct }: HomePageProps) {
                 <button
                   type="button"
                   onClick={() => onNavigate('sobre')}
-                  className="rotta-pill border border-slate-200 bg-white hover:border-[#160D33] text-[#160D33] px-5 py-3 text-xs sm:text-sm shadow-2xs cursor-pointer"
+                  className="rotta-pill border border-slate-200 bg-white hover:border-[#160D33] text-[#160D33] px-5 py-3 text-xs sm:text-sm shadow-sm cursor-pointer"
                 >
                   <span className="rotta-pill-dot bg-[#3568FD]" />
                   <span>Conhecer nossa história desde 2016</span>

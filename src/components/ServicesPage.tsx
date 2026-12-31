@@ -290,7 +290,7 @@ export function ServicesPage({ onNavigateToProducts }: ServicesPageProps) {
             ].map((diff, idx) => (
               <div
                 key={diff}
-                className={`rounded-2xl border border-slate-200/90 bg-white p-5 text-sm font-bold text-[#160D33] flex items-center gap-3 shadow-2xs hover:-translate-y-0.5 hover:border-[#3568FD]/40 transition-all reveal-on-scroll reveal-delay-${(idx % 4) + 1}`}
+                className={`rounded-2xl border border-slate-200/90 bg-white p-5 text-sm font-bold text-[#160D33] flex items-center gap-3 shadow-sm hover:-translate-y-0.5 hover:border-[#3568FD]/40 transition-all reveal-on-scroll reveal-delay-${(idx % 4) + 1}`}
               >
                 <span className="flex h-2.5 w-2.5 rounded-full bg-[#22ECFF] ring-4 ring-[#22ECFF]/20 shrink-0" />
                 <span>{diff}</span>

@@ -122,7 +122,7 @@ export function AboutPage() {
 
             {/* Missão, Visão, Valores */}
             <div className="lg:col-span-5 space-y-5">
-              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-2xs hover-parallax-card reveal-on-scroll reveal-delay-1 space-y-2.5">
+              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm hover-parallax-card reveal-on-scroll reveal-delay-1 space-y-2.5">
                 <div className="flex items-center gap-3 text-[#3568FD]">
                   <div className="p-2.5 rounded-2xl bg-blue-50">
                     <Compass size={22} />
@@ -132,7 +132,7 @@ export function AboutPage() {
                 <p className="text-sm text-slate-600 leading-relaxed">{aboutData.mission}</p>
               </div>
 
-              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-2xs hover-parallax-card reveal-on-scroll reveal-delay-2 space-y-2.5">
+              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm hover-parallax-card reveal-on-scroll reveal-delay-2 space-y-2.5">
                 <div className="flex items-center gap-3 text-[#3568FD]">
                   <div className="p-2.5 rounded-2xl bg-blue-50">
                     <Eye size={22} />
@@ -142,7 +142,7 @@ export function AboutPage() {
                 <p className="text-sm text-slate-600 leading-relaxed">{aboutData.vision}</p>
               </div>
 
-              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-2xs hover-parallax-card reveal-on-scroll reveal-delay-3 space-y-3">
+              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm hover-parallax-card reveal-on-scroll reveal-delay-3 space-y-3">
                 <div className="flex items-center gap-3 text-[#3568FD]">
                   <div className="p-2.5 rounded-2xl bg-blue-50">
                     <HeartHandshake size={22} />
@@ -227,7 +227,7 @@ export function AboutPage() {
               return (
                 <div
                   key={item.title}
-                  className={`rounded-3xl border border-slate-200/90 bg-white p-7 shadow-2xs hover-parallax-card space-y-3.5 reveal-on-scroll reveal-delay-${idx + 1}`}
+                  className={`rounded-3xl border border-slate-200/90 bg-white p-7 shadow-sm hover-parallax-card space-y-3.5 reveal-on-scroll reveal-delay-${idx + 1}`}
                 >
                   <div className="h-12 w-12 rounded-2xl bg-[#160D33] text-[#22ECFF] flex items-center justify-center shadow-sm">
                     <Icon size={22} />

@@ -78,7 +78,7 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
             {/* Coluna Esquerda */}
             <div className="lg:col-span-5 space-y-5">
               {/* WhatsApp e Telefone */}
-              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-2xs hover-parallax-card reveal-on-scroll space-y-4">
+              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm hover-parallax-card reveal-on-scroll space-y-4">
                 <div className="flex items-center gap-3">
                   <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
                     <MessageCircle size={22} />
@@ -115,7 +115,7 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
               </div>
 
               {/* E-mails */}
-              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-2xs hover-parallax-card reveal-on-scroll reveal-delay-1 space-y-4">
+              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm hover-parallax-card reveal-on-scroll reveal-delay-1 space-y-4">
                 <div className="flex items-center gap-3">
                   <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#3568FD]">
                     <Mail size={22} />
@@ -145,7 +145,7 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
               </div>
 
               {/* Endereço e Horários */}
-              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-2xs hover-parallax-card reveal-on-scroll reveal-delay-2 space-y-4">
+              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm hover-parallax-card reveal-on-scroll reveal-delay-2 space-y-4">
                 <div className="flex items-center gap-3">
                   <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#160D33] text-[#22ECFF]">
                     <MapPin size={22} />
@@ -172,7 +172,7 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
               </div>
 
               {/* Redes & Portal */}
-              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-2xs reveal-on-scroll reveal-delay-3 space-y-4">
+              <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm reveal-on-scroll reveal-delay-3 space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Acesso & Redes

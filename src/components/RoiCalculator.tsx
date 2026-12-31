@@ -133,7 +133,7 @@ export function RoiCalculator() {
                 </p>
               </div>
 
-              <div className="mt-4 rounded-xl bg-white p-4 border border-slate-200 shadow-2xs">
+              <div className="mt-4 rounded-xl bg-white p-4 border border-slate-200 shadow-sm">
                 <p className="text-xs text-slate-500 font-semibold">Economia Anual Projetada</p>
                 <p className="mt-1 text-2xl font-black text-rotta-blue">{formatCurrency(annualSavings)}</p>
                 <p className="mt-1 text-[11px] text-slate-400">
